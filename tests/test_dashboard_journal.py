@@ -1358,30 +1358,31 @@ def test_source_labels_follow_a_new_strategy_registration():
 
 # ================================================================ 文档（设计 §4.3）
 
-README = (ROOT / "README.md").read_text(encoding="utf-8")
+# 参考手册 docs/reference.md（2026-12-23 之前这些内容写在 README.md 里，README 现在只是简介）
+REFERENCE = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
 
 
-def test_the_readme_has_a_journal_section():
-    assert "交易日志" in README
+def test_the_reference_has_a_journal_section():
+    assert "交易日志" in REFERENCE
 
 
 @pytest.mark.parametrize("kind", schema.KINDS)
-def test_the_readme_explains_every_record_type(kind):
+def test_the_reference_explains_every_record_type(kind):
     """四种记录类型的含义必须写下来。adjust/dividend 尤其重要：
     不知道有它们的用户会漏记送股与分红，而那会让持仓与盈亏静默出错。"""
-    assert kind in README, f"README 没提到记录类型 {kind}"
-    assert jui.KIND_LABELS[kind] in README, f"README 没解释 {kind} 是什么"
+    assert kind in REFERENCE, f"参考手册没提到记录类型 {kind}"
+    assert jui.KIND_LABELS[kind] in REFERENCE, f"参考手册没解释 {kind} 是什么"
 
 
 @pytest.mark.parametrize("fragment", ["浮动盈亏", "配股", "税务"])
-def test_the_readme_states_the_known_limits(fragment):
+def test_the_reference_states_the_known_limits(fragment):
     """设计 §4.3 的三条已知局限，一条都不许漏——用户会拿这些数字做决定。"""
-    section = README.split("交易日志", 1)[1]
-    assert fragment in section, f"README 的交易日志一节没写到局限：{fragment}"
+    section = REFERENCE.split("交易日志", 1)[1]
+    assert fragment in section, f"参考手册的交易日志一节没写到局限：{fragment}"
 
 
 def test_the_page_shows_the_known_limits_too(tmp_path):
-    """局限要写在**页面上**，不只在 README 里：看数字的人不一定读过 README。
+    """局限要写在**页面上**，不只在参考手册里：看数字的人不一定读过手册。
     拆页后数字在「持仓与盈亏」页，局限就得跟着数字走。"""
     at = _page(_root(tmp_path), REPORT_PAGE)
     text = _texts(at)
@@ -3383,18 +3384,18 @@ def test_saving_no_longer_deletes_anything(tmp_path):
     assert "删除" not in _guide().JOURNAL_EDIT_HINT and "勾" not in _guide().JOURNAL_EDIT_HINT
 
 
-def _readme_edit_paragraph(text: str) -> str:
-    """README「改与删」那一段。"""
+def _reference_edit_paragraph(text: str) -> str:
+    """参考手册「改与删」那一段。"""
     return next(line for line in text.splitlines() if line.startswith("**改与删**"))
 
 
-def test_the_readme_describes_the_delete_button_not_the_tick_box():
-    """README 那一段要跟着页面走：删除是每行一个按钮 + 确认框，不再是"勾一下再保存"。
+def test_the_reference_describes_the_delete_button_not_the_tick_box():
+    """参考手册那一段要跟着页面走：删除是每行一个按钮 + 确认框，不再是"勾一下再保存"。
     文档停在旧做法上，照着做的人会去表里找一列已经不存在的勾选框。"""
-    said = _readme_edit_paragraph(README)
+    said = _reference_edit_paragraph(REFERENCE)
     for part in ("删除按钮", "确认框", "会一起保存", "换不回来", "on_delete_click"):
-        assert part in said, f"README「改与删」一段没写到：{part}"
-    assert "勾最左边" not in said and "勾了几行要删" not in said, "README 还在讲那一列勾选框"
+        assert part in said, f"参考手册「改与删」一段没写到：{part}"
+    assert "勾最左边" not in said and "勾了几行要删" not in said, "参考手册还在讲那一列勾选框"
 
 
 # —— 落盘那一层（不经过页面）

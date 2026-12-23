@@ -870,22 +870,23 @@ def test_a_broken_local_file_degrades_the_page_and_names_it(tmp_path):
         f"坏本地文件时还画了池子表格（画的必然是默认池子）：{list(_table(at)['代码'])}"
 
 
-# ================================================================ README（外部第一入口）
+# ================================================================ 参考手册（docs/reference.md）
 
-README = (ROOT / "README.md").read_text(encoding="utf-8")
+# 2026-12-23 之前这些内容写在 README.md 里；README 现在只是简介。
+REFERENCE = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
 
 
-def test_the_readme_documents_how_to_use_the_signal_pool():
-    """§5 的验收清单里有这条：README 补「信号池」用法一节。
+def test_the_reference_documents_how_to_use_the_signal_pool():
+    """§5 的验收清单里有这条：文档补「信号池」用法一节（当时写在 README 里）。
 
-    README 是项目的外部第一入口，也是本项目"数字与说法只有一处"的那一处
+    参考手册是本项目"数字与说法只有一处"的那一处
     （tests/test_guide.py 拿它跟面板文案逐条对账）。这一节必须说清三件事：
     两条增删路径、写入规则的底线、离线时会发生什么。
     """
-    assert "信号池" in README, "README 没提到信号池页"
-    heading = [ln for ln in README.splitlines()
+    assert "信号池" in REFERENCE, "参考手册没提到信号池页"
+    heading = [ln for ln in REFERENCE.splitlines()
                if ln.startswith("###") and "信号池" in ln]
-    assert heading, "README 没有「信号池」这一节的标题"
+    assert heading, "参考手册没有「信号池」这一节的标题"
     for point in (
         "＋",                       # 扫描表每行的加入按钮
         "− 移除",                   # 信号池页每行的移除按钮
@@ -894,11 +895,11 @@ def test_the_readme_documents_how_to_use_the_signal_pool():
         "逐字节",                   # 只改 universe 块，其余原样
         "回滚",                     # 写后复核失败要回滚
     ):
-        assert point in README, f"README 的信号池一节没交代「{point}」"
+        assert point in REFERENCE, f"参考手册的信号池一节没交代「{point}」"
 
 
 def guide_fact(key: str) -> str:
-    """取 app/guide.py 的实测事实（README 与说明页共用同一个数字，不许各写一套）。"""
+    """取 app/guide.py 的实测事实（参考手册与说明页共用同一个数字，不许各写一套）。"""
     import importlib.util as _il
     spec = _il.spec_from_file_location("qd_guide_pool", ROOT / "app" / "guide.py")
     mod = _il.module_from_spec(spec)

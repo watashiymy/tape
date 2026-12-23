@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 
 from quant.journal import schema, store
-from tests.test_dashboard_journal import (README, TODAY, _Browser, _buy, _delete, _dialog_errors,
+from tests.test_dashboard_journal import (REFERENCE, TODAY, _Browser, _buy, _delete, _dialog_errors,
                                           _fill_entry, _journal, _page, _pending_notes, _record,
                                           _root, _sell, _three_trades, _toasts, jui)
 
@@ -173,8 +173,8 @@ def test_a_short_code_is_quoted_the_way_the_page_quotes_things(tmp_path):
 
 # ================================================================ 文档
 
-def test_the_readme_quotes_the_missing_kind_refusal_as_the_page_says_it():
-    """README 里引的那句「缺少记录类型（……）」得是页面上真会出现的那一句：句子再改，文档跟着红。"""
+def test_the_reference_quotes_the_missing_kind_refusal_as_the_page_says_it():
+    """参考手册里引的那句「缺少记录类型（……）」得是页面上真会出现的那一句：句子再改，文档跟着红。"""
     [issue] = [i for i in schema.validate_trade(_buy(kind=float("nan")), today=TODAY)
                if i.field == "kind"]
-    assert f"「{issue.message}」" in README, issue.message
+    assert f"「{issue.message}」" in REFERENCE, issue.message

@@ -72,10 +72,12 @@ def test_fetch_with_retry_gives_up_after_second_failure():
 # 冷缓存抽样 0.9-2.5s/只。合理口径 = 固定 2-4 分钟 + 每票 0.5-2 秒 ≈ 全量 0.5-2 小时。
 # ---------------------------------------------------------------------------
 
-_README = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+# 参考手册 docs/reference.md（2026-12-23 之前这些内容写在 README.md 里）
+_REFERENCE = (Path(__file__).resolve().parent.parent
+              / "docs" / "reference.md").read_text(encoding="utf-8")
 
 
-_DOCS = [(run_market_scan.__doc__, "docstring"), (_README, "README")]
+_DOCS = [(run_market_scan.__doc__, "docstring"), (_REFERENCE, "reference")]
 
 
 @pytest.mark.parametrize("doc,label", _DOCS, ids=[l for _, l in _DOCS])
@@ -92,10 +94,10 @@ def test_timing_estimate_separates_fixed_overhead(doc, label):
     assert "固定开销" in doc, f"{label} 未区分固定开销与每票速率"
 
 
-def test_readme_cache_window_claim_matches_scan_config():
+def test_reference_cache_window_claim_matches_scan_config():
     """扫描票缓存的是 400 自然日窗口（scan.history_days），不是 10 年——
     "省的是不重拉 10 年历史"只对回测 universe 票成立，README 曾写错。"""
-    assert "省的是不重拉 10 年历史" not in _README
+    assert "省的是不重拉 10 年历史" not in _REFERENCE
 
 
 # ---------------------------------------------------------------------------

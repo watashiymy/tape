@@ -4,7 +4,7 @@ version = "0.6.0"
 requires-python = ">=3.12"
 # 下界一律只承诺**实测跑过**的那一档，上界一律给到下一个大版本：
 # baostock 0.9.3 的 get_data() 就因为上游 pandas 删掉 DataFrame.append 而炸过一次
-# （README §8 记着），"装得上、跑起来才崩"是本项目最讨厌的失败形态。
+# （docs/reference.md §8 记着），"装得上、跑起来才崩"是本项目最讨厌的失败形态。
 dependencies = [
     "pandas>=3.0,<4",
     "pyarrow>=15,<25",   # 本机实测环境是 24.0.0；上界写 <21 会把它降级到从没跑过的版本

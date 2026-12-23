@@ -305,7 +305,7 @@ def test_truncated_replay_reproduces_the_full_run(cut):
 def test_a_disabled_overlay_is_the_identity_transform(strat):
     """overlay 全关 → pipeline 的输出**逐位等于**基础信号（含 dtype 与 name）。
 
-    这条守的是向后兼容：v0.4.0 之前的全部结论（README 里的实测数字、既有回测产物）
+    这条守的是向后兼容：v0.4.0 之前的全部结论（参考手册里的实测数字、既有回测产物）
     都是无叠加层口径，关掉 overlay 必须能一字不差地回到那个口径。
     """
     df = bars(BLOCKED)

@@ -48,7 +48,7 @@ def scan_csv_path(day: date, limit: int | None = None,
                   scan_dir: str | Path = SCAN_DIR) -> Path:
     """这一趟扫描该写到哪个 CSV。纯函数：只算路径，不碰文件系统。
 
-    无 limit → `<date>.csv`（全量产物的名字一个字不变，面板/README/用户习惯都指着它）；
+    无 limit → `<date>.csv`（全量产物的名字一个字不变，面板/参考手册/用户习惯都指着它）；
     有 limit → `<date>_limit{N}.csv`。
     """
     tag = f"{_LIMIT_TAG}{limit}" if limit else ""

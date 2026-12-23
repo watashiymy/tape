@@ -1,5 +1,5 @@
 # tests/test_dashboard_control_bar.py — v0.2.0 §4.2/§4.3 既有三页顶部的任务条（2026-11-16 改版，
-# 原"内嵌控制条"）、侧边栏安全提示，以及 README「面板任务控制台」一节（离线，AppTest + 文本断言）
+# 原"内嵌控制条"）、侧边栏安全提示，以及参考手册「面板任务控制台」一节（离线，AppTest + 文本断言）
 #
 # 与控制台页的测试同一口径：**绝不真启动任务**。要"运行中"就伪造状态文件（pid 用
 # 测试进程自己的，探活自然为真），要"点了开始"就 monkeypatch process.start 记调用。
@@ -23,6 +23,8 @@ from tests.conftest import (app_module, copy_app, element_path, goto_page, path_
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = ROOT / "app" / "dashboard.py"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+# 参考手册：2026-12-23 之前这些内容写在 README.md 里，README 现在只是简介
+REFERENCE = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
 SOURCE = DASHBOARD.read_text(encoding="utf-8")
 # 真实扫描日志的前 20 行，截到 [1800/3010]（与控制台页的测试同一份夹具）
 SCAN_LOG_HALFWAY = "\n".join((ROOT / "tests" / "fixtures" / "market_scan_sample.log")
@@ -722,12 +724,12 @@ def test_bar_buttons_carry_the_console_labels_and_material_icons(tmp_path):
     assert (stop.label, stop.proto.icon) == (guide.CONSOLE_STOP, ":material/stop:")
 
 
-# ------------------------------------------------------------------ README 一节
-def _readme_section(title: str) -> str:
-    """取 README 中某个标题（## 或 ###）到下一个同级/更高级标题之间的正文。"""
-    lines = README.splitlines()
+# ------------------------------------------------------------------ 参考手册一节
+def _reference_section(title: str) -> str:
+    """取参考手册中某个标题（## 或 ###）到下一个同级/更高级标题之间的正文。"""
+    lines = REFERENCE.splitlines()
     starts = [i for i, ln in enumerate(lines) if ln.startswith("#") and title in ln]
-    assert starts, f"README 缺少「{title}」一节"
+    assert starts, f"参考手册缺少「{title}」一节"
     i = starts[0]
     level = len(lines[i]) - len(lines[i].lstrip("#"))
     for j in range(i + 1, len(lines)):
@@ -740,50 +742,51 @@ def _readme_section(title: str) -> str:
 CONSOLE_SECTION = "面板任务控制台"
 
 
-def test_readme_has_a_console_section_covering_all_three_jobs():
-    section = _readme_section(CONSOLE_SECTION)
+def test_reference_has_a_console_section_covering_all_three_jobs():
+    section = _reference_section(CONSOLE_SECTION)
     for label in ("全市场扫描", "信号跟踪", "回测"):
-        assert label in section, f"README 控制台一节没写「{label}」"
+        assert label in section, f"参考手册控制台一节没写「{label}」"
 
 
-def test_readme_explains_stop_is_a_gentle_sigterm():
+def test_reference_explains_stop_is_a_gentle_sigterm():
     """停止语义写错会让用户以为点了停止就是 kill -9，从而不敢用；
     SIGTERM 是"让脚本走完当前标的、缓存原子落盘"的温和退出（设计 §5.2）。"""
-    section = _readme_section(CONSOLE_SECTION)
+    section = _reference_section(CONSOLE_SECTION)
     assert "SIGTERM" in section, section
     assert "SIGKILL" in section, "10 秒未退才升级 SIGKILL 这一段也要写明"
 
 
-def test_readme_explains_the_detached_process_semantics():
+def test_reference_explains_the_detached_process_semantics():
     """任务是独立会话里的分离进程：关掉浏览器、甚至停掉 Streamlit 都不会中断它。
     不写清楚，用户会以为关页面就等于停任务，于是一次全量扫描在后台跑到天亮。"""
-    section = _readme_section(CONSOLE_SECTION)
+    section = _reference_section(CONSOLE_SECTION)
     assert "浏览器" in section and "Streamlit" in section, section
 
 
-def test_readme_explains_the_global_mutex_and_progress():
-    section = _readme_section(CONSOLE_SECTION)
+def test_reference_explains_the_global_mutex_and_progress():
+    section = _reference_section(CONSOLE_SECTION)
     assert "baostock" in section and ("互斥" in section or "只允许一个" in section), section
     assert "进度" in section, "进度条/不确定态的含义要写"
 
 
-def test_readme_says_the_cli_entries_are_kept_and_equivalent():
+def test_reference_says_the_cli_entries_are_kept_and_equivalent():
     """v0.1 的三个命令行入口全部保留、两种方式等价——用户的 nohup/cron 习惯不受影响。"""
-    section = _readme_section(CONSOLE_SECTION)
+    section = _reference_section(CONSOLE_SECTION)
     assert "命令行" in section and "等价" in section, section
 
 
-def test_readme_security_warning_is_a_paragraph_of_its_own():
+def test_reference_security_warning_is_a_paragraph_of_its_own():
     """安全提示必须单独成段：塞进某个 40 行长的要点列表里等于没写。"""
-    paras = [p.strip() for p in README.split("\n\n")]
+    paras = [p.strip() for p in REFERENCE.split("\n\n")]
     hits = [p for p in paras if "--server.address" in p and "0.0.0.0" in p]
-    assert hits, "README 没有那句 --server.address 0.0.0.0 的安全提示"
+    assert hits, "参考手册没有那句 --server.address 0.0.0.0 的安全提示"
     standalone = [p for p in hits if len(p) < 400 and p.count("\n") <= 3]
     assert standalone, f"安全提示没有单独成段: {hits}"
 
 
-def test_readme_no_longer_calls_the_dashboard_read_only():
-    """README 里"面板是纯只读的：它只读 output/ 与 data/cache/，不触发任何计算"
-    在 M2 之后就是假话。"""
-    assert "纯只读" not in README, "README 仍称面板纯只读"
-    assert "不触发任何计算" not in README
+def test_the_docs_no_longer_call_the_dashboard_read_only():
+    """"面板是纯只读的：它只读 output/ 与 data/cache/，不触发任何计算"在 M2 之后就是假话
+    （当时写在 README 里）。README 与参考手册都查。"""
+    for name, text in (("README", README), ("参考手册", REFERENCE)):
+        assert "纯只读" not in text, f"{name} 仍称面板纯只读"
+        assert "不触发任何计算" not in text, f"{name} 仍称面板不触发任何计算"

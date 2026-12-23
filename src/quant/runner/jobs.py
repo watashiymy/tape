@@ -23,7 +23,7 @@ SCRIPTS = ROOT / "scripts"
 
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 LIMIT_MAX = 10000
-#: 控制台「试跑」按钮传给 --limit 的只数（2026-11-16）。README 与说明页一直建议
+#: 控制台「试跑」按钮传给 --limit 的只数（2026-11-16）。参考手册与说明页一直建议
 #: "第一次先扫前 300 只确认环境正常"——过去要自己把 300 敲进输入框，现在是一个按钮。
 #: 按钮上的字与说明页里的数都取自这里（app/guide.py 的 FACTS["trial_limit"]，有测试钉住）。
 TRIAL_LIMIT = 300

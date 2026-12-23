@@ -4,8 +4,9 @@
 # 说明页要讲"两个策略都跑输躺平"这种结论，编错一个百分点，用户就会照着一个不存在的
 # 事实做判断——比崩页更糟（崩页看得见，假数字看不见）。做法是：
 #   1. 所有数字集中在 guide.FACTS 一个字典里，正文只能通过它取值（不许就地硬写）；
-#   2. 每个值都必须在 README.md 里逐字出现（README 是维护中的事实来源）；
-#   3. 回测那几项还要落在 README **既有**的实测表格一节里——那一节不是本里程碑写的，
+#   2. 每个值都必须在参考手册 docs/reference.md 里逐字出现（它是维护中的事实来源；
+#      2026-12-23 之前这些内容写在 README.md 里，README 现在只是简介）；
+#   3. 回测那几项还要落在参考手册**既有**的实测表格一节里——那一节不是本里程碑写的，
 #      所以这条断言不是自说自话；
 #   4. "回撤只有约 1/3" 这类**推导出来的**结论按数值验算，将来换数据池时会自己红。
 import ast
@@ -20,6 +21,7 @@ from quant.runner import jobs
 
 ROOT = Path(__file__).resolve().parent.parent
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+REFERENCE = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
 
 def _load(name: str, filename: str):
     """按路径加载 app/ 下的模块（app/ 不是包，只有 `streamlit run` 会把它放进
@@ -37,12 +39,12 @@ guide = _load("qd_guide", "guide.py")
 theme = _load("qd_theme_guide", "theme.py")
 
 
-def _readme_section(title: str) -> str:
-    """取 README 中某个标题（## 或 ###）到下一个同级/更高级标题之间的正文。
+def _reference_section(title: str) -> str:
+    """取参考手册中某个标题（## 或 ###）到下一个同级/更高级标题之间的正文。
     与 tests/test_dashboard_control_bar.py 同一个解析口径。"""
-    lines = README.splitlines()
+    lines = REFERENCE.splitlines()
     starts = [i for i, ln in enumerate(lines) if ln.startswith("#") and title in ln]
-    assert starts, f"README 缺少「{title}」一节"
+    assert starts, f"参考手册缺少「{title}」一节"
     i = starts[0]
     level = len(lines[i]) - len(lines[i].lstrip("#"))
     for j in range(i + 1, len(lines)):
@@ -77,13 +79,13 @@ def test_facts_is_not_empty():
 
 
 @pytest.mark.parametrize("key", sorted(guide.FACTS))
-def test_every_fact_appears_verbatim_in_the_readme(key):
-    """说明页与 README 不许各说一套。改了 README 的实测数字，这条会立刻红，
+def test_every_fact_appears_verbatim_in_the_reference(key):
+    """说明页与参考手册不许各说一套。改了参考手册的实测数字，这条会立刻红，
     提醒你同步说明页（反过来也一样）。"""
     value = guide.FACTS[key]
-    assert value in README, (
-        f"FACTS[{key!r}] = {value!r} 在 README.md 里找不到——"
-        f"要么数字是编的，要么 README 该同步更新了")
+    assert value in REFERENCE, (
+        f"FACTS[{key!r}] = {value!r} 在 docs/reference.md 里找不到——"
+        f"要么数字是编的，要么参考手册该同步更新了")
 
 
 @pytest.mark.parametrize("key", sorted(guide.FACTS))
@@ -100,7 +102,7 @@ BACKTEST_FACTS = ("ma_total", "ma_cagr", "ma_dd", "ma_sharpe", "ma_trades",
                   "backtest_start", "backtest_end", "capital", "universe_n",
                   # —— v0.4 当前默认口径（三策略 + 双叠加层）与叠加层归因（M4）。
                   #    基线那组永不重算；这组随"真实重跑"更新，两套都得钉在
-                  #    README「① 回测」一节里，防止说明页与 README 各说一套。
+                  #    参考手册「① 回测」一节里，防止说明页与参考手册各说一套。
                   "v4_end",
                   "v4_ma_total", "v4_ma_cagr", "v4_ma_dd", "v4_ma_sharpe", "v4_ma_trades",
                   "v4_dc_total", "v4_dc_cagr", "v4_dc_dd", "v4_dc_sharpe", "v4_dc_trades",
@@ -114,12 +116,12 @@ BACKTEST_FACTS = ("ma_total", "ma_cagr", "ma_dd", "ma_sharpe", "ma_trades",
 
 
 @pytest.mark.parametrize("key", BACKTEST_FACTS)
-def test_backtest_facts_come_from_the_readme_measured_table(key):
-    """回测那几项必须落在 README **既有**的「① 回测」一节里（含实测结果表格）。
+def test_backtest_facts_come_from_the_reference_measured_table(key):
+    """回测那几项必须落在参考手册**既有**的「① 回测」一节里（含实测结果表格）。
     那一节不是本里程碑写的，所以这条不是自说自话——真在跟一份独立的记录对账。"""
-    section = _readme_section("① 回测")
+    section = _reference_section("① 回测")
     assert guide.FACTS[key] in section, \
-        f"FACTS[{key!r}] = {guide.FACTS[key]!r} 不在 README 的回测实测一节里"
+        f"FACTS[{key!r}] = {guide.FACTS[key]!r} 不在参考手册的回测实测一节里"
 
 
 SCAN_FACTS = ("scan_pool", "scan_seconds", "scan_minutes", "scan_signals",
@@ -127,11 +129,11 @@ SCAN_FACTS = ("scan_pool", "scan_seconds", "scan_minutes", "scan_signals",
 
 
 @pytest.mark.parametrize("key", SCAN_FACTS)
-def test_runtime_facts_come_from_the_readme_guide_section(key):
-    """扫描池大小、实测耗时这些数字来自真实运行日志，落在 README 新增的说明页一节。"""
-    section = _readme_section(guide.README_SECTION)
+def test_runtime_facts_come_from_the_reference_guide_section(key):
+    """扫描池大小、实测耗时这些数字来自真实运行日志，落在参考手册的说明页一节。"""
+    section = _reference_section(guide.REFERENCE_SECTION)
     assert guide.FACTS[key] in section, \
-        f"FACTS[{key!r}] = {guide.FACTS[key]!r} 不在 README「{guide.README_SECTION}」一节里"
+        f"FACTS[{key!r}] = {guide.FACTS[key]!r} 不在参考手册「{guide.REFERENCE_SECTION}」一节里"
 
 
 def _pct(text: str) -> float:
@@ -239,7 +241,7 @@ def test_the_guide_pages_carry_exactly_the_designed_sections():
 
 
 def test_the_guide_page_is_the_first_one_and_keeps_the_old_url():
-    """手册的第一页仍是「使用说明」，url_path 仍是 guide——老书签与 README 里到处写的
+    """手册的第一页仍是「使用说明」，url_path 仍是 guide——老书签与文档里到处写的
     那个名字（2026-09-05 起它不再是落地页，但页序与地址都不动）。"""
     first = guide.GUIDE_PAGES[0]
     assert first.key == "guide" and first.url_path == "guide"
@@ -351,7 +353,7 @@ def test_the_safety_section_is_a_block_of_its_own():
 def test_the_safety_section_forbids_exposing_the_panel():
     """面板能执行本机命令，暴露到局域网就等同于挂了个远程命令执行接口。
     2026-09-05 起这一节面向使用者：说"只在本机用、别暴露到局域网"，命令行开关与
-    lsof 证据留在 README；免责声明也在这块里。"""
+    lsof 证据留在参考手册；免责声明也在这块里。"""
     body = guide.section("safety").body
     assert "局域网" in body and "本机" in body, body
     assert "投资建议" in body, "免责声明也该在这块里"
@@ -372,7 +374,7 @@ def test_the_safety_section_does_not_call_the_factory_default_safe():
 def test_no_user_facing_copy_claims_the_default_bind_is_safe():
     """同一句假话不许从别处复活。
 
-    只查**渲染给用户看的字符串**（面板走 AST 取字面量、README 取正文行）：
+    只查**渲染给用户看的字符串**（面板走 AST 取字面量、README 与参考手册取正文行）：
     注释与"这里原先写着 X，实测是假话"这种勘误说明必须允许存在，
     否则下一个人不知道为什么要写得这么啰嗦，很容易"精简"回去。
     """
@@ -382,10 +384,10 @@ def test_no_user_facing_copy_claims_the_default_bind_is_safe():
     for lie in ("默认只监听本机", "保持默认即可"):
         assert [s for s in literals if lie in s] == [], \
             f"面板文案里还留着那句假话「{lie}」"
-        # README 里只允许出现在"原先写着……是假话"那句勘误里
-        for line in README.splitlines():
+        # README 与参考手册里只允许出现在"原先写着……是假话"那句勘误里
+        for line in (README + "\n" + REFERENCE).splitlines():
             if lie in line:
-                assert "假话" in line, f"README 里有一处没标注勘误的「{lie}」: {line}"
+                assert "假话" in line, f"文档里有一处没标注勘误的「{lie}」: {line}"
 
 
 # ---------------------------------------------------------------- 你的数据在哪（v0.3.2 §5）
@@ -424,7 +426,7 @@ def test_the_userdata_section_tells_you_how_to_move_to_a_new_machine():
 
 def test_the_userdata_section_mentions_the_default_pool_without_naming_its_file():
     """删掉本地池子文件就回到默认池子——这一点要说；但默认池子存在哪个文件是
-    实现细节（README「你的数据在哪」有），面板正文里不出现（2026-09-05）。"""
+    实现细节（参考手册「你的数据在哪」有），面板正文里不出现（2026-09-05）。"""
     body = guide.section("userdata").body
     assert "默认池子" in body, body
     assert "settings.yaml" not in body, body
@@ -440,13 +442,13 @@ def test_no_copy_still_claims_the_pool_is_written_to_settings_yaml(lie):
     效果，也不会有任何报错。同 v0.2.1 那次"默认绑定是安全的"勘误一个套路：
     渲染给用户看的字符串里一处都不许留。
 
-    只查字符串字面量（走 AST）与 README 正文，不查注释——注释里解释
+    只查字符串字面量（走 AST）与 README、参考手册的正文，不查注释——注释里解释
     "以前写的是 settings.yaml，现在改了"是正当的。
     """
     hits = [s for s in _app_copy_literals() if lie in s]
     assert hits == [], f"面板文案里还有一处「{lie}」（已经不是事实）：{hits}"
-    for line in README.splitlines():
-        assert lie not in line, f"README 里还有一处「{lie}」：{line}"
+    for line in (README + "\n" + REFERENCE).splitlines():
+        assert lie not in line, f"文档里还有一处「{lie}」：{line}"
 
 
 def _app_copy_literals() -> list[str]:
@@ -485,19 +487,19 @@ def test_the_docstring_filter_actually_filters_something():
         "app/pool.py 的模块 docstring 没被排除：docstring 过滤失效了"
 
 
-def test_the_readme_has_the_same_userdata_section():
-    """README 是外部第一入口（也是新机器上唯一能看到的东西——面板还没起来的时候）。
-    面板里写了而 README 没写，等于对着一个打不开面板的人说"看面板"。"""
-    section = _readme_section("你的数据")
+def test_the_reference_has_the_same_userdata_section():
+    """参考手册是面板之外讲这件事的地方（新机器上面板还没起来的时候，能看的只有文档）。
+    面板里写了而手册没写，等于对着一个打不开面板的人说"看面板"。"""
+    section = _reference_section("你的数据")
     for path in ("journal/trades.csv", "journal/trades.csv.bak",
                  "config/universe.local.yaml"):
-        assert path in section, f"README 的「你的数据」一节没提到 {path}"
+        assert path in section, f"参考手册的「你的数据」一节没提到 {path}"
     assert "版本控制" in section, section
     assert "新机器" in section or "换机器" in section, section
 
 
 def test_the_cli_section_points_at_the_readme_instead_of_listing_commands():
-    """2026-09-05 起面板不再教命令行：具体命令在 README，这一节只说"等价、去哪看"。"""
+    """2026-09-05 起面板不再教命令行：具体命令在参考手册（README 里有链接），这一节只说"等价、去哪看"。"""
     body = guide.section("cli").body
     assert "等价" in body, "没说明命令行与按钮等价"
     assert "README" in body, "没说命令去哪看"
@@ -572,7 +574,7 @@ def test_strategy_tooltip_lists_the_registered_strategies_by_display_name():
 
 def test_strategy_copy_uses_display_names_and_never_internal_keys():
     """2026-09-05：面板文案只用显示名。内部键（ma_cross / donchian / tsmom）是文件名
-    与命令行认的东西，使用者不需要认识它——README 里 label 与键成对出现，面板里不。
+    与命令行认的东西，使用者不需要认识它——参考手册里 label 与键成对出现，面板里不。
     注册表驱动：新策略漏更新文案这条会红。"""
     from quant.strategy import REGISTRY, strategy_label
 
@@ -625,7 +627,7 @@ def test_empty_states_guide_instead_of_just_reporting(kind):
     """§3.2：空态文案要有指导性——说清点哪个按钮。「暂无数据」四个字什么也没告诉人。"""
     text = guide.EMPTY_STATES[kind]
     assert "开始" in text, f"{kind} 的空态没指路到「开始」按钮"
-    assert "scripts/" not in text, f"{kind} 的空态不该再给命令行（实现细节，README 有）"
+    assert "scripts/" not in text, f"{kind} 的空态不该再给命令行（实现细节，参考手册有）"
 
 
 @pytest.mark.parametrize("kind, facts", [("backtest", ("backtest_seconds", "universe_n")),
@@ -692,7 +694,7 @@ def test_bar_help_says_default_settings_and_where_to_change_them(name):
 
 
 def test_bar_help_carries_the_measured_durations():
-    """时长只许来自 FACTS（与 README 的实测表格逐字对账）。"""
+    """时长只许来自 FACTS（与参考手册的实测表格逐字对账）。"""
     scan = guide.BAR_START_HELP["market_scan"]
     assert guide.FACTS["scan_pool"] in scan and guide.FACTS["scan_minutes"] in scan
     assert guide.FACTS["scan_cold"] in scan, "第一次要久得多——只说前半截会让人守着等十八分钟"
@@ -845,10 +847,10 @@ def test_copy_quotes_buttons_by_their_words_not_by_glyphs():
 def test_no_copy_still_quotes_a_button_called_just_start():
     """面板上已经没有哪个按钮只写着「开始」两个字了（开始扫描 / 开始跟踪 / 开始回测 / 开始准备）。
     带着引号写「开始」，就是在引一个页面上找不到的按钮——泛指的时候说"开始按钮"。
-    README 同理（它也教人点哪里）。"""
+    README 与参考手册同理（它们也教人点哪里）。"""
     for name, text in _user_copy().items():
         assert "「开始」" not in text, f"{name} 还在引一个叫「开始」的按钮"
-    assert "「开始」" not in README, "README 还在引一个叫「开始」的按钮"
+    assert "「开始」" not in README + REFERENCE, "文档里还在引一个叫「开始」的按钮"
 
 
 def test_scan_help_admits_the_first_run_takes_much_longer():

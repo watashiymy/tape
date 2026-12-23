@@ -251,7 +251,7 @@ def no_output_note(p: Progress, *, status: str, job_name: str) -> str:
 
     顺带纠正一处更早的误解：v0.2.0 设计里写着终止后仍画进度条是为了让用户
     "判断要不要接着补跑"——**不存在断点续跑**，重跑从第 1 只开始，而且热缓存
-    也省不掉每票一次联网往返（README 实测：热 0.51s/票 vs 冷 0.9–2.5s，
+    也省不掉每票一次联网往返（参考手册实测：热 0.51s/票 vs 冷 0.9–2.5s，
     全量热缓存仍是 1048 秒）。所以这句话必须说清"重跑是从头开始"。
     """
     if status not in (STOPPED, FAILED) or p.outputs:

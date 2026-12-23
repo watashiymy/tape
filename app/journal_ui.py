@@ -37,7 +37,7 @@ from quant.strategy import REGISTRY, strategy_label
 
 # ---------------------------------------------------------------- 中文标签
 # 四种记录类型都要有标签：漏一个，那一档在筛选框里就是个裸 'adjust'。
-# 长句解释（各自的含义与为什么必须有）在 app/guide.py 与 README 里，这里只放短标签。
+# 长句解释（各自的含义与为什么必须有）在 app/guide.py 与参考手册里，这里只放短标签。
 # 取自 schema.KIND_NAMES（2026-11-16）：校验信息里也要用这几个名字，只留一份。
 KIND_LABELS = dict(schema.KIND_NAMES)
 # 策略侧的来源标签派生自注册表（v0.4.0 M1）：新策略自动获得日志侧显示名，

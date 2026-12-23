@@ -10,8 +10,8 @@ PyCharm 里：打开本文件，点 `if __name__ == "__main__":` 那行旁边的
 **它做的事**就是 `.venv/bin/streamlit` 那条命令加两个固定动作，没有第二套启动逻辑：
 1. 工作目录切到仓库根。streamlit 按**当前工作目录**找 .streamlit/config.toml——主题、
    toolbarMode = "viewer"、gatherUsageStats = false、默认只绑本机，全在那份文件里；
-   从别的目录起就一样都读不到、静默退回出厂默认（README §3）。
-2. --server.address 127.0.0.1 写死。面板能在本机执行脚本，这个参数不能靠人记（README §3 的安全提示）；
+   从别的目录起就一样都读不到、静默退回出厂默认（docs/reference.md §3）。
+2. --server.address 127.0.0.1 写死。面板能在本机执行脚本，这个参数不能靠人记（docs/reference.md §3 的安全提示）；
    config.toml 已把它设成默认，这里再传一次是不把安全押在"工作目录一定对"上。
 然后调 streamlit 命令本身的入口函数（.venv/bin/streamlit 这个文件里就是这一行）。
 

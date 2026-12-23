@@ -223,7 +223,7 @@ def _cfg(tmp_path, extra: str = "") -> Path:
 def test_overlays_default_to_all_disabled_when_the_section_is_missing(tmp_path):
     """无 overlays 段 = 全部禁用。
 
-    向后兼容不是客气：v0.4.0 之前的全部结论（README 实测数字、既有回测产物、
+    向后兼容不是客气：v0.4.0 之前的全部结论（参考手册实测数字、既有回测产物、
     用户手上的 config 副本）都是无叠加层口径。缺省若变成"开启"，
     老配置一升级就悄悄换了一套交易规则。
     """

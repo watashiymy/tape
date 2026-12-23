@@ -17,6 +17,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 PYPROJECT = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+# 参考手册：安装、测试、各入口的细节都在这里（2026-12-23 之前写在 README.md 里，README 现在只是简介）
+REFERENCE = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
 
 
 def _requirements() -> dict[str, str]:
@@ -51,7 +53,7 @@ def test_every_dependency_has_both_bounds(package):
     下界只承诺**实测跑过**的那一档：streamlit 曾写 >=1.30，而 st.navigation /
     st.Page / st.logo / st.iframe / ButtonColumn / width="stretch" 全都晚于它，
     照着装出来的环境必崩。上界是因为 baostock 0.9.3 的 get_data() 就被上游
-    pandas 删掉 DataFrame.append 炸过一次（README §8 记着）。
+    pandas 删掉 DataFrame.append 炸过一次（参考手册 §8 记着）。
     """
     spec = _requirements().get(package)
     assert spec, f"{package} 不在任何依赖列表里"
@@ -76,29 +78,29 @@ def test_openpyxl_is_declared_because_the_export_path_needs_it():
         "报错文案又在宣称它是主依赖了——它是可选依赖（extra: excel）"
 
 
-def test_the_readme_never_hardcodes_a_test_count():
-    """README 里**不许出现写死的测试条数**。
+def test_the_docs_never_hardcode_a_test_count():
+    """README 与参考手册里**不许出现写死的测试条数**。
 
     这条最初写成"含 passed 的行必须也含 skipped"，结果放行了「1801 passed,
     1 skipped」——而同一批改动把总数推到了 1836，README 当场变成假数字。
     追着改数字是没有尽头的（下一批测试又会让它过期），所以直接禁掉这个形态：
     数字属于 pytest 的输出，不属于文档。
 
-    这与 FACTS↔README 那套逐字对账并不矛盾：那些是**实测结论**（有唯一定义处 +
+    这与 FACTS↔参考手册那套逐字对账并不矛盾：那些是**实测结论**（有唯一定义处 +
     有测试盯着），而测试条数每加一条用例就变，没有任何对账对象。
     """
-    bad = [ln.strip() for ln in README.splitlines()
+    bad = [ln.strip() for ln in (README + "\n" + REFERENCE).splitlines()
            if re.search(r"\d[\d,]*\s*(passed|failed)", ln)]
     assert not bad, (
-        "README 写死了通过条数，下一批用例就会让它过期——改成不带数目的说法：\n"
+        "文档里写死了通过条数，下一批用例就会让它过期——改成不带数目的说法：\n"
         + "\n".join(bad))
 
 
-def test_the_two_small_numbers_the_readme_does_quote_are_true():
-    """README 保留了两个数：「1 skipped」与「6 deselected」。它们与总数不同——
+def test_the_two_small_numbers_the_reference_does_quote_are_true():
+    """参考手册保留了两个数：「1 skipped」与「6 deselected」。它们与总数不同——
     是**结构性**的（有几条条件跳过、有几项联网用例），所以不禁，改成验真。
 
-    禁掉一个数最省事，但那样 README 就只能说"会有一些跳过"，读者反而判断不出
+    禁掉一个数最省事，但那样手册就只能说"会有一些跳过"，读者反而判断不出
     自己看到的结果正不正常。既然能验，就验。
     """
     # **排除本文件**：它自己的源码里就含 "pytest.skip(" 与 "@pytest.mark.network"
@@ -110,8 +112,8 @@ def test_the_two_small_numbers_the_readme_does_quote_are_true():
 
     skips = sum(s.count("pytest.skip(") for s in sources)
     assert skips == 1, (
-        f"条件跳过现在有 {skips} 条，而 README 写着「1 skipped」——"
-        f"要么改 README，要么想清楚新增那条为什么要跳过")
+        f"条件跳过现在有 {skips} 条，而参考手册写着「1 skipped」——"
+        f"要么改参考手册，要么想清楚新增那条为什么要跳过")
 
     # 联网用例是**模块级** `pytestmark = pytest.mark.network` 打的标（不是逐个
     # 装饰器），所以按"带这个标的模块里有几个 test_ 函数"来数。
@@ -132,7 +134,7 @@ def test_the_two_small_numbers_the_readme_does_quote_are_true():
                 decorated = any("network" in ast.unparse(d) for d in n.decorator_list)
                 marked += bool(module_marked or decorated)
     assert marked == 6, (
-        f"联网用例现在有 {marked} 项，而 README 写着「6 deselected」")
+        f"联网用例现在有 {marked} 项，而参考手册写着「6 deselected」")
 
 
 def test_no_upper_bound_excludes_the_version_actually_installed():
@@ -160,15 +162,22 @@ def test_no_upper_bound_excludes_the_version_actually_installed():
 
 
 def test_the_quickstart_section_pointers_all_resolve():
-    """README 顶部「5 分钟上手」里那几个 §N 指针必须真指到存在的一节。
+    """参考手册顶部「5 分钟上手」里那几个 §N 指针必须真指到存在的一节。
 
     这个块的全部价值就是"不用读 540 行也找得到东西"。指针指错了它反而更坏——
     比没有导航更浪费时间。所以按 `## N.` 标题逐个核。
     （刻意不核标题文字，只核编号存在：文字随时会改，编号是稳定的。）
     """
-    quickstart = README[README.index("## 5 分钟上手"):README.index("## 1. 安装")]
+    quickstart = REFERENCE[REFERENCE.index("## 5 分钟上手"):REFERENCE.index("## 1. 安装")]
     refs = sorted(set(re.findall(r"§(\d+)", quickstart)))
     assert refs, "导航块里一个指针都没有？"
     for n in refs:
-        assert re.search(rf"^## {n}\. ", README, re.M), \
-            f"「5 分钟上手」指向 §{n}，但 README 里没有 `## {n}.` 这一节"
+        assert re.search(rf"^## {n}\. ", REFERENCE, re.M), \
+            f"「5 分钟上手」指向 §{n}，但参考手册里没有 `## {n}.` 这一节"
+
+
+def test_the_readme_points_at_the_reference_manual():
+    """README 只是简介（2026-12-23 起）：命令、配置、实测数字、已知局限都在参考手册里。
+    面板说明页里有几处仍写着"见 README"——README 要是没有去参考手册的链接，
+    那句话就把人领进了死胡同。"""
+    assert "docs/reference.md" in README, "README 没有指向参考手册 docs/reference.md"

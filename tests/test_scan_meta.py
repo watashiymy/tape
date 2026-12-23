@@ -32,7 +32,7 @@ def _meta(**over) -> ScanMeta:
 # ================================================================ scan_csv_path
 
 def test_a_full_scan_keeps_the_plain_dated_filename(tmp_path):
-    """全量产物的名字一个字不变：面板、README、用户的既有习惯都指着它。"""
+    """全量产物的名字一个字不变：面板、参考手册、用户的既有习惯都指着它。"""
     assert scan_meta.scan_csv_path(DAY, None, tmp_path) == tmp_path / "2026-08-27.csv"
 
 

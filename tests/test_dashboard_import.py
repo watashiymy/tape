@@ -256,7 +256,7 @@ def _goto_signals(tmp_path) -> AppTest:
 
 def test_scan_block_prompts_the_start_button_when_no_csv(tmp_path):
     """无 output/scan/ 或其中无 CSV 时，区块应 st.info 指路到「开始」按钮并给耗时。
-    2026-09-05 起不再在页面上给命令行（实现细节，README 有）。"""
+    2026-09-05 起不再在页面上给命令行（实现细节，参考手册有）。"""
     at = _goto_signals(tmp_path)
     assert not at.exception
     infos = [i.value for i in at.info]

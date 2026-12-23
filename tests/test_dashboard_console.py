@@ -1149,7 +1149,7 @@ def _position(order: list[str], needle: str) -> int:
 
 def test_the_page_reads_top_to_bottom_in_pipeline_order(tmp_path):
     """整幅宽的卡片自上而下：全市场扫描 → 人工那一步 → 信号跟踪，再是「研究工具」区的回测。
-    顺序由**位置**表达——刻意不加 ①②③ 编号（说明页与 README 各有一套，第三套会互相矛盾）。"""
+    顺序由**位置**表达——刻意不加 ①②③ 编号（说明页与参考手册各有一套，第三套会互相矛盾）。"""
     at = _console(tmp_path)
     assert not at.exception, at.exception
     order = _document_order(at)

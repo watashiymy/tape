@@ -39,7 +39,7 @@ CONSOLE_JOBS = ("market_scan", "daily_signal", "backtest")
 SCAN_HEADER = "date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"
 TRADES_HEADER = ("symbol,action,date,price,shares,commission,stamp,pnl,holding_days\n")
 # 这一组只是**构造用的** metrics 夹具（挑几个好认的值把格式化路径跑通），
-# 不是本项目的实测结论。真实实测数字在 README「① 回测」的表格与 app/guide.py
+# 不是本项目的实测结论。真实实测数字在参考手册「① 回测」的表格与 app/guide.py
 # 的 FACTS 里，由 tests/test_guide.py 逐条对账。
 REAL_METRICS = {"total_return": 1.161, "cagr": 0.0789, "max_drawdown": -0.3512,
                 "sharpe": 0.9621, "n_trades": 243, "win_rate": 0.41975,

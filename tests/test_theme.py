@@ -455,8 +455,8 @@ def test_html_builders_never_emit_streamlit_internals():
 
 
 def test_config_toml_pins_the_v050_security_defaults():
-    """v0.5.0 把两条**安全/隐私默认**写进了 config.toml，README §3 据此宣称
-    「本仓库把安全绑定变成了默认值」。删掉它们，README 当场变成假话——
+    """v0.5.0 把两条**安全/隐私默认**写进了 config.toml，参考手册 §3 据此宣称
+    「本仓库把安全绑定变成了默认值」。删掉它们，手册当场变成假话——
     而这是全项目唯一一条"说错了就是安全问题"的文档。
 
     实测依据：不带 --server.address 启动时监听项从 *:8501 变成 127.0.0.1，

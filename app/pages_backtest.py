@@ -29,7 +29,7 @@ def page_backtest() -> None:
         st.info(guide.EMPTY_STATES["backtest"])
         return
     # 下拉框里 58 次跑只有「策略显示名 + 时间」可比，同一分钟能挤着四个——而认不出的
-    # 恰好是最要紧的那几次（README 那张叠加层归因表的四组对照就是同一天连着跑的，
+    # 恰好是最要紧的那几次（参考手册那张叠加层归因表的四组对照就是同一天连着跑的，
     # 区别只在 config_snapshot 里）。所以先铺一张总览表，再选。
     with st.expander(f"全部 {len(runs)} 次回测一览", expanded=False):
         # 折叠区里的表没有小标题可挂帮助圆点：表格上方一行很短的「读表说明 ?」。
