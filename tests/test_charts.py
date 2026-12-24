@@ -582,6 +582,11 @@ def test_source_compare_keeps_the_note_of_a_row_that_broke_even():
     assert not fig.layout.annotations
 
 
+def test_source_compare_never_writes_minus_zero():
+    fig = source_compare_chart({"ma_cross": {"total_realized": -0.4, "win_rate": 0.0}})
+    assert _source_notes(fig)["ma_cross"] == "0 元 · 胜率 0%"
+
+
 def test_source_compare_values_are_the_total_realized():
     fig = source_compare_chart(_BY_SOURCE)
     by_label = dict(zip(fig.data[0].y, fig.data[0].x))

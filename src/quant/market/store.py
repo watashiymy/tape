@@ -107,12 +107,13 @@ class MarketStore:
     def _gaps(self) -> dict:
         if not self.gaps_path.is_file():
             return {}
+        # 读不出来或形状不对都不能当成空的：那会抹掉已经登记的永久缺口，任务又去重抓注定失败的日子。
         try:
             doc = json.loads(self.gaps_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
+        except (OSError, ValueError) as e:
+            raise RuntimeError(f"{self.gaps_path} 读不出来（{type(e).__name__}: {e}）；"
+                               f"如果确实已经损坏，删掉它再跑一次会重新登记") from e
         if not _is_gaps_shape(doc):
-            # 不能当成空的：那会抹掉已经登记的永久缺口，任务又去重抓注定失败的日子。
             raise RuntimeError(f"{self.gaps_path} 不是预期的缺口登记格式（日期 -> failed_on 列表）")
         return doc
 

@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from quant.config import OverlaysCfg
+from quant.config import OverlaysCfg, TrendFilterCfg
 from quant.data.pipeline import prepare_bars
 from quant.signal.market_scan import MIN_BARS, classify_and_scan, sort_signals
 from quant.strategy.base import Strategy
@@ -82,6 +82,19 @@ def test_exactly_min_bars_passes_warmup():
     bars = scan_bars(n=MIN_BARS)
     signals, skip = classify_and_scan(bars, [HOLD], EXPECTED, 5e7, overlays=OFF)
     assert (signals, skip) == ([], None)
+
+
+def test_the_trend_filter_needs_history_for_both_today_and_yesterday():
+    on = OverlaysCfg(trend_filter=TrendFilterCfg(enabled=True, n=200))
+    rising = [10.0 + 0.01 * i for i in range(201)]
+
+    def scan_last(n):
+        bars = scan_bars(n=n, closes=rising[-n:])
+        return classify_and_scan(bars, [HOLD], EXPECTED, 5e7, overlays=on)
+
+    for n in (MIN_BARS, 199, 200):
+        assert scan_last(n) == ([], "insufficient_history"), n
+    assert scan_last(201) == ([], None)
 
 
 def test_st_on_latest_bar_skipped():

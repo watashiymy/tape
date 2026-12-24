@@ -163,6 +163,14 @@ def test_a_newer_trial_still_beats_an_older_full_scan(tmp_path):
     assert scan_meta.latest_scan(tmp_path) == newer
 
 
+def test_a_file_not_named_after_a_date_is_never_the_latest_scan(tmp_path):
+    _touch(tmp_path, "zzz-latest.csv")
+    assert scan_meta.latest_scan(tmp_path) is None
+
+    trial = _touch(tmp_path, "2026-08-27_limit3.csv")
+    assert scan_meta.latest_scan(tmp_path) == trial
+
+
 def test_a_full_scan_badge_says_how_many_were_scanned():
     text, tip = scan_meta.scope_badge(_meta())
     assert text == "全量 3010 只"

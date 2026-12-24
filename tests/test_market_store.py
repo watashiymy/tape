@@ -110,6 +110,21 @@ def test_gaps_corrupt_top_level_shape_is_not_silently_wiped(tmp_path):
         ms.record_failure(D("2026-08-14"), failed_on=D("2026-09-24"))
 
 
+def test_gaps_truncated_json_is_not_silently_wiped(tmp_path):
+    ms = store.MarketStore(tmp_path)
+    for failed_on in ("2026-09-24", "2026-09-25"):
+        ms.record_failure(D("2026-08-14"), failed_on=D(failed_on))
+    text = ms.gaps_path.read_text(encoding="utf-8")
+    truncated = text[:len(text) // 2]
+    ms.gaps_path.write_text(truncated, encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="gaps.json"):
+        ms.record_failure(D("2026-08-17"), failed_on=D("2026-09-26"))
+
+    assert ms.gaps_path.read_text(encoding="utf-8") == truncated
+    assert ms.permanent_gaps() == set()
+
+
 def test_retention_deletes_only_dated_parquets_before_the_window(tmp_path):
     ms = store.MarketStore(tmp_path)
     for s in ("2026-01-02", "2026-06-01", "2026-09-23"):

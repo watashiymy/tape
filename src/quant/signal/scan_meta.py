@@ -111,16 +111,12 @@ def _sort_key(csv_path: Path) -> tuple[str, bool, str]:
     """同一天里全量优先。不能直接按文件名取最大：2026-08-27_limit3 比 2026-08-27 大，会一直显示试跑。"""
     stem = csv_path.stem
     day = stem[:10]
-    try:
-        date.fromisoformat(day)
-    except ValueError:
-        return (stem, False, stem)
     return (day, stem == day, stem)
 
 
 def latest_scan(scan_dir: str | Path = SCAN_DIR) -> Path | None:
     scan_dir = Path(scan_dir)
-    files = list(scan_dir.glob("*.csv")) if scan_dir.is_dir() else []
+    files = [p for p in scan_dir.glob("*.csv") if is_day(p.stem[:10])] if scan_dir.is_dir() else []
     return max(files, key=_sort_key) if files else None
 
 

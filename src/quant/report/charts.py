@@ -292,7 +292,7 @@ def source_compare_chart(by_source: dict, labels: dict | None = None) -> go.Figu
 
 def _source_note(summary: dict) -> str:
     total = summary.get("total_realized") or 0.0
-    money = f"{total:,.0f}" if round(total) == 0 else f"{total:+,.0f}"
+    money = f"{total:+,.0f}" if round(total) else "0"
     win = summary.get("win_rate")
     return f"{money} 元 · 胜率 {'—' if win is None else f'{win:.0%}'}"
 

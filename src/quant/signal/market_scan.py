@@ -12,6 +12,12 @@ MIN_BARS = 130  # 指标暖机要的根数，按双均线定：MA60 × 2 + 10
 AMOUNT_WINDOW = 20
 
 
+def _bars_needed(overlays: OverlaysCfg) -> int:
+    trend = overlays.trend_filter
+    # 多要 1 根：昨天的均线也得算得出来，否则早就在涨的票会被当成今天新出的信号。
+    return max(MIN_BARS, trend.n + 1) if trend.enabled else MIN_BARS
+
+
 def classify_and_scan(bars: pd.DataFrame, strategies: list[Strategy], expected: date,
                       min_avg_amount: float, *,
                       overlays: OverlaysCfg) -> tuple[list[dict], str | None]:
@@ -21,7 +27,7 @@ def classify_and_scan(bars: pd.DataFrame, strategies: list[Strategy], expected: 
     df = bars[bars.index.date <= expected]
     if df.empty or df.index.max().date() < expected:
         return [], "stale"
-    if len(df) < MIN_BARS:
+    if len(df) < _bars_needed(overlays):
         return [], "insufficient_history"
     if int(df["is_st"].iloc[-1]) == 1:
         return [], "is_st"
