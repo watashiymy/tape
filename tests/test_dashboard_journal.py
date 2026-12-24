@@ -202,14 +202,14 @@ def test_a_row_the_engine_cannot_read_is_reported_not_swallowed(tmp_path):
     assert "跳过" in _texts(at), _texts(at)
 
 
-def test_the_report_page_tucks_the_three_tables_into_tabs(tmp_path):
+def test_the_report_page_tucks_the_two_closed_trade_tables_into_tabs(tmp_path):
     root = _root(tmp_path)
     _journal(root, _buy(), _sell())
     at = _page(root, REPORT_PAGE)
 
     assert not at.exception, at.exception
     labels = [t.label for t in at.get("tab")]
-    assert labels == ["当前持仓", "平仓明细", "来源对比"], labels
+    assert labels == ["平仓明细", "来源对比"], labels
 
 
 def _half_closed(root: Path) -> None:
@@ -292,8 +292,8 @@ def test_dashboard_metrics_hand_computed_with_a_price_gap():
     assert by_label["当前持仓市值"][0] == "38,000.00"
     assert by_label["浮动盈亏"] == ("2,241.06", jui.fmt.UP)
     assert by_label["总盈亏（已实现+浮动）"] == ("3,953.99", jui.fmt.UP)
-    assert by_label["胜率"][0] == "100.00%"
-    assert by_label["盈亏比"][0] == "—"
+    assert by_label["胜率"][0] == "1 胜 0 负"
+    assert by_label["盈亏比"][0] == jui.FEW_CLOSED
 
 
 def test_dashboard_metrics_all_dashes_when_nothing_is_known():
@@ -1160,8 +1160,8 @@ def _set_pool(tmp_path: Path, symbols: tuple[str, ...]) -> None:
     write_local_universe(tmp_path / "config" / "settings.yaml", symbols)
 
 
-def _tab(at: AppTest, label: str):
-    return next(t for t in at.get("tab") if t.label == label)
+def _section_element(at: AppTest, title: str):
+    return next(e for e in at.get("html") if f'class="qd-section">{title}' in e.proto.body)
 
 
 def test_positions_page_warns_about_holdings_outside_the_pool(tmp_path):
@@ -1201,12 +1201,10 @@ def test_the_pool_reminder_sits_above_the_positions_table_not_at_the_top(tmp_pat
     assert notice.proto.body == theme.notice(
         guide.JOURNAL_OUTSIDE_POOL.format(names="美的集团（000333）"),
         help=guide.JOURNAL_OUTSIDE_POOL_HELP)
-    tab = _tab(at, "当前持仓")
-    inside = list(_walk(tab))
-    assert any(e is notice for e in inside), "提醒不在「当前持仓」标签页里"
-    table = next(e for e in inside if any(e is t for t in at.get("dataframe")))
-    order = [e for e in inside if e is notice or e is table]
-    assert order[0] is notice, "提醒应该在持仓表的上面"
+    head = _section_element(at, "当前持仓")
+    table = at.get("dataframe")[0]
+    order = [e for e in _walk(at.main) if any(e is x for x in (head, notice, table))]
+    assert [order.index(x) for x in (head, notice, table)] == [0, 1, 2], "次序该是小标题、提醒、持仓表"
     assert not at.main.warning, [w.value for w in at.main.warning]
     assert _links(at) == {guide.JOURNAL_OUTSIDE_POOL_LINK: "universe"}, _links(at)
     tip = notice.proto.body.split('class="qd-help-tip">', 1)[1]
@@ -1222,8 +1220,7 @@ def test_the_pool_reminder_link_is_kept_out_from_under_the_table_toolbar(tmp_pat
     at = _page(tmp_path, REPORT_PAGE)
     assert not at.exception, at.exception
 
-    tab = _tab(at, "当前持仓")
-    table = next(e for e in _walk(tab) if any(e is t for t in at.get("dataframe")))
+    table = at.get("dataframe")[0]
     room = _just_above(at, table)
     assert _is_room(room), f"表格正上方应该是一条空当，实际是 {getattr(room, 'type', room)}"
     row = list(_walk(_just_above(at, room)))
@@ -1243,10 +1240,9 @@ def test_the_positions_table_gets_no_gap_when_there_is_no_reminder(tmp_path):
     assert not at.exception, at.exception
     assert not _notices(at), "前提：这一页没有任何提醒"
     tables = list(at.get("dataframe"))
-    assert len(tables) == 3, "前提：三个标签页里的表都画出来了"
+    assert len(tables) == 3, "前提：三张表都画出来了"
     assert [e for e in _walk(at.main) if _is_room(e)] == [], "没有提醒，却垫了空当"
-    held = next(e for e in _walk(_tab(at, "当前持仓")) if any(e is t for t in tables))
-    assert _just_above(at, held) is None, "「当前持仓」里表格应该是第一样东西"
+    assert _just_above(at, tables[0]) is _section_element(at, "当前持仓"), "小标题下面紧跟着就该是持仓表"
 
 
 def test_the_pool_reminder_names_every_stray_holding_once(tmp_path):
@@ -1476,7 +1472,7 @@ def test_the_curve_takes_the_whole_row_when_everything_is_sold(tmp_path):
     assert not _in_a_column(at, chart)
     assert "累计已实现盈亏" in json.loads(chart.proto.spec)["layout"]["title"]["text"]
     assert not list(at.main.caption), [c.value for c in at.main.caption]
-    assert "当前没有持仓" in _texts(at), "「当前持仓」标签页里那句还在"
+    assert "当前没有持仓" in _texts(at), "「当前持仓」下面那句还在"
     assert _texts(at).count("没有持仓") == 1, "没有持仓这件事同一屏说了两遍"
     assert not _weights_html(at) and not list(at.radio), "没有持仓：不出一个空的持仓占比"
     assert _guide().JOURNAL_WEIGHTS_TITLE not in _texts(at)

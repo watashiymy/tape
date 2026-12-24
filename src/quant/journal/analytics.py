@@ -9,6 +9,22 @@ import pandas as pd
 from quant.journal import pnl, schema
 
 
+# 平仓不满这么多笔时不写胜率与盈亏比：20 笔时，多赢一笔胜率就变 5 个百分点，再少就看不出什么了。
+MIN_CLOSED_FOR_RATES = 20
+
+
+def too_few_closed(summary: Mapping) -> bool:
+    """一笔平仓都没有时返回 False：那是没有数，不是数太少。"""
+    return 0 < int(summary.get("n_trades") or 0) < MIN_CLOSED_FOR_RATES
+
+
+def wins_and_losses(summary: Mapping) -> tuple[int, int]:
+    """平手算在负里，与 trade_stats 的胜率同一个口径。"""
+    closed = int(summary.get("n_trades") or 0)
+    wins = round((summary.get("win_rate") or 0.0) * closed)
+    return wins, closed - wins
+
+
 def cumulative_realized(trades: pd.DataFrame) -> list[tuple[date, float]]:
     by_day: dict[date, float] = {}
 

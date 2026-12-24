@@ -365,13 +365,14 @@ def _bar_margins(categories: list[str], notes: list[str]) -> dict:
     return dict(l=round(left) + _TICK_GAP_PX + _LABEL_PAD_PX, r=round(right) + _LABEL_GAP_PX)
 
 
-def source_compare_chart(by_source: dict, labels: dict | None = None) -> go.Figure:
+def source_compare_chart(by_source: dict, labels: dict | None = None,
+                         win_notes: dict | None = None) -> go.Figure:
     names = labels or {}
     rows = sorted(by_source.items(),
                   key=lambda kv: -(kv[1].get("total_realized") or 0.0))
     categories = [names.get(source, source) or "—" for source, _ in rows]
     values = [summary.get("total_realized") or 0.0 for _, summary in rows]
-    notes = [_source_note(summary) for _, summary in rows]
+    notes = [_source_note(summary, (win_notes or {}).get(source)) for source, summary in rows]
     fig = go.Figure()
     if rows:
         fig.add_trace(go.Bar(
@@ -392,11 +393,11 @@ def source_compare_chart(by_source: dict, labels: dict | None = None) -> go.Figu
     return _apply_dark(fig)
 
 
-def _source_note(summary: dict) -> str:
+def _source_note(summary: dict, win_note: str | None = None) -> str:
     total = summary.get("total_realized") or 0.0
     money = f"{total:+,.0f}" if round(total) else "0"
     win = summary.get("win_rate")
-    return f"{money} 元 · 胜率 {'—' if win is None else f'{win:.0%}'}"
+    return f"{money} 元 · {win_note or '胜率 ' + ('—' if win is None else f'{win:.0%}')}"
 
 
 def breadth_chart(table: pd.DataFrame, span: int | None) -> go.Figure:

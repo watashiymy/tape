@@ -27,10 +27,9 @@ def page_journal_report() -> None:
     ui.notice_card([*stops_ui.notice_rows(held, breach_link=stops_ui.LEDGER_LINK,
                                           behind=guide.JOURNAL_PRICES_BEHIND),
                     *_ledger_problems(report)])
+    _positions_section(report, held)
     _dashboard_section(report, trades, held)
-    positions_tab, matches_tab, source_tab = st.tabs(["当前持仓", "平仓明细", "来源对比"])
-    with positions_tab:
-        _positions_section(report, held)
+    matches_tab, source_tab = st.tabs(["平仓明细", "来源对比"])
     with matches_tab:
         _matches_section(report)
     with source_tab:
@@ -121,6 +120,7 @@ def _weight_texts(row: dict) -> tuple[str, str, str, str]:
 
 
 def _positions_section(report: pnl.PnlReport, held: list[stops_ui.Holding]) -> None:
+    st.html(theme.section("当前持仓"))
     if _pool_notice(held):
         ui.toolbar_room()
     ui.data_table(journal_ui.positions_table(report.positions, ui.CACHE_DIR),
@@ -137,8 +137,8 @@ def _matches_section(report: pnl.PnlReport) -> None:
 
 def _by_source_section(report: pnl.PnlReport) -> None:
     if report.by_source:
-        st.plotly_chart(charts.source_compare_chart(report.by_source,
-                                                    journal_ui.SOURCE_LABELS),
+        notes = {source: journal_ui.source_win_note(s) for source, s in report.by_source.items()}
+        st.plotly_chart(charts.source_compare_chart(report.by_source, journal_ui.SOURCE_LABELS, notes),
                         width="stretch")
     ui.data_table(journal_ui.by_source_table(report.by_source),
                   journal_ui.by_source_columns(),

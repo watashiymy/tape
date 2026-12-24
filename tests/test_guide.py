@@ -897,7 +897,7 @@ def test_the_report_page_intro_keeps_every_limit_the_expander_used_to_state():
 
 def test_the_stray_holding_line_is_short_and_explains_itself_in_the_dot():
     line = guide.JOURNAL_OUTSIDE_POOL.format(names="美的集团（000333）")
-    assert line == "美的集团（000333）不在信号池里，出现卖出信号时不会提醒你。"
+    assert line == "美的集团（000333）不在信号池里，收不到卖出信号。加进去之后，也要策略自己先持有、再转为空仓才会报。"
     tip = guide.JOURNAL_OUTSIDE_POOL_HELP
     assert "信号跟踪" in tip and "信号池" in tip and "可以不管" in tip
     assert guide.JOURNAL_OUTSIDE_POOL_LINK == "去信号池" and guide.JOURNAL_FIX_LINK == "去记账"

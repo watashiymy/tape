@@ -753,6 +753,28 @@ SUMMARY_STATS = (("n_trades", "平仓笔数"), ("win_rate", "胜率"),
                  ("profit_factor", "盈亏比"), ("avg_holding_days", "平均持仓天数"))
 
 
+FEW_CLOSED = "笔数太少"
+
+
+def win_text(summary: Mapping) -> str:
+    if analytics.too_few_closed(summary):
+        wins, losses = analytics.wins_and_losses(summary)
+        return f"{wins} 胜 {losses} 负"
+    return fmt.fmt_metric("win_rate", summary.get("win_rate"))
+
+
+def source_win_note(summary: Mapping) -> str:
+    return win_text(summary) if analytics.too_few_closed(summary) else f"胜率 {win_text(summary)}"
+
+
+def _stat_text(key: str, summary: Mapping) -> str:
+    if key == "win_rate":
+        return win_text(summary)
+    if key == "profit_factor" and analytics.too_few_closed(summary):
+        return FEW_CLOSED
+    return fmt.fmt_metric(key, summary.get(key))
+
+
 def summary_metrics(summary: Mapping) -> list[tuple[str, str, str | None]]:
     closed = int(summary.get("n_trades") or 0)
     dividends = float(summary.get("dividends") or 0.0)
@@ -769,9 +791,7 @@ def summary_metrics(summary: Mapping) -> list[tuple[str, str, str | None]]:
             continue
         out.append((label, fmt.fmt_amount(value, decimals=2), fmt.signed_color(value)))
     for key, label in SUMMARY_STATS:
-        value = summary.get(key)
-        text = str(closed) if key == "n_trades" else fmt.fmt_metric(key, value)
-        out.append((label, text, None))
+        out.append((label, str(closed) if key == "n_trades" else _stat_text(key, summary), None))
     return out
 
 
@@ -818,7 +838,7 @@ def dashboard_metrics(summary: Mapping, positions: Iterable, prices: Mapping[str
             ("总盈亏（已实现+浮动）", money(total, total_known))):
         out.append((label, text, color))
     for key, label in (("win_rate", "胜率"), ("profit_factor", "盈亏比")):
-        out.append((label, fmt.fmt_metric(key, summary.get(key)), None))
+        out.append((label, _stat_text(key, summary), None))
     return out, unpriced
 
 
