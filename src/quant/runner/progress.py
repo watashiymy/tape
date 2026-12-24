@@ -4,14 +4,21 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from quant.runner import failure
 from quant.strategy import strategy_label
 
 STARTING = "启动中"
 DONE = "完成"
 CRASHED = "异常退出"
+# 首页按这个键取失败原因，不能改名。
+ERROR = "错误"
 
-TRACEBACK = "Traceback (most recent call last):"
+TRACEBACK = failure.TRACEBACK
 
+# data/baostock_provider.py，四个脚本都会打
+_CONNECTING = "正在连接数据源…"
+_RECONNECTING = re.compile(r"^与数据源的连接中断（.*?），\d+ 秒后重连（(第 \d+/\d+ 次)）$")
+_LIBRARY_NOISE = ("login failed!", "timed out", "接收数据异常", "数据源断开了连接", "[Errno")
 # run_market_scan.py
 _SCAN_HEADER = re.compile(r"^基准日 \S+，扫描池 (\d+) 只", re.M)
 _SCAN_PROGRESS = re.compile(
@@ -57,18 +64,21 @@ def _eta(current: int | None, total: int | None, elapsed: float | None) -> float
     return elapsed / current * (total - current)
 
 
-def _last_nonempty(text: str) -> str:
-    for line in reversed(text.splitlines()):
-        if line.strip():
-            return line.strip()
-    return ""
-
-
 def _crash(text: str) -> dict | None:
-    """出现 traceback 就算崩溃，不和收尾行比先后：输出有缓冲时，先打的收尾行可能落在 traceback 后面。"""
-    if TRACEBACK in text:
-        return {"错误": _last_nonempty(text)}
-    return None
+    found = failure.crash(text)
+    return {ERROR: found.text} if found else None
+
+
+def _connection_phase(text: str) -> str:
+    """只在日志停在连接这一步时才有值；baostock 自己打的那几句不算新进展。"""
+    for line in reversed(text.splitlines()):
+        if found := _RECONNECTING.match(line):
+            return f"与数据源的连接中断，正在重连（{found.group(1)}）"
+        if line == _CONNECTING:
+            return "连接数据源中"
+        if line.strip() and not line.startswith(_LIBRARY_NOISE):
+            return ""
+    return ""
 
 
 def _saved_terminal(text: str, phase: str,
@@ -98,6 +108,7 @@ def parse_market_scan(log_text: str) -> Progress:
     phase = "扫描中" if (total is not None or current is not None) else STARTING
     if _FETCH_LISTING.search(log_text) and not _GOT_LISTING.search(log_text):
         phase = "拉取全市场清单（第一次或清单过期时才需要，比扫描本身慢）"
+    phase = _connection_phase(log_text) or phase
     phase, extras, outputs = _saved_terminal(log_text, phase, extras)
     return Progress(current=current, total=total, elapsed_s=elapsed,
                     eta_s=_eta(current, total, elapsed), phase=phase, extras=extras,
@@ -115,6 +126,7 @@ def parse_daily_signal(log_text: str) -> Progress:
     if stale:
         phase = (f"指定的 {stale.group(1)} 还没有数据（收盘后 17:30 起才有当日数据；"
                  f"留空基准日会自动用数据最新的那一天）")
+    phase = _connection_phase(log_text) or phase
     phase, extras, outputs = _saved_terminal(log_text, phase, {})
     return Progress(current=current, phase=phase, extras=extras, outputs=outputs)
 
@@ -127,6 +139,7 @@ def parse_backtest(log_text: str, total: int | None = None) -> Progress:
     strat = _STRATEGY_HEADER.findall(log_text)
     if strat:
         phase = f"回测中: {strategy_label(strat[-1])}"
+    phase = _connection_phase(log_text) or phase
     extras: dict[str, str] = {}
     outputs = tuple(_REPORT_DIR.findall(log_text))
     if _ALL_DONE.search(log_text):
@@ -158,12 +171,13 @@ def parse_market_breadth(log_text: str) -> Progress:
         recent = saved[-ETA_WINDOW:]
         eta = sum(recent) / len(recent) * (total - current)
     phase = "补数中" if log_text.strip() else STARTING
+    phase = _connection_phase(log_text) or phase
     if _BREADTH_DONE.search(log_text):
         phase, eta = DONE, None
     failed = _BREADTH_FAILED.search(log_text)
     if failed:
         phase, eta = "失败", None
-        extras["错误"] = failed.group(1)
+        extras[ERROR] = failed.group(1)
     crash = _crash(log_text)
     if crash:
         phase, eta = CRASHED, None

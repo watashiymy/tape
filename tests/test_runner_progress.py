@@ -116,7 +116,7 @@ def test_eta_policy_needs_current_and_total():
 def test_market_scan_traceback_is_reported():
     p = parse_market_scan(TRACEBACK_LOG)
     assert "异常" in p.phase
-    assert "ValueError" in p.extras["错误"]
+    assert "2026-08-24 的证券清单为空" in p.extras["错误"]
     assert p.current == 100
 
 
@@ -238,7 +238,7 @@ def test_backtest_traceback_beats_report_dirs():
         "ValueError: 仓位序列与行情索引不对齐\n")
     p = parse_backtest(crashed)
     assert "异常" in p.phase
-    assert "ValueError" in p.extras["错误"]
+    assert "仓位序列与行情索引不对齐" in p.extras["错误"]
     assert p.outputs == ("output/ma_cross_20260826_112606",)
 
 

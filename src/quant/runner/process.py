@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 import tempfile
@@ -21,6 +22,8 @@ REAP_WAIT_S = 2.0
 LOG_STALE_S = 600.0
 # 各脚本收尾那一行的开头，按子串在日志里找。不能加「报告目录:」：回测每个策略打一次，第一次出现时还没跑完。
 DONE_MARKERS = ("已保存:", "全部完成:")
+
+_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
 
 # 引用必须留着：Popen 被回收后，subprocess 会自己收掉子进程，退出码就拿不到了。
 _CHILDREN: dict[int, subprocess.Popen] = {}
@@ -91,12 +94,13 @@ def _probe(pid: int) -> tuple[str, int | None]:
 
 def read_log(state: RunState) -> str:
     try:
-        return Path(state.log_path).read_text(encoding="utf-8", errors="replace")
+        text = Path(state.log_path).read_text(encoding="utf-8", errors="replace")
     except OSError:
         return ""
+    return _ANSI.sub("", text)
 
 
-def _log_is_stale(state: RunState) -> bool:
+def quiet_seconds(state: RunState) -> float:
     try:
         mtime = os.path.getmtime(state.log_path)
     except OSError:
@@ -105,7 +109,17 @@ def _log_is_stale(state: RunState) -> bool:
         started = datetime.fromisoformat(state.started_at).timestamp()
     except ValueError:
         started = 0.0
-    return time.time() - max(mtime, started) > LOG_STALE_S
+    return time.time() - max(mtime, started)
+
+
+def _log_is_stale(state: RunState) -> bool:
+    return quiet_seconds(state) > LOG_STALE_S
+
+
+def _plain_env() -> dict[str, str]:
+    # 启动面板的环境里若有 FORCE_COLOR，Python 写进日志的报错也会带上颜色控制符。
+    env = {k: v for k, v in os.environ.items() if k not in ("FORCE_COLOR", "CLICOLOR_FORCE")}
+    return env | {"NO_COLOR": "1", "PYTHON_COLORS": "0"}
 
 
 def _finish(state: RunState, runs_dir: str | Path, exit_code: int | None,
@@ -176,7 +190,7 @@ def start(job_name: str, argv: list[str], runs_dir: str | Path) -> RunState:
     with open(log_path, "wb") as log:
         proc = subprocess.Popen(
             cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-            shell=False,
+            shell=False, env=_plain_env(),
             start_new_session=True,  # 面板退出不会带走任务；停止时能整组发信号
             close_fds=True)
     _CHILDREN[proc.pid] = proc

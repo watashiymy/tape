@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from datetime import date, datetime
 
-from quant.runner import jobs
+from quant.runner import failure, jobs, process
 from quant.runner.jobs import JOBS
 from quant.runner.process import FAILED, RUNNING, STOPPED, SUCCESS, RunState
-from quant.runner.progress import CRASHED, DONE, Progress
+from quant.runner.progress import CRASHED, DONE, ERROR, Progress
 from quant.strategy import strategy_label
 
 # 对应 app/theme.py 里的 .qd-pill-* 类名：对不上的 theme.pill 会当成 idle 显示成灰色，不报错。
@@ -15,6 +15,10 @@ IDLE_TEXT = "空闲"
 UNKNOWN_TEXT = "任务状态未知"
 _PILLS = {RUNNING: ("运行中", PILL_RUNNING), SUCCESS: ("成功", PILL_SUCCESS),
           FAILED: ("失败", PILL_FAILED), STOPPED: ("已停止", PILL_IDLE)}
+
+# 拉清单、写回测报告都会正常地安静两三分钟，不能再小；也要小于 process.LOG_STALE_S，
+# 否则面板重启过的话，任务会先被改判成失败，这句提示永远轮不到出场。
+NO_PROGRESS_S = 300.0
 
 _END_PHASES = {SUCCESS: DONE, FAILED: "失败", STOPPED: "已停止"}
 _LOG_TERMINAL = (DONE, CRASHED)
@@ -81,7 +85,7 @@ def progress_lines(p: Progress, elapsed_s: float | None = None, *,
     eta = human_eta(p.eta_s) if status == RUNNING else ""
     if eta:
         detail.append(f"预计剩余 {eta}")
-    detail += [f"{k} {v}" for k, v in p.extras.items()]
+    detail += [f"{k} {v}" for k, v in p.extras.items() if k != ERROR]
     return "，".join(head), "，".join(detail)
 
 
@@ -97,6 +101,30 @@ def elapsed_seconds(state: RunState, now: datetime | None = None) -> float | Non
         except (TypeError, ValueError):
             end = None
     return max(0.0, ((end or now or datetime.now()) - start).total_seconds())
+
+
+def why_failed(state: RunState, log: str | None = None) -> str:
+    """这次任务为什么没成，一句中文；还在跑或者已经成功时返回空串。log 不传就读状态里记的那份日志。"""
+    if state.status == STOPPED:
+        return failure.STOPPED_BY_USER
+    found = failure_of(state, log)
+    return found.text if found else ""
+
+
+def failure_of(state: RunState, log: str | None = None) -> failure.Failure | None:
+    if state.status != FAILED:
+        return None
+    return failure.diagnose(process.read_log(state) if log is None else log, state.exit_code)
+
+
+def no_progress_note(state: RunState) -> str:
+    if state.status != RUNNING:
+        return ""
+    quiet = process.quiet_seconds(state)
+    if quiet < NO_PROGRESS_S:
+        return ""
+    return (f"已经 {int(quiet // 60)} 分钟没有新进展，可能卡住了。"
+            f"再等几分钟还不动，就点「停止」重新开始。")
 
 
 def finished_on(state: RunState, day: date) -> bool:
