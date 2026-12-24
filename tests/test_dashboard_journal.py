@@ -17,6 +17,7 @@ from streamlit.testing.v1 import AppTest
 from quant.backtest.costs import commission, stamp_tax
 from quant.config import load_settings
 from quant.journal import export, schema, store
+from quant.market import store as market_store
 from tests.conftest import (action_button_keys, app_module, click_row_button, copy_app,
                             edit_table, element_path, element_slot, goto_page, make_bars,
                             path_to_element, sits_on_the_right)
@@ -867,6 +868,8 @@ def test_recording_from_a_signal_jumps_to_the_journal_with_the_form_prefilled(tm
     (root / "output" / "scan" / "2026-08-24.csv").write_text(
         SCAN_HEADER + "2026-08-24,000333,美的集团,ma_cross,71.5,1.2,3e8,1.8\n",
         encoding="utf-8")
+    market_store.MarketStore(root / "data" / "market").save_calendar(
+        [date(2026, 8, 24), date(2026, 8, 25)], [date(2026, 8, 24), date(2026, 8, 25)])
     at = _page(root, SIGNALS_PAGE)
     at = click_row_button(at, jui.RECORD_COLUMN, 0, jui.RECORD_LABEL)
 
@@ -875,7 +878,7 @@ def test_recording_from_a_signal_jumps_to_the_journal_with_the_form_prefilled(tm
     assert any(f'class="qd-title">{PAGE}<' in h for h in heads), \
         f"点了「记一笔」没跳到日志页：{heads}"
     assert at.text_input(key=jui.SYMBOL_KEY).value == "000333"
-    assert at.date_input(key=jui.DATE_KEY).value == date(2026, 8, 24)
+    assert at.date_input(key=jui.DATE_KEY).value == date(2026, 8, 25), "收盘后才出信号，最早下一个交易日成交"
     assert at.button_group(key=jui.KIND_KEY).value == "buy"
     assert at.selectbox(key=jui.SOURCE_KEY).value == "ma_cross"
     assert "美的集团" in _texts(at)
@@ -3388,10 +3391,11 @@ def test_the_action_row_survives_a_missing_excel_writer(tmp_path, monkeypatch):
         assert sits_on_the_right(at, key), key
 
 
-def test_prefilled_form_keeps_one_short_warning_about_the_signal_day(tmp_path):
-    text = _guide().JOURNAL_PREFILLED.format(source="双均线交叉信号", day="2026-08-25")
-    assert "信号日" in text and "实际成交那天" in text and len(text) < 70, text
-    assert "成交价与股数按实际成交填" in text, text
+def test_the_longest_prefill_note_still_fits_on_one_line():
+    guide = _guide()
+    text = (guide.JOURNAL_PREFILLED.format(source="唐奇安通道突破信号", day="2026-08-25") + guide.JOURNAL_PREFILL_DATE
+            + guide.JOURNAL_PREFILL_SHARES.format(shares="1,000") + guide.JOURNAL_PREFILL_FIX)
+    assert len(text) < 85, (len(text), text)
 
 
 def _report_section(at: AppTest, title: str) -> str:

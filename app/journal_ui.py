@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import math
 import zlib
-from collections.abc import Iterable, Mapping, Sequence
-from datetime import date
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -12,7 +13,8 @@ import streamlit as st
 from quant.config import Costs
 from quant.data.cache import BarCache
 from quant.data.pipeline import last_close
-from quant.journal import export, pnl, schema, stops, store
+from quant.journal import analytics, export, pnl, schema, stops, store
+from quant.market.session import Calendar
 from quant.report import fmt
 from quant.strategy import REGISTRY, strategy_label
 
@@ -69,6 +71,7 @@ COST_SIG_KEY = "journal_cost_signature"
 NAME_HINT_KEY = "journal_name_hint"
 FLASH_KEY = "journal_flash"
 PREFILL_KEY = "journal_prefill"
+PREFILLED_KEY = "journal_prefilled"
 JUMP_KEY = "journal_jump"
 CLEAR_KEY = "journal_clear_form"
 
@@ -76,7 +79,7 @@ RECORD_COLUMN = "记账"
 RECORD_LABEL = "＋ 记一笔"
 SIGNAL_CLICK_KEY = "journal_signal_record_click"
 SCAN_CLICK_KEY = "journal_scan_record_click"
-RECORD_HELP = ("按这一行预填一笔交易（代码/名称/日期/方向/来源）并跳到「记账」页。"
+RECORD_HELP = ("按这一行预填一笔交易（代码/名称/日期/方向/来源，卖出的还有股数）并跳到「记账」页。"
                "**不预填成交价**：信号那天的收盘价不是你的成交价。")
 
 DELETE_COLUMN = "删除"
@@ -190,19 +193,62 @@ def jump_if_requested(page) -> None:
         st.switch_page(page)
 
 
-def apply_prefill() -> dict | None:
+def next_trading_day(day: date, calendar: Calendar | None) -> date | None:
+    """日历没有覆盖到的日子返回 None，意思是不知道，不能按工作日猜：猜错了会被当成成交日记下来。"""
+    d = day + timedelta(days=1)
+    while calendar is not None and calendar.covers(d):
+        if calendar.is_trading(d):
+            return d
+        d += timedelta(days=1)
+    return None
+
+
+def held_shares(positions: Iterable[pnl.Position], symbol: str) -> float | None:
+    """没有持仓记录时返回 None（不知道）而不是 0：给 0 的话，漏记过买入的正常卖出都会报卖超。"""
+    return next((p.shares for p in positions if p.symbol == symbol), None)
+
+
+@dataclass(frozen=True)
+class Prefilled:
+    symbol: str
+    kind: str
+    source: str
+    signal_day: date | None
+    fill_day: date | None  # 信号日之后的第一个交易日；None 是日历里查不到
+    shares: float | None  # 只有卖出、而且账上有持仓时才有
+
+
+def apply_prefill(positions: Iterable[pnl.Position], load_calendar: Callable[[], Calendar | None],
+                  today: date) -> None:
+    """必须在录入控件创建之前调。"""
     prefill = st.session_state.pop(PREFILL_KEY, None)
     if not prefill:
-        return None
-    st.session_state[SYMBOL_KEY] = str(prefill.get("symbol") or "")
-    st.session_state[KIND_KEY] = prefill.get("kind") or "buy"
-    st.session_state[SOURCE_KEY] = prefill.get("source") or DEFAULT_SOURCE
-    if (day := schema.parse_date(prefill.get("date"))) is not None:
-        st.session_state[DATE_KEY] = day
+        return
+    symbol, kind = str(prefill.get("symbol") or ""), prefill.get("kind") or "buy"
+    source = prefill.get("source") or DEFAULT_SOURCE
+    signal_day = schema.parse_date(prefill.get("date"))
+    fill_day = next_trading_day(signal_day, load_calendar()) if signal_day else None
+    held = held_shares(positions, symbol) if kind == "sell" else None
+    if held is not None and held <= 0:
+        held = None
+
+    st.session_state[SYMBOL_KEY] = symbol
+    st.session_state[KIND_KEY] = kind
+    st.session_state[SOURCE_KEY] = source
+    st.session_state[DATE_KEY] = fill_day if fill_day and fill_day <= today else None
+    st.session_state[SHARES_KEY] = held
     if name := str(prefill.get("name") or "").strip():
-        st.session_state[NAME_HINT_KEY] = {st.session_state[SYMBOL_KEY]: name}
+        st.session_state[NAME_HINT_KEY] = {symbol: name}
     st.session_state.pop(COST_SIG_KEY, None)
-    return prefill
+    st.session_state[PREFILLED_KEY] = Prefilled(symbol, kind, source, signal_day, fill_day, held)
+
+
+def prefilled() -> Prefilled | None:
+    """代码对不上就作废：记完一笔、改了代码、离开过本页，都会让代码那一格变掉。"""
+    done = st.session_state.get(PREFILLED_KEY)
+    if done is not None and st.session_state.get(SYMBOL_KEY) != done.symbol:
+        done = st.session_state[PREFILLED_KEY] = None
+    return done
 
 
 def hinted_name(symbol: str, names: Mapping[str, str] | None = None) -> str:

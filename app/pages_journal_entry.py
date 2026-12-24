@@ -51,17 +51,29 @@ def page_journal_entry() -> None:
         _confirm_delete(asked, trades, edited)
 
 
-def _source_label(prefill: dict) -> str:
-    src = prefill.get("source")
-    return journal_ui.SOURCE_LABELS.get(src, src)
+def _prefill_note(done: journal_ui.Prefilled, today: date) -> str:
+    text = guide.JOURNAL_PREFILLED.format(
+        source=journal_ui.SOURCE_LABELS.get(done.source, done.source), day=done.signal_day or "日期不详")
+    dated = done.fill_day is not None and done.fill_day <= today
+    if dated:
+        text += guide.JOURNAL_PREFILL_DATE
+    elif done.fill_day is not None:
+        text += guide.JOURNAL_PREFILL_DATE_EARLY.format(day=done.fill_day)
+    else:
+        text += guide.JOURNAL_PREFILL_DATE_UNKNOWN
+    if done.shares is not None:
+        text += guide.JOURNAL_PREFILL_SHARES.format(shares=journal_ui.exact(done.shares, least=0))
+    elif done.kind == "sell":
+        text += guide.JOURNAL_PREFILL_NO_HOLDING
+    return text + (guide.JOURNAL_PREFILL_FIX if dated or done.shares is not None else "")
 
 
 def _entry_section(report: pnl.PnlReport) -> tuple[tuple | None, bool]:
     st.html(theme.task_head("记一笔"))
-    prefill = journal_ui.apply_prefill()
-    if prefill:
-        st.caption(guide.JOURNAL_PREFILLED.format(source=_source_label(prefill),
-                                                  day=prefill.get("date")))
+    today = date.today()
+    journal_ui.apply_prefill(report.positions, ui.market_store().load_calendar, today)
+    if done := journal_ui.prefilled():
+        st.caption(_prefill_note(done, today))
     try:
         costs = load_settings(ui.CONFIG_PATH).costs
     except CONFIG_ERRORS as e:
@@ -71,7 +83,6 @@ def _entry_section(report: pnl.PnlReport) -> tuple[tuple | None, bool]:
         return None, False
 
     names = ui.symbol_names()
-    today = date.today()
     st.session_state.setdefault(journal_ui.KIND_KEY, TRADE_OPTIONS[0])
     kind = st.segmented_control("方向", TRADE_OPTIONS, format_func=journal_ui.KIND_LABELS.get,
                                 key=journal_ui.KIND_KEY, required=True,
@@ -79,7 +90,9 @@ def _entry_section(report: pnl.PnlReport) -> tuple[tuple | None, bool]:
     head = st.columns(4, vertical_alignment="bottom")
     symbol = str(head[0].text_input("代码", key=journal_ui.SYMBOL_KEY, placeholder="600519",
                                     help=guide.JOURNAL_SYMBOL_HELP) or "").strip()
-    day = head[1].date_input("成交日期", value=today, max_value=today,
+    # 默认值也要跟着空：默认值是今天的话，预填时特意留空的日期下一轮会自己变成今天。
+    blank = st.session_state.get(journal_ui.DATE_KEY, today) is None
+    day = head[1].date_input("成交日期", value=None if blank else today, max_value=today,
                              min_value=journal_ui.EARLIEST_DAY,
                              key=journal_ui.DATE_KEY, format="YYYY-MM-DD")
     shares = head[2].number_input("股数", value=None, min_value=0.0, step=100.0,
@@ -136,7 +149,7 @@ def _entry_section(report: pnl.PnlReport) -> tuple[tuple | None, bool]:
                  shares=shares, price=price, fee=fee, tax=tax, source=source,
                  stop_plan=stop_plan, reason=reason, note=note),
             path=ui.JOURNAL_PATH, costs=costs, names=names, price_range_=span,
-            position_shares=_held(report, symbol), today=today)
+            position_shares=journal_ui.held_shares(report.positions, symbol), today=today)
     return (costs, names, today), clicked
 
 
@@ -147,19 +160,13 @@ def _entry_hint(symbol: str, name: str, day, span) -> str:
     if not symbol:
         return ""
     parts = [symbol, name or "查不到名称（可能是新股或退市股，照常记录即可）"]
-    if span is None:
+    if day is None:
+        parts.append("填了成交日期才能核对价格区间")
+    elif span is None:
         parts.append(f"本地还没有 {day} 的行情数据，无法核对价格区间")
     else:
         parts.append(f"{day} 区间 [{span[0]:.2f}, {span[1]:.2f}]")
     return " · ".join(parts)
-
-
-def _held(report: pnl.PnlReport, symbol: str) -> float | None:
-    """没有持仓记录时返回 None（不知道）而不是 0：给 0 的话，漏记过买入的正常卖出都会报卖超。"""
-    for position in report.positions:
-        if position.symbol == symbol:
-            return position.shares
-    return None
 
 
 def _other_records(costs, names, today: date) -> bool:

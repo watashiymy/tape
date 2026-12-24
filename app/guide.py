@@ -807,8 +807,13 @@ JOURNAL_ADJUST_HELP = ("送股、转增、拆股填正数，缩股填负数。�
 JOURNAL_ADJUST_PLACEHOLDER = "100 或 -50"
 JOURNAL_DIVIDEND_HELP = ("税后实际到账的金额（元），只计入已实现收益、不动持仓。"
                          "之后另外被扣的红利税，在下面的历史记录表里填进这一笔的「佣金」。")
-JOURNAL_PREFILLED = ("已按「{source} / {day}」那条信号预填。**日期是信号日**，"
-                     "请改成实际成交那天；成交价与股数按实际成交填。")
+JOURNAL_PREFILLED = "已按「{source} / {day}」那条信号预填。"
+JOURNAL_PREFILL_DATE = "日期是信号日的下一个交易日。"
+JOURNAL_PREFILL_DATE_EARLY = "**最早 {day} 才能成交**，那天还没到，日期先空着。"
+JOURNAL_PREFILL_DATE_UNKNOWN = "查不到信号日的下一个交易日，日期先空着。"
+JOURNAL_PREFILL_SHARES = "股数是账上现在持有的 {shares} 股。"
+JOURNAL_PREFILL_NO_HOLDING = "账上没有它的持仓，股数先空着。"
+JOURNAL_PREFILL_FIX = "与实际不符的请改掉。"
 
 EMPTY_STATES: dict[str, str] = {
     "backtest": _f("还没有回测结果——点上方的「{start}」跑一次。", start=CONSOLE_START["backtest"]),
