@@ -136,7 +136,7 @@ def data_table(df: pd.DataFrame, config: dict, empty_text: str, *,
                  height=height, placeholder=fmt.MISSING)
 
 
-# 表格自带的工具条浮出来时会高过表格顶边 2.65rem（42.4 像素，streamlit 1.61 量的），盖住正上方靠右的控件。
+# 表格自带的工具条浮出来时会高过表格顶边 2.75rem（44 像素，streamlit 1.67 量的），盖住正上方靠右的控件。
 # 上下各一道 16 像素的间隙加上这 16 像素才让得开；不能再小，page_link 可点的范围比它占的位置上下各多 4 像素。
 TOOLBAR_ROOM = 16
 

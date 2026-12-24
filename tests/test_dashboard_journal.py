@@ -3460,8 +3460,8 @@ def test_an_empty_report_table_gets_no_help_line(tmp_path):
                 and not e.proto.body.lstrip().startswith("<style>")]
 
 
-# 表格右上角的浮动工具条显出来时，顶边比表格顶边高出多少；streamlit 1.61.1 前端里写死的数
-TOOLBAR_RISE_REM = 2.65
+# 表格右上角的浮动工具条显出来时，顶边比表格顶边高出多少；streamlit 1.67.0，在真实浏览器里量的
+TOOLBAR_RISE_REM = 2.75
 # 页面上相邻两个元素之间的空隙，在真实浏览器里量的
 ELEMENT_GAP_REM = 1.0
 ROOT_PX = 16
@@ -3573,14 +3573,26 @@ def test_streamlit_still_lifts_the_table_toolbar_by_the_distance_we_measured():
     红了就在真实浏览器里重新量（量法在 docs/superpowers/specs/2026-11-18-table-toolbar-room-design.md），
     再改 TOOLBAR_RISE_REM 与 ui.TOOLBAR_ROOM。
     """
-    static = Path(st.__file__).parent / "static"
-    marker = "top 100ms 100ms"  # 工具条显出来的那条过渡，整个前端里只有它这么写
-    chunks = [text for path in static.rglob("*.js")
-              if marker in (text := path.read_text(encoding="utf-8", errors="ignore"))]
-    assert chunks, f"在 {static} 里找不到表格工具条的样式了：streamlit 的前端换了写法，重新量一遍"
-    offsets: set[str] = set()
-    for text in chunks:
-        at = text.index(marker)
-        offsets |= set(re.findall(r"-\d+(?:\.\d+)?rem", text[max(0, at - 600):at + 600]))
-    assert offsets == {f"-{TOOLBAR_RISE_REM}rem", f"-{ELEMENT_GAP_REM:g}rem"}, \
-        f"工具条上移的距离变了（现在是 {sorted(offsets)}）：重新量一遍，再改空当的高度"
+    chunks = [path.read_text(encoding="utf-8", errors="ignore")
+              for path in (Path(st.__file__).parent / "static").rglob("*.js")]
+
+    def only(pattern: str, marker: str = "") -> str:
+        found = [hit for text in chunks if marker in text for hit in re.findall(pattern, text)]
+        assert len(found) == 1, \
+            f"前端里 {pattern} 有 {len(found)} 处：streamlit 换了写法，重新量一遍"
+        return found[0]
+
+    toolbar = "top 100ms 100ms"  # 工具条显出来的那条过渡，整个前端里只有它这么写
+    rest = float(only(r"top:\w+\?\w+:`-([\d.]+)rem`", toolbar)) * ROOT_PX
+    formula = only(r"`calc\(-1 \* \((.+?)\)\)`", toolbar)
+    assert re.sub(r"\$\{[^}]*\}", "x", formula) == "x + x + max(x, x) + x + x", \
+        f"工具条上移的算式变了（现在是 {formula}）：重新量一遍"
+    names = re.findall(r"\$\{\w+\.\w+\.(\w+)\}", formula)
+    px = {name: float(only(rf"\b{name}:`([\d.]+)rem`", "smallElementHeight:`")) * ROOT_PX
+          for name in names}
+    floor = only(r"minHeight:`max\(\$\{\w+\.sizes\.smallElementHeight\}, \$\{(\w+)\}\)`")
+    px["smallElementHeight"] = max(px["smallElementHeight"],
+                                   float(only(rf"\b{floor}=`(\d+)px`", "minHeight:`max(${")))
+    rise = sum(px[name] for name in names)
+    assert (rise, rest) == (TOOLBAR_RISE_REM * ROOT_PX, ELEMENT_GAP_REM * ROOT_PX), \
+        f"工具条的位置变了（现在抬 {rise} 像素，平时高出表格 {rest} 像素）：重新量一遍，再改空当的高度"
