@@ -1,13 +1,19 @@
 from __future__ import annotations
 
 import unicodedata
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 
 import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
 from quant.backtest.portfolio import Trade
+from quant.indicators import ma, rolling_high, rolling_low
 from quant.report import palette
+from quant.strategy.base import Strategy
+from quant.strategy.donchian import Donchian
+from quant.strategy.ma_cross import MaCross
 
 _DARK_LAYOUT = dict(
     paper_bgcolor=palette.SURFACE,
@@ -74,6 +80,11 @@ BREADTH_SPANS: dict[str, tuple[str, int | None]] = {
 _CANDLE_LINE_WIDTH = 1
 
 _MARKER_PAD = 0.012
+# 比 _MARKER_PAD 大：同一根 K 线上又有信号又有回测成交时，两个标记不叠在一起。
+_SIGNAL_PAD = 0.03
+
+_SHARES_PER_WAN_HANDS = 1_000_000
+KLINE_VOLUME_HEIGHT = 640
 
 _OHLCV = ("open", "high", "low", "close", "volume", "amount")
 _RESAMPLE_HOW = {"open": "first", "high": "max", "low": "min", "close": "last",
@@ -164,8 +175,76 @@ def _marker_trace(bars: pd.DataFrame, placed: list[tuple[pd.Timestamp, Trade]], 
                        "<br>成交日 %{customdata[0]}<extra></extra>"))
 
 
+@dataclass(frozen=True)
+class PriceLine:
+    name: str
+    values: pd.Series
+    color: str
+    dash: str = "solid"
+    shape: str = "linear"
+
+
+@dataclass(frozen=True)
+class SignalMark:
+    day: pd.Timestamp
+    action: str  # buy / sell
+    note: str
+
+
+def strategy_lines(df: pd.DataFrame, strategies: Iterable[Strategy]) -> list[PriceLine]:
+    """策略按复权价判断，图上画的是原始价：先用复权价算，再除以当天的复权因子折回来。
+    直接拿原始价算的话，除权日前后画出来的突破和跌破与策略报的对不上。
+    """
+    close, factor = df["adj_close"], df["adj_factor"]
+    lines: list[PriceLine] = []
+    for strat in strategies:
+        if isinstance(strat, MaCross):
+            lines += [
+                PriceLine(f"{strat.fast} 日均线", ma(close, strat.fast) / factor, palette.PRIMARY),
+                PriceLine(f"{strat.slow} 日均线", ma(close, strat.slow) / factor, palette.TEXT),
+            ]
+        elif isinstance(strat, Donchian):
+            # 与策略一样先 shift(1)：通道不含当天，收盘价越过它才算突破。
+            before = close.shift(1)
+            lines += [
+                PriceLine(f"进场通道（{strat.entry_n} 日）",
+                          rolling_high(before, strat.entry_n) / factor,
+                          palette.NEUTRAL, "dash", "hvh"),
+                PriceLine(f"离场通道（{strat.exit_n} 日）",
+                          rolling_low(before, strat.exit_n) / factor,
+                          palette.NEUTRAL, "dot", "hvh"),
+            ]
+    return lines
+
+
+def _signal_trace(bars: pd.DataFrame, placed: list[tuple[pd.Timestamp, SignalMark]], *,
+                  action: str) -> go.Scatter:
+    buying = action == "buy"
+    notes: dict[pd.Timestamp, list[str]] = {}
+    for x, mark in placed:
+        notes.setdefault(x, []).append(f"{_cat(mark.day)} {mark.note}")
+    ys = [bars.loc[x, "low"] * (1 - _SIGNAL_PAD) if buying else bars.loc[x, "high"] * (1 + _SIGNAL_PAD)
+          for x in notes]
+    name = "买入信号" if buying else "卖出信号"
+    return go.Scatter(
+        x=[_cat(x) for x in notes], y=ys, mode="markers", name=name,
+        customdata=[["<br>".join(lines)] for lines in notes.values()],
+        marker=dict(symbol="diamond", size=10, color=palette.UP if buying else palette.DOWN),
+        hovertemplate=f"{name}<br>%{{customdata[0]}}<extra></extra>")
+
+
+def _volume_trace(bars: pd.DataFrame) -> go.Bar:
+    rising = bars["close"] >= bars["open"]
+    return go.Bar(x=[_cat(d) for d in bars.index], y=bars["volume"] / _SHARES_PER_WAN_HANDS,
+                  marker=dict(color=[palette.UP if up else palette.DOWN for up in rising],
+                              line_width=0),
+                  opacity=0.55, name="成交量", showlegend=False, yaxis="y2", hoverinfo="skip")
+
+
 def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
-                freq: str = "D", span: str = "all") -> go.Figure:
+                freq: str = "D", span: str = "all", lines: Sequence[PriceLine] = (),
+                signals: Sequence[SignalMark] = (), volume: bool = False,
+                show_title: bool = True) -> go.Figure:
     """用原始价，不用复权价：图上看到的就是真实价位。"""
     full = resample_bars(df, freq)
     # 在全部 bar 上算好再切窗口：窗口里第一根的涨跌是对它前一根的。
@@ -173,24 +252,33 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
     bars = _window(full, span)
     fig = go.Figure(go.Candlestick(
         x=[_cat(d) for d in bars.index], open=bars["open"], high=bars["high"],
-        low=bars["low"], close=bars["close"], name=title,
+        low=bars["low"], close=bars["close"], name=title, showlegend=show_title,
         increasing=dict(line=dict(color=palette.UP, width=_CANDLE_LINE_WIDTH)),
         decreasing=dict(line=dict(color=palette.DOWN, width=_CANDLE_LINE_WIDTH)),
         text=list(hover.loc[bars.index]) if len(bars) else [],
         hovertemplate="%{text}<extra></extra>"))
+    for line in lines:
+        # 周 K、月 K 上取该周期最后一天的值，画的仍是「N 日」线，不是 N 周线。
+        fig.add_trace(go.Scatter(
+            x=[_cat(d) for d in bars.index], y=line.values.reindex(bars.index).round(3),
+            mode="lines", name=line.name, line=dict(color=line.color, dash=line.dash,
+                                                    shape=line.shape, width=1.3),
+            hovertemplate=f"{line.name} %{{y:.2f}}<extra></extra>"))
     if len(bars):
         first = bars.index[0]
         # 要在全部 bar 上找，再留下窗口里的：直接在窗口里找，更早的成交会全堆到第一根上。
         placed = [(x, t) for t in trades
                   if (x := _bar_for(full.index, t.date)) >= first]
-        buys = [(x, t) for x, t in placed if t.action == "buy"]
-        sells = [(x, t) for x, t in placed if t.action == "sell"]
-        if buys:
-            fig.add_trace(_marker_trace(bars, buys, action="buy"))
-        if sells:
-            fig.add_trace(_marker_trace(bars, sells, action="sell"))
+        flagged = [(x, s) for s in signals if s.day <= full.index[-1]
+                   and (x := _bar_for(full.index, s.day)) >= first]
+        for action in ("buy", "sell"):
+            if picked := [(x, t) for x, t in placed if t.action == action]:
+                fig.add_trace(_marker_trace(bars, picked, action=action))
+        for action in ("buy", "sell"):
+            if picked := [(x, s) for x, s in flagged if s.action == action]:
+                fig.add_trace(_signal_trace(bars, picked, action=action))
     fig.update_layout(
-        title=dict(text=title, x=0, xanchor="left"), height=550,
+        height=550,
         xaxis=dict(type="category", categoryorder="category ascending",
                    rangeslider_visible=False,
                    nticks=8),
@@ -201,6 +289,20 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
         # 这三项不变时，页面重跑会保留使用者缩放到的位置。
         uirevision=f"{title}:{freq}:{span}",
     )
+    if show_title:
+        fig.update_layout(title=dict(text=title, x=0, xanchor="left"))
+    else:
+        fig.update_layout(legend=dict(x=0, xanchor="left"), margin=dict(t=60, b=30, l=50, r=20))
+    if volume and "volume" in bars.columns:
+        fig.add_trace(_volume_trace(bars))
+        fig.update_layout(
+            height=KLINE_VOLUME_HEIGHT, bargap=0.25,
+            # 日期横着写、最多六个：窗口窄时 plotly 会把它们斜过来，底边放不下就被裁掉。
+            xaxis=dict(anchor="y2", tickangle=0, nticks=6),
+            yaxis=dict(domain=[0.24, 1.0]),
+            # 纵向钉死：在 K 线上滚轮缩放时，成交量的零点不能跟着跑。
+            yaxis2=dict(domain=[0.0, 0.18], anchor="x", rangemode="tozero", fixedrange=True,
+                        nticks=3, tickformat=",~g", title=dict(text="万手", font_size=11)))
     return _apply_dark(fig)
 
 
