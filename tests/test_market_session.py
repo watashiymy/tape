@@ -191,3 +191,37 @@ def test_sealed_at_close_by_state_and_by_the_datas_own_day(state):
     assert session.sealed_at_close(state, WED, WED) is SEALED_SAME_DAY[state]
     assert session.sealed_at_close(state, None, WED) is SEALED_SAME_DAY[state]
     assert session.sealed_at_close(state, prev, date(2026, 9, 25)) is True
+
+
+THU = date(2026, 9, 24)
+READY = time(17, 30)
+
+
+def _closed(when: datetime, cal=CAL):
+    return session.last_closed_day(when, cal, READY)
+
+
+def test_the_last_closed_day_moves_on_only_after_the_close_data_is_out():
+    assert _closed(datetime.combine(THU, time(17, 29))) == WED
+    assert _closed(datetime.combine(THU, time(17, 30))) == THU
+    assert _closed(datetime.combine(SAT, time(20, 0))) == THU, "周五休市、周六不开市，都该退到周四"
+
+
+def test_the_last_closed_day_is_unknown_without_a_calendar_for_today():
+    assert _closed(datetime.combine(THU, time(20, 0)), None) is None
+    assert _closed(datetime(2026, 12, 24, 20, 0)) is None
+
+
+def test_bars_are_behind_as_soon_as_one_trading_day_is_missing():
+    evening = datetime.combine(THU, time(20, 0))
+    assert not session.bars_behind(THU, evening, CAL, READY)
+    assert session.bars_behind(WED, evening, CAL, READY)
+    assert not session.bars_behind(WED, datetime.combine(THU, time(16, 0)), CAL, READY), "当天的还没发布"
+    assert not session.bars_behind(THU, datetime.combine(SAT, time(20, 0)), CAL, READY), "休市日不算落后"
+
+
+def test_without_a_calendar_a_long_holiday_is_not_called_behind():
+    # 2026 年春节：2 月 13 日收盘后休市，2 月 24 日开市。
+    eve, reopen = date(2026, 2, 13), datetime(2026, 2, 24, 10, 0)
+    assert not session.bars_behind(eve, reopen, None, READY)
+    assert session.bars_behind(eve, datetime(2026, 2, 25, 10, 0), None, READY)

@@ -159,3 +159,33 @@ def test_breadth_table_missing_a_column_reads_as_none(tmp_path):
     assert ms.load_breadth() is None
     ms.save_breadth(_breadth_row().drop(columns=["n_hl"]))
     assert ms.load_breadth() is None
+
+
+def test_the_calendar_stops_at_the_last_published_trading_day(tmp_path):
+    # 十二月下旬取往后 60 天的日历，数据源还没有下一年的：一月每天都写着非交易日。
+    ms = store.MarketStore(tmp_path)
+    days = pd.date_range("2026-12-01", "2027-02-22").date
+    ms.save_calendar(days, {d for d in days if d.weekday() < 5 and d.year == 2026})
+    cal = ms.load_calendar()
+    assert cal.last == D("2026-12-31")
+    assert not cal.covers(D("2027-01-04")), "没公布的日子要当作不知道，不能当作休市"
+
+
+def test_a_calendar_without_any_trading_day_is_unusable(tmp_path):
+    ms = store.MarketStore(tmp_path)
+    ms.save_calendar(pd.date_range("2026-12-01", "2026-12-05").date, set())
+    assert ms.load_calendar() is None
+
+
+def test_fetch_calendar_returns_every_day_of_the_window_and_the_trading_ones():
+    class Source:
+        def get_trade_calendar(self, start, end):
+            self.asked = (start, end)
+            return [D("2026-09-24")]
+    source = Source()
+    days, trading = store.fetch_calendar(source, D("2026-09-24"))
+    assert source.asked == (days[0], days[-1])
+    assert (D("2026-09-24") - days[0]).days == store.CALENDAR_BACK_DAYS
+    assert (days[-1] - D("2026-09-24")).days == store.CALENDAR_AHEAD_DAYS
+    assert len(days) == store.CALENDAR_BACK_DAYS + store.CALENDAR_AHEAD_DAYS + 1
+    assert trading == frozenset({D("2026-09-24")})

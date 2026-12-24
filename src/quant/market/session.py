@@ -16,6 +16,8 @@ CLOSE_CUTOFF = time(15, 30)
 NON_TRADING_CUTOFF = time(9, 45)
 CONTINUOUS = ((time(9, 31), LUNCH_START), (time(13, 1), time(14, 57)))
 STALE_MINUTE_S = 180
+# 最长的一次休市：从节前最后一个交易日数到节后开市那天是 11 个自然日。
+LONGEST_BREAK_DAYS = 11
 STALE_QUOTE_S = 120
 
 LIVE_INTERVAL_S, TICK_INTERVAL_S = 30, 60
@@ -81,6 +83,24 @@ def trade_day(today: date, calendar: Calendar | None, source_ok: bool,
         if source_date < today and now_t >= cutoff:
             return TradeDay.NON_TRADING
     return TradeDay.UNKNOWN
+
+
+def last_closed_day(now: datetime, calendar: Calendar | None, ready: time) -> date | None:
+    """收盘数据应该已经发布的最近一个交易日。日历不覆盖今天时返回 None，意思是不知道。"""
+    today = now.date()
+    if calendar is None or not calendar.covers(today):
+        return None
+    if calendar.is_trading(today) and now.time() >= ready:
+        return today
+    return calendar.previous_trading_day(today)
+
+
+def bars_behind(updated: date, now: datetime, calendar: Calendar | None, ready: time) -> bool:
+    expected = last_closed_day(now, calendar, ready)
+    if expected is not None:
+        return updated < expected
+    # 没有日历就分不清是没更新还是在放假，只有比最长的休市还久才敢说旧。
+    return (now.date() - updated).days > LONGEST_BREAK_DAYS
 
 
 def _clock_row(now_t: time) -> tuple[State, int, int]:

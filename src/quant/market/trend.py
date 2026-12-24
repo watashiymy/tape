@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 from enum import Enum
 
-from quant.market.session import Calendar
+from quant.market.session import Calendar, last_closed_day
 
 
 class ButtonState(Enum):
@@ -22,11 +22,9 @@ class ButtonState(Enum):
 def missing_days(snapshot_dates: list[date], calendar: Calendar | None, permanent: set[date],
                  now: datetime, ready: time, window: int) -> list[date] | None:
     """日历不覆盖今天时返回 None（不知道缺不缺），和「不缺」的空列表不是一回事。"""
-    today = now.date()
-    if calendar is None or not calendar.covers(today):
+    if calendar is None or not calendar.covers(now.date()):
         return None
-    last_done = today if (calendar.is_trading(today) and now.time() >= ready) \
-        else calendar.previous_trading_day(today)
+    last_done = last_closed_day(now, calendar, ready)
     if last_done is None:
         return []
     have = set(snapshot_dates)

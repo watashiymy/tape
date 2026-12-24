@@ -6,7 +6,7 @@ from __future__ import annotations
 import sys
 import time as _time
 from collections.abc import Callable
-from datetime import date, time, timedelta
+from datetime import date, time
 from pathlib import Path
 
 import pandas as pd
@@ -16,10 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 from quant import market
 from quant.data.baostock_provider import BaostockError, BaostockProvider, SnapshotInvalid
 from quant.market import breadth
-from quant.market.store import MarketStore, calendar_complete
+from quant.market.store import MarketStore, calendar_complete, fetch_calendar
 
 WINDOW_TRADING_DAYS = market.WINDOW_TRADING_DAYS
-CALENDAR_BACK_DAYS, CALENDAR_AHEAD_DAYS = 500, 60
 RECOMPUTE_EVERY = 5
 SESSION_RETRIES = 2
 ROWS_FLOOR_RATIO = 0.98  # 比相邻快照少 2% 以上，多半是数据源还没入库完
@@ -50,10 +49,7 @@ def run(provider_factory: Callable[[], BaostockProvider], ms: MarketStore, *, to
     provider.__enter__()
     cache: dict[date, pd.DataFrame] = {}
     try:
-        start = today - timedelta(days=CALENDAR_BACK_DAYS)
-        end = today + timedelta(days=CALENDAR_AHEAD_DAYS)
-        trading = frozenset(provider.get_trade_calendar(start, end))
-        days = [start + timedelta(days=i) for i in range((end - start).days + 1)]
+        days, trading = fetch_calendar(provider, today)
         last_done = _last_finished_trading_day(trading, today, now_t)
         why = calendar_complete(days, trading, today, last_done, WINDOW_TRADING_DAYS)
         if why:

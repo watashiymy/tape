@@ -5,7 +5,7 @@ import os
 import re
 import tempfile
 from collections.abc import Iterable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pandas as pd
@@ -15,6 +15,7 @@ from quant.market.session import Calendar
 
 _DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})\.parquet$")
 SNAPSHOT_COLUMNS = ["code", "close", "preclose", "tradestatus", "isST"]
+CALENDAR_BACK_DAYS, CALENDAR_AHEAD_DAYS = 500, 60
 
 
 def _is_gaps_shape(doc: object) -> bool:
@@ -102,7 +103,11 @@ class MarketStore:
             return None
         days = [pd.Timestamp(d).date() for d in df["date"]]
         trading = frozenset(d for d, t in zip(days, df["is_trading"]) if bool(t))
-        return Calendar(first=min(days), last=max(days), trading=trading)
+        if not trading:
+            return None
+        # 不能取文件里的最后一天：数据源年底才公布下一年的日历，没公布的日子在文件里也写着非交易日，
+        # 当成已知的话，一月会天天显示休市，「更新收盘数据」的按钮也不出现。
+        return Calendar(first=min(days), last=max(trading), trading=trading)
 
     def _gaps(self) -> dict:
         if not self.gaps_path.is_file():
@@ -155,6 +160,13 @@ class MarketStore:
                 self.snapshot_path(day).unlink()
                 removed.append(day)
         return removed
+
+
+def fetch_calendar(provider, today: date) -> tuple[list[date], frozenset[date]]:
+    start = today - timedelta(days=CALENDAR_BACK_DAYS)
+    end = today + timedelta(days=CALENDAR_AHEAD_DAYS)
+    trading = frozenset(provider.get_trade_calendar(start, end))
+    return [start + timedelta(days=i) for i in range((end - start).days + 1)], trading
 
 
 def calendar_complete(days: list[date], trading: frozenset[date], today: date,

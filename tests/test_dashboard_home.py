@@ -684,7 +684,7 @@ def test_missing_days_older_than_the_window_do_not_block_up_to_date(tmp_path, mo
     day = _fixture_day()
     window_days = _weekdays_until(day - timedelta(days=1), 10)
     cal_days = list(pd.date_range(window_days[0] - timedelta(days=10), day + timedelta(days=30)).date)
-    ms.save_calendar(cal_days, window_days)
+    ms.save_calendar(cal_days, [*window_days, cal_days[-1]])
     for d in window_days[-3:]:
         ms.save_snapshot(d, pd.DataFrame({"code": ["sh.600000"], "close": [1.0], "preclose": [1.0],
                                            "tradestatus": [1], "isST": [0]}))
