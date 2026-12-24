@@ -7,25 +7,18 @@ backtest:
 costs:
   commission_rate: 0.00025
   commission_min: 5.0
-  stamp_tax:                       # 仅卖出，按成交日分段（spec 决策5）
+  stamp_tax:  # 只在卖出时收，按成交日分段
     - {until: "2023-08-27", rate: 0.001}
     - {from: "2023-08-28", rate: 0.0005}
   slippage: 0.001
 strategies:
   ma_cross: {fast: 20, slow: 60}
   donchian: {entry_n: 20, exit_n: 10, amount_n: 20, amount_ratio: 1.5}
-  # 时序动量（Moskowitz/Ooi/Pedersen 2012）：过去 lookback 根收益为正就持有。
-  # 250 ≈ 12 个月，即论文里最经典的那个窗口；三个策略里证据最强的一个
-  tsmom: {lookback: 250}
-overlays:                          # 叠加层：对全部策略生效（v0.4.0；无此段 = 全部禁用）
-  # 叠加顺序写在这里没用，代码里定死"先趋势过滤再止损"（pipeline.target_positions）
-  # 200 日趋势过滤（Faber 风格）：adj_close 在 MA(n) 下方就不持有多头——既挡入场，
-  # 也强制出场。暖机期（MA 未成形）不入场；上市不足 n 根的新股因此扫不出 BUY
+  tsmom: {lookback: 250}  # 约 12 个月
+overlays:  # 对全部策略生效；固定先过滤再止损，与书写顺序无关；删掉整段等于全关
   trend_filter: {enabled: true, n: 200}
-  # ATR 追踪止损：adj_close < 入场以来最高 adj_close − k×ATR(n) 即 T+1 开盘离场；
-  # k=3 而非海龟经典的 2——实测证明"出场太急、一次正常回调就被甩下车"是唐奇安跑输主因
-  atr_stop: {enabled: true, n: 20, k: 3.0}
-scan:                              # 全市场扫描（v0.1.1）
-  history_days: 400                # 拉取历史窗口（自然日），约 270 根 K 线 > MA60 两倍
-  min_avg_amount: 50000000         # 20 日均成交额门槛（元）：流动性差的票信号无意义且滑点假设失效
-  top_n: 20                        # 终端打印条数（CSV 存全量）
+  atr_stop: {enabled: true, n: 20, k: 3.0}  # 海龟法则的经典值 k=2 在蓝筹上太紧，正常回调就会离场
+scan:
+  history_days: 400  # 自然日，约 270 根 K 线
+  min_avg_amount: 50000000  # 20 日均成交额，元
+  top_n: 20  # 只影响终端打印，CSV 存全量

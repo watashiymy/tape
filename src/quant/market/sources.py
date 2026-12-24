@@ -1,9 +1,3 @@
-"""三家免费数据源的 URL、取数注入、解码与**按源分别写的**解析校验（spec §3）。
-
-原则：一个数字只认一个来源；校验不过就当这次没取到（抛 ParseError），绝不显示可疑的数。
-本模块不做任何缓存、不碰 streamlit；`http_get` 由调用方注入，默认 `default_http_get`
-（requests，连接 2 秒 / 读取 3 秒超时）。
-"""
 from __future__ import annotations
 
 import json
@@ -25,11 +19,11 @@ SCOPE_EM = "沪深京 A 股，不含 ST 与停牌股"
 
 
 class FetchError(RuntimeError):
-    """网络层失败（超时、非 200、连接被断）。"""
+    pass
 
 
 class ParseError(ValueError):
-    """返回体解析或校验失败——本轮这份数据作废。"""
+    pass
 
 
 def default_http_get(url: str, headers: dict[str, str] | None = None) -> bytes:
@@ -43,7 +37,6 @@ def default_http_get(url: str, headers: dict[str, str] | None = None) -> bytes:
     return r.content
 
 
-# ---------------------------------------------------------------- 腾讯行情
 @dataclass(frozen=True)
 class IndexQuote:
     code: str
@@ -53,11 +46,11 @@ class IndexQuote:
     open: float
     high: float
     low: float
-    change: float          # 涨跌额（腾讯给的；新浪由我们自己算）
-    pct: float             # 涨跌幅 %
-    amount_wan: float      # 成交额，万元
-    ts: datetime | None    # 数据源自带的时刻（新浪：日期+时间）
-    source: str            # "tencent" | "sina"
+    change: float
+    pct: float  # 单位是 %
+    amount_wan: float
+    ts: datetime | None
+    source: str
 
 
 @dataclass(frozen=True)
@@ -150,8 +143,7 @@ def parse_tencent_breadth(raw: bytes) -> Breadth:
     return Breadth(up=up, flat=flat, down=down, total=total, scope=SCOPE_TENCENT)
 
 
-# ---------------------------------------------------------------- 新浪行情（兜底）
-SINA_HEADERS = {"Referer": "https://finance.sina.com.cn"}   # 不带就 5 秒后 403（实测）
+SINA_HEADERS = {"Referer": "https://finance.sina.com.cn"}  # 不带 Referer 会返回 403
 _SINA_LINE = re.compile(r'hq_str_(\w+)="([^"]*)"')
 _S_MIN_FIELDS = 33
 
@@ -163,9 +155,6 @@ def sina_quote_url(codes: list[str]) -> str:
 def parse_sina_quotes(raw: bytes, codes: list[str],
                       expected_day: date | None, *,
                       names: dict[str, str] | None = None) -> dict[str, IndexQuote]:
-    """expected_day 是 §3「预期交易日」；None 表示三个来源都没有，允许用新浪自己的日期。
-    names：若给出（代码 → 显示名），校验新浪返回的名称与之一致（spec §3「名称对上」）；
-    None 表示不做这项校验（调用方没有可比对的名称）。"""
     text = raw.decode("gb18030", errors="replace")
     segs = {m.group(1): m.group(2) for m in _SINA_LINE.finditer(text)}
     out: dict[str, IndexQuote] = {}
@@ -203,13 +192,12 @@ def parse_sina_quotes(raw: bytes, codes: list[str],
     return out
 
 
-# ---------------------------------------------------------------- 腾讯分时与日 K
 @dataclass(frozen=True)
 class Minute:
     code: str
-    trade_date: date                       # 数据源给的交易日——判「今天是不是交易日」的唯一依据
-    points: tuple[tuple[time, float], ...] # (分钟结束时刻, 价格)
-    sh_status: str | None                  # "open" / "close" / None（未知取值 → 回落到时钟判断）
+    trade_date: date
+    points: tuple[tuple[time, float], ...]  # (那一分钟的结束时刻, 价格)
+    sh_status: str | None
 
 
 @dataclass(frozen=True)
@@ -239,7 +227,7 @@ def _json(raw: bytes, what: str) -> dict:
 
 def _tencent_data(raw: bytes, code: str, what: str) -> dict:
     doc = _json(raw, what)
-    if doc.get("msg"):                      # 报错时 code 仍是 0，只能看 msg 与 data 的类型
+    if doc.get("msg"):  # 腾讯报错时 code 仍是 0，只能看 msg
         raise ParseError(f"{what}：{doc['msg']}")
     data = doc.get("data")
     if not isinstance(data, dict) or code not in data:
@@ -279,7 +267,7 @@ def parse_tencent_minute(raw: bytes, code: str) -> Minute:
     if market and isinstance(market[0], str):
         for seg in market[0].split("|"):
             if seg.startswith("SH_"):
-                status = _STATUS_WORDS.get(seg.split("_")[1])   # 未知词 → None
+                status = _STATUS_WORDS.get(seg.split("_")[1])
     return Minute(code=code, trade_date=day, points=tuple(points), sh_status=status)
 
 
@@ -300,15 +288,14 @@ def parse_tencent_kline(raw: bytes, code: str) -> list[DailyBar]:
     return bars
 
 
-# ---------------------------------------------------------------- 东方财富 push2ex
-EM_UT = "7eea3edcaed734bea9cbfc24409ed989"      # 网页内置的固定值；东财改版会失效
-EM_POOL_PAGESIZE = 10000                         # 给足：极端行情涨停上千只时 tc 仍须等于明细数
+EM_UT = "7eea3edcaed734bea9cbfc24409ed989"  # 东财网页里写死的值，改版后会失效
+EM_POOL_PAGESIZE = 10000  # 要大于极端行情的涨停家数，否则明细被截断，和 tc 对不上
 _POOL_KINDS = {"zt": ("getTopicZTPool", "fbt:asc"), "zb": ("getTopicZBPool", "fbt:asc")}
 
 
 @dataclass(frozen=True)
 class Distribution:
-    buckets: dict[int, int]     # -11..11；0=平盘；±11=封住涨停/跌停；±10=超过 9% 未封板
+    buckets: dict[int, int]  # 键是 -11..11：0 平盘，±11 封住涨停/跌停，±10 涨跌超过 9% 但没封板
     total: int
     up: int
     flat: int
@@ -318,11 +305,11 @@ class Distribution:
 
 @dataclass(frozen=True)
 class Pool:
-    kind: str                   # "zt" | "zb"
-    trade_date: date            # 我们请求时传的 date（qdate 不可信，不用）
+    kind: str  # zt 涨停池，zb 炸板池
+    trade_date: date  # 请求时传的日期；返回里的 qdate 不可信
     tc: int
     rows: int
-    max_lbc: int | None         # 涨停池的最高连板；空池为 None
+    max_lbc: int | None  # 最高连板数，空池为 None
 
 
 def em_fenbu_url() -> str:
@@ -426,12 +413,12 @@ class Result(Generic[T]):
 
 def fetch(http_get: HttpGet, url: str, parse: Callable[[bytes], T],
           headers: dict[str, str] | None = None) -> Result[T]:
-    """取 + 解析，永不抛：网络与校验失败都折成 Result.error，由 live.py 决定兜底。"""
+    """不抛异常：取数和解析失败都放进 Result.error，由调用方决定怎么兜底。"""
     try:
         return Result(value=parse(http_get(url, headers)))
     except (FetchError, ParseError) as e:
         return Result(value=None, error=str(e))
-    except Exception as e:                       # 解析器里没预料到的形态也不许把页面打没
+    except Exception as e:
         logging.getLogger(__name__).warning(
             "%s 解析出现未预期异常（不是 FetchError/ParseError）：%s: %s", url, type(e).__name__, e)
         return Result(value=None, error=f"{type(e).__name__}: {e}")

@@ -31,7 +31,6 @@ def test_equity_chart_smoke(tmp_path):
     eq = pd.Series(range(100, 110), index=idx, dtype=float)
     bench = {"沪深300": pd.Series(range(100, 120, 2), index=idx, dtype=float)}
     fig = equity_chart(eq, bench)
-    # 2 条净值线 + 1 条回撤 = 3 条轨迹
     assert len(fig.data) == 3
     out = tmp_path / "report.html"
     fig.write_html(out)
@@ -45,12 +44,10 @@ def test_kline_chart_smoke():
         Trade("TEST", "sell", pd.Timestamp("2024-01-06"), 16.0, 100, 5, 5, pnl=290.0),
     ]
     fig = kline_chart(df, trades, "TEST")
-    # K线 + 买点 + 卖点 = 3 条轨迹
     assert len(fig.data) == 3
 
 
 def test_equity_and_benchmark_both_start_at_one():
-    # 不归一化 / 用最后一天归一化 → 起点不是 1，两条曲线不可比
     eq = _eq([200.0, 220.0, 180.0])
     bench = {"HS300": pd.Series([400.0, 440.0, 400.0], index=eq.index)}
     fig = equity_chart(eq, bench)
@@ -60,7 +57,7 @@ def test_equity_and_benchmark_both_start_at_one():
 
 
 def test_drawdown_uses_running_peak_not_global_max():
-    # 峰值在低谷之后：用全期最高当基准（未来函数）会得到 [-0.5, -0.55, 0, -0.25]
+    # 最高点要在低谷之后：误用全期最高当基准，会得到 [-0.5, -0.55, 0, -0.25]。
     fig = equity_chart(_eq([100.0, 90.0, 200.0, 150.0]), {})
     dd = fig.data[-1]
     assert dd.name == "回撤"
@@ -80,8 +77,6 @@ def test_equity_on_row1_drawdown_on_row2():
 
 
 def test_equity_chart_skips_empty_and_all_nan_benchmark():
-    """空 Series / 全 NaN 基准 dropna 后 s.iloc[0] 直接 IndexError 崩整张图。
-    该基准应被跳过：策略线 + 回撤线照常画。"""
     eq = _eq([100.0, 110.0, 120.0])
     bench = {
         "空": pd.Series(dtype=float),
@@ -92,7 +87,6 @@ def test_equity_chart_skips_empty_and_all_nan_benchmark():
 
 
 def test_benchmark_nan_head_dropped_not_silently_blank():
-    # 少了 dropna：s.iloc[0] 是 NaN → 整条基准线全 NaN，图上什么也没有却不报错
     eq = _eq([100.0, 101.0, 102.0, 103.0])
     bench = pd.Series([float("nan"), 100.0, 110.0, 121.0], index=eq.index)
     b = equity_chart(eq, {"HS300": bench}).data[1]
@@ -102,7 +96,6 @@ def test_benchmark_nan_head_dropped_not_silently_blank():
 
 
 def test_kline_uses_raw_ohlc_in_correct_slots():
-    """x 是交易日的 ISO 串（类目轴，见 test_kline_x_axis_is_trading_day_categories）。"""
     df = _bars()
     k = kline_chart(df, [], "TEST").data[0]
     assert list(k.x) == [d.strftime("%Y-%m-%d") for d in df.index]
@@ -113,15 +106,12 @@ def test_kline_uses_raw_ohlc_in_correct_slots():
 
 
 def test_kline_ashare_color_convention_red_up_green_down():
-    """红涨绿跌是铁律；色值走色板（暗底上 red/green 纯色太刺，但方向不许反）。"""
     k = kline_chart(_bars(), [], "TEST").data[0]
     assert k.increasing.line.color == palette.UP
     assert k.decreasing.line.color == palette.DOWN
 
 
 def test_buy_sell_markers_sit_outside_the_candle_and_carry_the_trade():
-    """2026-09-05：标注不再画在成交价上（那正好压在 K 线实体中间，把那一根遮没了），
-    买 ▲ 挪到最低价下方、卖 ▼ 挪到最高价上方；真实成交价/股数/日期进悬停。"""
     df = _bars()
     trades = [
         Trade("TEST", "buy", pd.Timestamp("2024-01-03"), 13.0, 100, 5),
@@ -141,11 +131,8 @@ def test_buy_sell_markers_sit_outside_the_candle_and_carry_the_trade():
     assert sell.marker.symbol == "triangle-down" and sell.marker.color == palette.DOWN
 
 
-# ================================================================ K 线交互（2026-09-05）
-# 用户点名的四条：标注遮 K 线、悬停无信息、只能靠工具栏缩放、只有日线。
-
 def _two_weeks():
-    """两周共 8 个交易日：第一周二~五，第二周一~四（周五缺，像个假日）。价格逐日 +1。"""
+    # 第二周故意缺周五：周线要标在最后一个交易日（周四 01-11），不是日历上的周五。
     days = ["2024-01-02", "2024-01-03", "2024-01-04", "2024-01-05",
             "2024-01-08", "2024-01-09", "2024-01-10", "2024-01-11"]
     return make_bars([dict(date=d, open=10 + i, high=11 + i, low=9 + i, close=10.5 + i,
@@ -154,8 +141,6 @@ def _two_weeks():
 
 
 def test_resample_weekly_bars_aggregate_ohlcv_and_sit_on_the_last_trading_day():
-    """开 = 首日开、高 = 最高、低 = 最低、收 = 末日收、量额求和；bar 标在该周**最后一个
-    交易日**（第二周是周四 01-11，不是日历周五）——x 轴上永远是真实交易日。"""
     w = charts.resample_bars(_two_weeks(), "W")
     assert list(w.index) == [pd.Timestamp("2024-01-05"), pd.Timestamp("2024-01-11")]
     first = w.iloc[0]
@@ -175,7 +160,6 @@ def test_resample_monthly_and_yearly_land_on_the_last_trading_day():
 
 
 def test_resample_skips_periods_without_any_trading_day():
-    """中间整周停牌/长假：不产生一根全 NaN 的空 bar。"""
     df = make_bars([dict(date=d, open=10, high=11, low=9, close=10.5, volume=1e6, amount=1e7)
                     for d in ("2024-01-02", "2024-01-03", "2024-01-16", "2024-01-17")])
     w = charts.resample_bars(df, "W")
@@ -196,8 +180,6 @@ def test_kline_freqs_cover_day_week_month_year_with_display_names():
 
 
 def test_weekly_markers_land_on_the_bar_that_contains_the_trade():
-    """周三买、下周二卖 → 标在各自那周的 bar 上（x 是该周末个交易日），
-    仍在该 bar 的影线之外；悬停里的成交日是真实的周三/周二。"""
     df = _two_weeks()
     trades = [Trade("T", "buy", pd.Timestamp("2024-01-03"), 12.0, 100, 5),
               Trade("T", "sell", pd.Timestamp("2024-01-09"), 16.0, 100, 5, 5, pnl=1.0)]
@@ -212,15 +194,13 @@ def test_weekly_markers_land_on_the_bar_that_contains_the_trade():
 
 
 def test_candlestick_hover_text_has_ohlc_change_volume_and_amount():
-    """悬停看得到开高低收、涨跌幅（对上一根 bar 的收盘）、成交量（手）、成交额（亿/万）。
-    第一根没有上一根，涨跌显示 — 而不是 0。"""
     fig = kline_chart(_two_weeks(), [], "T")
     k = fig.data[0]
     assert k.hovertemplate == "%{text}<extra></extra>"
     first, second = k.text[0], k.text[1]
     for word in ("开 10.00", "高 11.00", "低 9.00", "收 10.50", "涨跌 —", "成交量", "成交额"):
         assert word in first, first
-    assert "涨跌 +9.52%" in second, second          # 11.5 / 10.5 − 1
+    assert "涨跌 +9.52%" in second, second  # 11.5 / 10.5 − 1
     assert "成交量 2.00 万手" in second and "成交额 2,000 万" in second, second
 
 
@@ -228,13 +208,12 @@ def test_cn_units_for_amount_and_volume():
     assert charts._cn_amount(1.234e9) == "12.34 亿"
     assert charts._cn_amount(5.2e7) == "5,200 万"
     assert charts._cn_amount(999.0) == "999 元"
-    assert charts._cn_volume(1.5e6) == "1.50 万手"      # 150 万股 = 1.5 万手
+    assert charts._cn_volume(1.5e6) == "1.50 万手"  # 1 手 = 100 股
     assert charts._cn_volume(35_000) == "350 手"
     assert charts._cn_amount(float("nan")) == "—" and charts._cn_volume(float("nan")) == "—"
 
 
 def test_kline_layout_pans_by_drag_hovers_unified_and_zooms_by_scroll():
-    """拖动 = 平移，滚轮 / 双指 = 缩放（前端配置），双击复位；统一按 x 悬停。"""
     fig = kline_chart(_bars(), [], "T")
     assert fig.layout.dragmode == "pan"
     assert fig.layout.hovermode == "x unified"
@@ -244,7 +223,6 @@ def test_kline_layout_pans_by_drag_hovers_unified_and_zooms_by_scroll():
 
 
 def test_kline_keeps_the_view_across_reruns_but_resets_on_symbol_period_or_span_change():
-    """uirevision 随标的 / 周期 / 范围变：换了图才重置缩放，别的重跑保留用户缩放到的位置。"""
     a = kline_chart(_bars(), [], "600519", freq="D").layout.uirevision
     b = kline_chart(_bars(), [], "600519", freq="W").layout.uirevision
     c = kline_chart(_bars(), [], "000333", freq="D").layout.uirevision
@@ -253,13 +231,8 @@ def test_kline_keeps_the_view_across_reruns_but_resets_on_symbol_period_or_span_
     assert len({a, b, c, d}) == 4
 
 
-# ================================================================ 太细太密（2026-09-05 第二轮）
-# 根源两个：日期轴给周末/节假日留空档，每根被挤瘦约三成；默认一次画全部十年两千多根。
-
 def test_kline_x_axis_is_trading_day_categories_with_no_calendar_gaps():
-    """类目轴按交易日紧排：相邻两根之间没有周末的空格。类目值就是 ISO 日期串，
-    买卖点用同一套串才落在同一根上。"""
-    df = _two_weeks()                       # 01-05（周五）与 01-08（周一）相邻
+    df = _two_weeks()
     trades = [Trade("T", "buy", pd.Timestamp("2024-01-08"), 14.0, 100, 5)]
     fig = kline_chart(df, trades, "T")
     assert fig.layout.xaxis.type == "category"
@@ -271,13 +244,11 @@ def test_kline_x_axis_is_trading_day_categories_with_no_calendar_gaps():
 
 
 def test_legend_sits_above_the_plot_not_beside_it():
-    """竖排图例占掉右侧约一成宽度，而宽度是每根 K 线能有几个像素的分母。"""
     legend = kline_chart(_bars(), [], "T").layout.legend
     assert legend.orientation == "h" and legend.yanchor == "bottom" and legend.y == 1.0
 
 
 def test_candle_outline_is_one_pixel_not_two():
-    """plotly 默认描边 2px：几百根挤在一起时描边比实体还宽，整根看着像一条线。"""
     k = kline_chart(_bars(), [], "T").data[0]
     assert k.increasing.line.width == 1 and k.decreasing.line.width == 1
     assert k.increasing.line.color == palette.UP and k.decreasing.line.color == palette.DOWN
@@ -290,14 +261,14 @@ def test_kline_spans_offer_120_250_500_and_all():
 
 def test_span_keeps_only_the_most_recent_bars():
     df = _two_weeks()
-    fig = kline_chart(df, [], "T", span="120")       # 8 根 < 120：全留
+    fig = kline_chart(df, [], "T", span="120")
     assert len(fig.data[0].x) == 8
-    charts.KLINE_SPANS["3"] = ("3 根", 3)             # 临时加一档小窗口来测切法
+    charts.KLINE_SPANS["3"] = ("3 根", 3)
     try:
         k = kline_chart(df, [], "T", span="3").data[0]
         assert list(k.x) == ["2024-01-09", "2024-01-10", "2024-01-11"]
         assert list(k.close) == [15.5, 16.5, 17.5]
-        # 涨跌幅按**全部** bar 算再切：窗口首根对它前一根（14.5 → 15.5），不是 —
+        # 窗口首根的涨跌幅是对窗口外的前一根算的：15.5 / 14.5 − 1
         assert "涨跌 +6.90%" in k.text[0], k.text[0]
     finally:
         del charts.KLINE_SPANS["3"]
@@ -306,10 +277,8 @@ def test_span_keeps_only_the_most_recent_bars():
 
 
 def test_trades_before_the_window_are_dropped_not_piled_onto_the_first_bar():
-    """在窗口上直接 searchsorted 会把窗口之前的成交全映射到第一根（返回 0）——
-    那是凭空造出来的买卖点。映射在全部 bar 上做，再只留窗口里的。"""
     df = _two_weeks()
-    trades = [Trade("T", "buy", pd.Timestamp("2024-01-02"), 10.0, 100, 5),     # 窗口外
+    trades = [Trade("T", "buy", pd.Timestamp("2024-01-02"), 10.0, 100, 5),
               Trade("T", "sell", pd.Timestamp("2024-01-10"), 16.0, 100, 5, 5, pnl=1.0)]
     charts.KLINE_SPANS["3"] = ("3 根", 3)
     try:
@@ -321,8 +290,6 @@ def test_trades_before_the_window_are_dropped_not_piled_onto_the_first_bar():
 
 
 def test_weekly_trade_earlier_in_the_first_visible_week_is_kept():
-    """周K + 窗口：成交在窗口首根那一周的周一（日期早于首根的标签周五），它属于这根，
-    必须保留——按日期 >= 首根标签过滤会把它误删。"""
     df = _two_weeks()
     trades = [Trade("T", "sell", pd.Timestamp("2024-01-08"), 16.0, 100, 5, 5, pnl=1.0)]
     charts.KLINE_SPANS["1"] = ("1 根", 1)
@@ -336,7 +303,6 @@ def test_weekly_trade_earlier_in_the_first_visible_week_is_kept():
 
 
 def test_kline_with_trades_but_empty_bars_does_not_crash():
-    """全部日线都被过滤掉（极端：整段停牌）：不画标注，也不崩。"""
     empty = _bars().iloc[0:0]
     fig = kline_chart(empty, [Trade("T", "buy", pd.Timestamp("2024-01-03"), 1.0, 1, 0)], "T")
     assert len(fig.data) == 1
@@ -348,15 +314,6 @@ def test_kline_title_and_no_rangeslider():
     assert fig.layout.xaxis.rangeslider.visible is False
 
 
-# ================================================================ 暗色（实测缺陷一）
-# 面板是暗色（config.toml: #12141A），但 plotly 的**默认模板是浅色**
-# （paper_bgcolor=white / plot_bgcolor=#E5ECF6）。内嵌的 report.html、kline_*.html
-# 于是在暗色页面中间开一块白 —— 浏览器实测量到的最显眼的视觉缺陷。
-#
-# 色值一律断言"取自 quant.report.palette"，不在测试里裸写十六进制：色板是单一事实
-# 来源（面板的 app/theme.py 也从它导入），裸写就等于在测试里埋第三份定义。
-
-# v0.3.1 仪表盘三图的样例输入（与 test_journal_analytics.py 的手算夹具同形）。
 _CUM_POINTS = [(date(2026, 3, 2), 1988.10), (date(2026, 4, 15), 72.05),
                (date(2026, 5, 20), 144.05)]
 _BY_SOURCE = {
@@ -366,7 +323,6 @@ _BY_SOURCE = {
 
 
 def _breadth_table(n: int = 70) -> pd.DataFrame:
-    """指标表的最小夹具：n 个工作日；200 日线前 n−1 天分母为 0（线要断开）；新高 3、新低 5。"""
     days = pd.bdate_range("2026-06-01", periods=n)
     return pd.DataFrame({"date": days.date, "above20": range(n), "n20": [100] * n,
                          "above60": [50] * n, "n60": [100] * n,
@@ -375,7 +331,6 @@ def _breadth_table(n: int = 70) -> pd.DataFrame:
 
 
 def test_breadth_chart_puts_three_lines_on_y_and_two_bars_on_y2():
-    """单图双纵轴（不用 make_subplots）：分行子图各有横轴，统一悬停会上下各弹一个框。"""
     fig = breadth_chart(_breadth_table(), None)
     lines = [t for t in fig.data if t.type == "scatter"]
     bars = [t for t in fig.data if t.type == "bar"]
@@ -404,8 +359,8 @@ def test_breadth_chart_axes_fixed_percent_scale_with_fifty_percent_line_and_abs_
     assert fig.layout.yaxis.domain[0] > fig.layout.yaxis2.domain[1], "上半幅在下半幅之上、不重叠"
     shapes = [s for s in fig.layout.shapes if s.y0 == 0.5 and s.y1 == 0.5]
     assert len(shapes) == 1 and shapes[0].line.dash == "dot" and shapes[0].line.color == palette.NEUTRAL
-    assert list(fig.layout.yaxis2.tickvals) == [-5, 0, 3]           # 两侧各按自己的最大值：新低 5、新高 3
-    assert list(fig.layout.yaxis2.ticktext) == ["5", "0", "3"]      # 刻度显示绝对值
+    assert list(fig.layout.yaxis2.tickvals) == [-5, 0, 3]
+    assert list(fig.layout.yaxis2.ticktext) == ["5", "0", "3"]
     assert fig.layout.xaxis.type == "category" and fig.layout.xaxis.nticks == 8
     assert fig.layout.xaxis.anchor == "y2", "横轴挂在最下面的下半幅底部"
     assert fig.layout.barmode == "relative"
@@ -418,7 +373,7 @@ def test_breadth_chart_x_is_one_category_per_row_without_calendar_gaps():
     table = _breadth_table(10)
     x = list(breadth_chart(table, None).data[0].x)
     assert x == [pd.Timestamp(d).strftime("%Y-%m-%d") for d in table["date"]]
-    assert len(x) == 10 and x[0] == "2026-06-01" and x[-1] == "2026-06-12"   # 跨了一个周末，类目轴不留空档
+    assert len(x) == 10 and x[0] == "2026-06-01" and x[-1] == "2026-06-12"
 
 
 def test_breadth_chart_span_keeps_only_the_most_recent_rows():
@@ -426,7 +381,7 @@ def test_breadth_chart_span_keeps_only_the_most_recent_rows():
     x60 = list(breadth_chart(table, 60).data[0].x)
     assert len(x60) == 60 and x60[-1] == list(breadth_chart(table, None).data[0].x)[-1]
     assert len(breadth_chart(table, None).data[0].x) == 70
-    assert len(breadth_chart(table, 120).data[0].x) == 70        # 表不足 120 行 → 画全部
+    assert len(breadth_chart(table, 120).data[0].x) == 70
 
 
 def test_breadth_spans_offer_60_120_and_all():
@@ -435,8 +390,6 @@ def test_breadth_spans_offer_60_120_and_all():
 
 
 def _figs() -> dict:
-    """每个图表函数各来一张。暗色是**图表基线**，不是某个函数的特性——
-    只改一个函数、另一个仍白底，是这次缺陷最可能的复发形态。"""
     return {"equity": equity_chart(_eq([100.0, 110.0, 105.0]),
                                    {"HS300": _eq([200.0, 210.0, 190.0])}),
             "kline": kline_chart(_bars(), [], "TEST"),
@@ -448,8 +401,6 @@ def _figs() -> dict:
 @pytest.mark.parametrize("kind", ["equity", "kline", "journal_cum",
                                   "source", "breadth"])
 def test_chart_surfaces_come_from_the_palette(kind):
-    """paper 用卡片底色（与面板内嵌它的容器同色），plot 用页面底色（同族、下沉一档）。
-    默认模板下这两个值是 white / #E5ECF6。"""
     layout = _figs()[kind].layout
     assert layout.paper_bgcolor == palette.SURFACE
     assert layout.plot_bgcolor == palette.BACKGROUND
@@ -458,8 +409,6 @@ def test_chart_surfaces_come_from_the_palette(kind):
 @pytest.mark.parametrize("kind", ["equity", "kline", "journal_cum",
                                   "source", "breadth"])
 def test_chart_font_is_palette_text_in_mono(kind):
-    """暗底上必须显式给字色：默认模板是给浅底配的深灰（#444），暗底上几乎看不见。
-    等宽字体是为了数值轴标签对齐（与面板的数字同一套字体栈）。"""
     layout = _figs()[kind].layout
     assert layout.font.color == palette.TEXT
     assert layout.font.family == palette.MONO
@@ -468,8 +417,6 @@ def test_chart_font_is_palette_text_in_mono(kind):
 @pytest.mark.parametrize("kind", ["equity", "kline", "journal_cum",
                                   "source", "breadth"])
 def test_chart_grid_lines_are_the_low_contrast_hairline(kind):
-    """默认模板的网格线是白色（浅底上才成立）。暗底上必须换成低对比发丝灰，
-    否则一屏白格子比数据还抢眼。两个子图的四条轴都要覆盖到。"""
     fig = _figs()[kind]
     axes = list(fig.select_xaxes()) + list(fig.select_yaxes())
     assert len(axes) >= 2, "至少 x/y 各一条轴"
@@ -481,35 +428,23 @@ def test_chart_grid_lines_are_the_low_contrast_hairline(kind):
 @pytest.mark.parametrize("kind", ["equity", "kline", "journal_cum",
                                   "source", "breadth"])
 def test_chart_colorway_avoids_the_direction_colors(kind):
-    """线条自动配色不许落到红/绿：那两个色在本项目里专门表示涨跌，
-    一条红色的基准线就是个假信号（plotly 默认 colorway 的第 2、3 位正是红和绿）。"""
     colorway = _figs()[kind].layout.colorway
     assert colorway == palette.CHART_SERIES
     assert palette.UP not in colorway and palette.DOWN not in colorway
 
 
 def test_equity_drawdown_is_green_like_the_metric_card():
-    """最大回撤恒为负 → 绿（fmt.direction_color 的规则）。回撤区块标红会和
-    "总收益红涨"当面打架，同屏两种红没人看得懂。"""
     dd = equity_chart(_eq([100.0, 90.0, 120.0]), {}).data[-1]
     assert dd.name == "回撤"
     assert dd.line.color == palette.DOWN
 
 
 def test_charts_module_never_writes_a_bare_hex_color():
-    """charts.py 属于 src/，不该反向依赖 app/theme.py；但也不许因此在这里
-    抄一份十六进制——那正是"面板改了、图表没改"的配色漂移来源。"""
     src = Path(charts.__file__).read_text(encoding="utf-8")
     assert HEX.findall(src) == [], "charts.py 里有裸写色值，应从 palette 取"
 
 
-# ================================================================ 仪表盘三图（v0.3.1 §2）
-# 硬约束：**零类别配色**（设计 §2.5）。琥珀+灰作类别对实测过不了可辨阈值
-# （ΔE 12.7 < 15），所以身份一律由位置/轴标签/直接标注承载，条与线一律单色琥珀。
-
 def test_cum_pnl_curve_is_a_step_line_in_primary():
-    """已实现盈亏在平仓时点**跳变**，平滑连线是在编造两笔平仓之间的过程——
-    必须是阶梯线（hv：先横到下一时点再竖跳）。单序列琥珀，无图例（标题即名）。"""
     fig = journal_cum_pnl_chart(_CUM_POINTS)
     assert len(fig.data) == 1
     trace = fig.data[0]
@@ -519,8 +454,6 @@ def test_cum_pnl_curve_is_a_step_line_in_primary():
 
 
 def test_cum_pnl_curve_carries_the_points_verbatim():
-    """点就是手算的累计值（test_journal_analytics 的同一组数），一个不多一个不少
-    ——多出来的插值点等于编造了不存在的平仓。"""
     trace = journal_cum_pnl_chart(_CUM_POINTS).data[0]
     assert [pd.Timestamp(x) for x in trace.x] == \
         [pd.Timestamp(d) for d, _ in _CUM_POINTS]
@@ -528,8 +461,6 @@ def test_cum_pnl_curve_carries_the_points_verbatim():
 
 
 def test_cum_pnl_curve_draws_the_zero_baseline_in_hairline():
-    """零轴是"赚/亏"的分界，必须有一条浅灰参考线；全盈利时 plotly 的自动
-    zeroline 可能压根不在可视范围里，所以要显式画。"""
     fig = journal_cum_pnl_chart(_CUM_POINTS)
     zero = [s for s in fig.layout.shapes if s.y0 == 0 and s.y1 == 0]
     assert zero and zero[0].line.color == palette.HAIRLINE
@@ -537,18 +468,11 @@ def test_cum_pnl_curve_draws_the_zero_baseline_in_hairline():
 
 def test_cum_pnl_chart_survives_an_empty_journal():
     fig = journal_cum_pnl_chart([])
-    assert len(fig.data) == 0     # 页面空态显示引导文案，这里只保证不崩
+    assert len(fig.data) == 0
 
-
-# ---------------------------------------------------------------- 条外标注不许被裁（2026-11-18）
-# 横向条形图的直接标注画在绘图区之外。绘图区多宽要到浏览器里才知道，而最长那根条一定顶到绘图区
-# 右端——它的标注能不能完整显示，只看右边距放不放得下这段字。用户的截图里右边只留了 40px，
-# 最长那根条的标注只剩前面的百分比、后面的金额被裁掉。这里钉的是"边距按字数留"，像素在真机上量。
 
 def test_label_width_estimate_matches_what_the_browser_measured():
-    """估算要跟真浏览器对得上，不然"按字数留边距"就是自己骗自己。这两种写法的字 2026-11-18 在
-    Chrome 里量过（等宽 12px：汉字一个字宽，其余 0.6 个字宽）：「百分比 · 金额 元」十五个半角字符加一个汉字
-    是 120px，六位代码加四个汉字的名称是 98px。等宽字体下只看字数，这里用夹具里的票来写。"""
+    # 120 和 98 是在 Chrome 里量出来的像素宽度（等宽字体 12px）。
     assert charts._text_px("66.6% · 12,000 元") == pytest.approx(120, abs=1)
     assert charts._text_px("000333 美的集团") == pytest.approx(98, abs=1)
     assert charts._text_px("") == 0
@@ -561,24 +485,19 @@ def test_source_compare_leaves_room_for_its_longest_label():
     assert fig.layout.margin.l >= charts._text_px("双均线交叉信号") + 16
 
 
-# ---------------------------------------------------------------- 曲线的横轴（2026-11-18）
-
 def _span(fig) -> tuple[pd.Timestamp, pd.Timestamp]:
     lo, hi = fig.layout.xaxis.range
     return pd.Timestamp(lo), pd.Timestamp(hi)
 
 
 def test_cum_pnl_axis_spreads_out_when_there_is_only_one_point():
-    """刚平掉第一笔时曲线只有一个点，横轴的自动范围是零宽的——plotly 把刻度标成
-    23:59:59.9995 / 00:00:00.0005，看着像坏了（真机上看到的）。向两边各让出一周。"""
     fig = journal_cum_pnl_chart([(date(2026, 9, 8), 1500.0)])
     assert _span(fig) == (pd.Timestamp("2026-09-01"), pd.Timestamp("2026-09-15"))
 
 
+# 要有奇数天：两边各让出半天时，用 date 加减会丢掉那半天，只凑出 13 天。
 @pytest.mark.parametrize("gap", [1, 3, 4, 7, 12])
 def test_cum_pnl_axis_pads_a_short_run_up_to_exactly_two_weeks(gap):
-    """隔多少天都凑满两周、两边让出的一样多。隔奇数天时两边各要让出带半天的数——
-    拿日期去加减会把那半天丢掉，只凑出 13 天（独立审查指出的）。"""
     first, last = date(2026, 9, 8), date(2026, 9, 8) + timedelta(days=gap)
     lo, hi = _span(journal_cum_pnl_chart([(first, 100.0), (last, 250.0)]))
     assert hi - lo == pd.Timedelta(days=14), (lo, hi)
@@ -586,8 +505,7 @@ def test_cum_pnl_axis_pads_a_short_run_up_to_exactly_two_weeks(gap):
 
 
 def test_cum_pnl_axis_never_leaves_an_end_point_on_the_frame():
-    """隔 13 天：凑满两周只差一天，对半分每边只有半天——范围是我们钉死的，plotly 不会再替点留边，
-    首尾两个点就压在图框上。两边至少各让一天。"""
+    # 隔 13 天：只凑满两周的话每边只让出半天，端点会压在图框上。
     first, last = date(2026, 9, 8), date(2026, 9, 21)
     lo, hi = _span(journal_cum_pnl_chart([(first, 100.0), (last, 250.0)]))
     assert pd.Timestamp(first) - lo >= pd.Timedelta(days=1)
@@ -595,9 +513,6 @@ def test_cum_pnl_axis_never_leaves_an_end_point_on_the_frame():
 
 
 def test_cum_pnl_ticks_are_short_dates_in_digits():
-    """日期写成数字（缺省是英文月份缩写），而且要短：一律写 2026-09-08 的话一个刻度 72px，
-    图一窄就整排斜过来（独立审查在 1024 宽下看到的）。按刻度的疏密分三档，最宽的五十来像素；
-    年份在第一档里另起一行（\\n 后面那半截，plotly 只在它变了的时候才画）。"""
     fig = journal_cum_pnl_chart(_CUM_POINTS)
     assert fig.layout.xaxis.tickformat is None, "不要再钉一个固定的长格式"
     stops = list(fig.layout.xaxis.tickformatstops)
@@ -611,7 +526,6 @@ def test_cum_pnl_ticks_are_short_dates_in_digits():
 
 
 def test_cum_pnl_axis_is_left_to_plotly_once_the_points_span_two_weeks():
-    """本来就够宽的不动：钉死范围会把之后新增的点挤到图外。"""
     assert journal_cum_pnl_chart(_CUM_POINTS).layout.xaxis.range is None
     assert journal_cum_pnl_chart([]).layout.xaxis.range is None
     edge = journal_cum_pnl_chart([(date(2026, 9, 1), 1.0), (date(2026, 9, 15), 2.0)])
@@ -619,8 +533,6 @@ def test_cum_pnl_axis_is_left_to_plotly_once_the_points_span_two_weeks():
 
 
 def test_source_compare_bars_are_single_amber_with_axis_labels():
-    """类目（来源）由**轴标签**承载身份，条一律单色琥珀——琥珀+灰的类别对
-    实测过不了可辨阈值（设计 §2.5），干脆不用颜色分类别。"""
     fig = source_compare_chart(_BY_SOURCE, {"ma_cross": "双均线信号",
                                             "discretionary": "自主决策"})
     assert len(fig.data) == 1
@@ -632,15 +544,12 @@ def test_source_compare_bars_are_single_amber_with_axis_labels():
 
 
 def _source_notes(fig) -> dict[str, str]:
-    """每个来源那一行写在图上的那句话，不管它画在条的右端还是零线右侧。"""
     notes = dict(zip(fig.data[0].y, fig.data[0].text))
     notes |= {a.y: a.text for a in fig.layout.annotations}
     return notes
 
 
 def test_source_compare_annotates_pnl_and_win_rate_without_nan():
-    """每一行直接标注已实现盈亏与胜率；某组还没有平仓交易时胜率是"算不出来"，
-    必须显示 —，渲染出 None/nan 是甩到用户脸上的乱码。"""
     fig = source_compare_chart(_BY_SOURCE)
     by_label = _source_notes(fig)
     assert "1,988" in by_label["ma_cross"] and "50%" in by_label["ma_cross"]
@@ -651,9 +560,6 @@ def test_source_compare_annotates_pnl_and_win_rate_without_nan():
 
 
 def test_source_compare_keeps_a_losing_rows_note_off_the_category_labels():
-    """亏损的条向左伸。条外标注跟着画在条的左边，正好压在类目标签上——真机上是两行字叠成一团
-    （2026-11-18）。所以亏损那一行条上不写字，那句话改成一条注记：锚在零线上、向右排
-    （那一行零线右边是空的）。悬停照样读得到。"""
     fig = source_compare_chart(_BY_SOURCE)
     bar = fig.data[0]
     on_bar = dict(zip(bar.y, bar.text))
@@ -671,8 +577,6 @@ def test_source_compare_keeps_a_losing_rows_note_off_the_category_labels():
 
 
 def test_source_compare_keeps_the_note_of_a_row_that_broke_even():
-    """正好不赚不亏的那一组：条长为零，那句话照样要写在零线右侧（条外标注）。
-    把"亏损才挪走"写成"不盈利就挪走"的话，它既不在条上、也没有注记——整行没有字。"""
     fig = source_compare_chart({"ma_cross": {"total_realized": 0.0, "win_rate": 0.0}})
     assert fig.data[0].text[0] and "0 元" in fig.data[0].text[0], fig.data[0].text
     assert not fig.layout.annotations
@@ -691,16 +595,10 @@ def test_source_compare_survives_an_empty_grouping():
 
 @pytest.mark.parametrize("kind", ["journal_cum", "source"])
 def test_dashboard_charts_never_color_by_category(kind):
-    """零类别配色的总闸：新图任何轨迹的主色都只能是琥珀，尤其不许把红/绿
-    当类别色用——那两个色在本项目里专门表示涨跌方向。"""
     for trace in _figs()[kind].data:
         color = (trace.marker.color if trace.type == "bar" else trace.line.color)
         assert color == palette.PRIMARY, (kind, trace)
 
-
-# ================================================================ 琥珀的五档（2026-11-18，持仓占比的环形图）
-# 环形图里每一块都得和旁边那块分得开，又不许用红绿（那两个色专门表示涨跌）——于是用同一个琥珀由亮到暗排五档。
-# 这五个色值是算出来的，不是目测的；下面三条就是当时用的判据，谁改了色值、它们会说话。
 
 def _oklab(hex_color: str) -> tuple[float, float, float]:
     def lin(c: int) -> float:
@@ -733,15 +631,12 @@ def test_the_amber_ramp_starts_at_primary_and_has_five_steps():
 
 
 def test_neighbouring_steps_of_the_amber_ramp_can_be_told_apart():
-    """由亮到暗，相邻两档的明度（OKLCH 的 L）至少差 0.06——差得再少，挨着的两块就是一块。"""
     lightness = [_oklab(c)[0] for c in palette.PRIMARY_RAMP]
     gaps = [a - b for a, b in zip(lightness, lightness[1:])]
     assert all(gap >= 0.06 for gap in gaps), gaps
 
 
 def test_the_amber_ramp_is_one_hue_and_its_darkest_step_still_shows():
-    """五档是同一个色相（只是深浅不同，不是五种颜色）；最暗的一档对页面底色的对比度不低于 2:1，
-    低了就融进底色里看不见。并出来的「其他」用的灰也要看得见。"""
     hues = [math.degrees(math.atan2(b, a)) for _, a, b in map(_oklab, palette.PRIMARY_RAMP)]
     assert max(hues) - min(hues) < 5, hues
     assert _contrast(palette.PRIMARY_RAMP[-1], palette.BACKGROUND) >= 2.0

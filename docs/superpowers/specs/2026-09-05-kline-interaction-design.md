@@ -28,7 +28,7 @@
 - 标注在影线之外（日 / 周两种周期）、映射到所属 bar、悬停 customdata 是真实成交；
 - 悬停文本含开高低收量额与涨跌、单位换算；layout：pan / x unified / 无滑块；`KLINE_CONFIG` 真的经 `st.plotly_chart(config=)` 传到前端（AppTest 读 proto.config）；
 - 页面：周期单选四档、切到周 K 出两根 bar（夹具是两周四天）。
-- 真机（001337，周K）：181 根 bar、▲▼ 在影线外、dragmode=pan、hovermode=x unified、前端 `_context.scrollZoom=true`。
+- 真机（××××××，周K）：181 根 bar、▲▼ 在影线外、dragmode=pan、hovermode=x unified、前端 `_context.scrollZoom=true`。
 
 ## 4. 第二轮：太细、太密（同日）
 

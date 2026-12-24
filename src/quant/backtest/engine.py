@@ -1,4 +1,3 @@
-"""回测引擎（spec §8）：T-1 收盘目标仓位 → T 日开盘撮合；原始价成交，A 股约束内置。"""
 from __future__ import annotations
 
 import pandas as pd
@@ -7,7 +6,7 @@ from quant.backtest.costs import commission, stamp_tax
 from quant.backtest.portfolio import BacktestResult, Slot, Trade
 from quant.config import Settings
 
-LIMIT_UP_RATIO = 1.095    # 主板涨停近似阈值（spec 决策3）
+LIMIT_UP_RATIO = 1.095  # 主板涨跌停 ±10%，按开盘价偏离昨收 ±9.5% 近似判定
 LIMIT_DOWN_RATIO = 0.905
 
 
@@ -18,7 +17,7 @@ class Backtester:
             assert pos.index.equals(bars[sym].index), f"{sym}: 信号与行情索引不一致"
         self.bars = bars
         self.settings = settings
-        # T-1 收盘的目标仓位在 T 日执行（spec 决策2）
+        # T-1 收盘算出的目标仓位，T 日开盘才执行；不 shift 就成了用当天收盘价决定当天开盘的买卖。
         self.desired = {s: p.shift(1).fillna(0).astype(int) for s, p in positions.items()}
 
     def run(self) -> BacktestResult:
@@ -34,7 +33,7 @@ class Backtester:
             for sym in symbols:
                 slot, df = slots[sym], self.bars[sym]
                 if t not in df.index:
-                    continue  # 停牌/未上市：按 last_close 估值（spec 决策6）
+                    continue
                 row = df.loc[t]
                 self._apply_factor(slot, row)
                 want = int(self.desired[sym].loc[t])
@@ -49,17 +48,16 @@ class Backtester:
         return BacktestResult(pd.Series(equity).sort_index(), trades, skipped)
 
     def _apply_factor(self, slot: Slot, row: pd.Series) -> None:
-        """除权除息日按后复权因子比率调整持仓股数（等效分红再投资，spec §8 步骤4），
-        并把「昨收」折算到今日价格体系。少了后半步，除权造成的原始价缺口（10送10 直接腰斩）
-        会被涨跌停判定当成真实跌幅：卖单被误判跌停顺延，除权日的真实涨停板反而漏判。"""
         f = float(row["adj_factor"])
         if slot.last_factor is None or f == slot.last_factor:
             return
+        # 除权除息：股数按因子比率调整（等于分红再投资），昨收折算成除权参考价。
+        # 不折算昨收的话，10 送 10 的价格缺口会被当成跌停。
         ratio = f / slot.last_factor
         if slot.shares > 0:
             slot.shares *= ratio
         if slot.last_close is not None:
-            slot.last_close /= ratio      # 昨收 → 除权参考价（与今日原始价同一体系）
+            slot.last_close /= ratio
 
     def _limit_up(self, row: pd.Series, prev_close: float | None) -> bool:
         if prev_close is None:
@@ -80,8 +78,7 @@ class Backtester:
             return
         cfg = self.settings.costs
         px = float(row["open"]) * (1 + cfg.slippage)
-        # 建仓规模以「固定额度」与「可用现金」二者取小为准：赚到的钱留作闲置现金，
-        # 不放大下一轮仓位（spec §8：每只资金上限=初始本金/N，不随权益浮动）
+        # 取固定额度与现金的较小者：赚到的钱留作现金，不放大下一轮仓位。
         spendable = min(slot.cash, slot.budget)
         qty = int(spendable // (px * 100)) * 100
         while qty >= 100 and qty * px + commission(qty * px, cfg) > spendable:

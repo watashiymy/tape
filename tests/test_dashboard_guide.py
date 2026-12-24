@@ -1,12 +1,3 @@
-# tests/test_dashboard_guide.py — v0.2.1 M3「使用说明」页与就地帮助的**渲染层**
-# （离线，AppTest + 源码断言）
-#
-# 文案本身在 tests/test_guide.py 里逐条对账过；这里只管"有没有真的渲染出来、
-# 挂在对的位置上"。三类容易静默失效的接线：
-#   - 手册三页不在侧边栏里（2026-09-30），靠页头下方的页内导航互相跳转，其余各页从页头「帮助中心」进；
-#   - 每张任务卡片标题旁的帮助圆点，以及每个参数控件的 help=
-#     （漏挂不会报错，只是说明永远不出现）；
-#   - 空态文案与表格上方那行灰字（退回"暂无数据"也照样能跑）。
 import ast
 import importlib.util
 import json
@@ -28,18 +19,10 @@ SOURCE = DASHBOARD.read_text(encoding="utf-8")
 UI_SOURCE = (ROOT / "app" / "ui.py").read_text(encoding="utf-8")
 
 GUIDE = "使用说明"
-# 侧栏顺序自 v0.2.2 §2.2 起：控制台提到第二位。v0.3.1 M1 起「交易日志」拆成
-# 「记账」与「持仓与盈亏」两个子页（侧栏成组）。页表本身（分组/顺序/图标/URL）
-# 由 tests/test_dashboard_nav.py 对账，这里只借它来遍历"每页都要成立"的断言。
-# v0.5.0：说明拆成四页，后三页单独成「手册」组，紧跟主组。
-# 2026-09-05：「自定义策略」搬去 docs/，手册组剩两页。
-# 2026-09-30：手册组整组隐藏，不在侧边栏里（见 test_dashboard_nav.py）。
 PAGES = ["市场概览", GUIDE, "读懂回测", "边界与安全",
          "任务控制台", "信号", "记账", "持仓与盈亏",
          "信号池", "回测报告", "个股K线"]
 
-# 先塞 sys.modules 再 exec：guide.py 用了 @dataclass，而 dataclasses 会回查
-# sys.modules[cls.__module__] 解析注解，没注册会 AttributeError。
 _SPEC = importlib.util.spec_from_file_location("qd_guide_ui", ROOT / "app" / "guide.py")
 guide = importlib.util.module_from_spec(_SPEC)
 sys.modules["qd_guide_ui"] = guide
@@ -54,15 +37,12 @@ TRADES_HEADER = "symbol,action,date,price,shares,commission,stamp,pnl,holding_da
 
 
 def _page(tmp_path: Path, page: str = GUIDE) -> AppTest:
-    """app/ 整目录复制进 tmp_path 再交给 AppTest（ROOT/OUTPUT 全落在 tmp_path）。
-    一律显式切页：默认落地页是「市场概览」，靠默认值取页会静默测错页面。"""
     return goto_page(
         AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run(), page)
 
 
 def _htmls(at: AppTest) -> list[str]:
-    """页面上我们自己包的 .qd-* HTML；theme.inject() 那段 <style> 要滤掉
-    （CSS 里出现每一个类名，不滤的话结构断言永远为真）。"""
+    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让「页面上有某个类」的断言永远成立。"""
     return [b for e in at.get("html")
             if not (b := e.proto.body).lstrip().startswith("<style>")]
 
@@ -102,13 +82,7 @@ def _fake_run(root: Path, job: str, status: str, *, log: str = "",
     }, ensure_ascii=False), encoding="utf-8")
 
 
-# ================================================================ 侧栏与落地页
-
 def test_the_guide_is_no_longer_the_landing_page(tmp_path):
-    """2026-09-05 用户定：落地页换成「任务控制台」（v0.2.1～v0.5.0 是这一页）。
-    不切页渲染出来的不再是说明页；说明页仍可显式切到（其余测试都这么切）。
-    第一次用的人怎么找到它：落地页「市场概览」在从未跑过任务时给链接（tests/test_dashboard_console.py）；
-    平时的入口是各页页头右端的「帮助中心」。"""
     at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
     assert not at.exception, at.exception
     heads = [h for h in _htmls(at) if 'class="qd-head"' in h]
@@ -120,16 +94,11 @@ def test_the_guide_is_no_longer_the_landing_page(tmp_path):
 
 
 def test_the_sidebar_carries_only_the_disclaimer(tmp_path):
-    """2026-09-05：侧栏只留导航 + 免责声明。原先常驻的"第一次用先看使用说明"
-    与"本面板可在本机启动任务，详情见控制台"都是在讲面板自己，删了。
-    安全警告只在监听地址不是本机时出现（见 test_dashboard_control_bar.py）。"""
     at = _page(tmp_path, "任务控制台")
     captions = [c.value for c in at.sidebar.caption]
     assert len(captions) == 1 and "投资建议" in captions[0], captions
     assert GUIDE not in captions[0]
 
-
-# ================================================================ 说明页本体
 
 def test_guide_page_renders_without_exception(tmp_path):
     at = _page(tmp_path)
@@ -137,7 +106,6 @@ def test_guide_page_renders_without_exception(tmp_path):
 
 
 def test_guide_page_has_a_page_head_like_every_other_page(tmp_path):
-    """§2.4 通用页头对说明页同样适用（否则六页里有一页开局长得不一样）。"""
     at = _page(tmp_path)
     heads = [h for h in _htmls(at) if 'class="qd-head"' in h]
     assert len(heads) == 1, heads
@@ -145,12 +113,6 @@ def test_guide_page_has_a_page_head_like_every_other_page(tmp_path):
 
 
 def test_every_section_of_the_guide_gets_a_serif_heading(tmp_path):
-    """每节各出一个 .qd-section 小标题，顺序与 guide.SECTIONS 一致。
-
-    v0.5.0 起各节分在几页上（设计 §5；现在是三页），所以逐页收集再拼起来对账：
-    **每一节恰好出现一次**，不重不漏、不错位。这条比拆分前更值钱——
-    拆页最容易犯的错就是漏掉一节，而漏掉之后页面照常渲染、没有任何报错。
-    """
     seen = []
     for page in guide.GUIDE_PAGES:
         at = _page(tmp_path, page.title)
@@ -163,7 +125,6 @@ def test_every_section_of_the_guide_gets_a_serif_heading(tmp_path):
 
 
 def test_every_section_body_is_on_some_guide_page(tmp_path):
-    """各节正文一节不少地落在三页里的某一页上。"""
     blob = ""
     for page in guide.GUIDE_PAGES:
         at = _page(tmp_path, page.title)
@@ -175,11 +136,6 @@ def test_every_section_body_is_on_some_guide_page(tmp_path):
 
 @pytest.mark.parametrize("key", [p.key for p in guide.GUIDE_PAGES])
 def test_each_manual_page_has_the_manual_nav_and_no_help_center(tmp_path, key):
-    """手册不在侧边栏里之后，三页之间靠页头下方这一行互相跳转（2026-09-30）：
-    按 GUIDE_PAGES 顺序三个 page_link，各自指向那一页，当前页灰掉（disabled），
-    悬停提示就是那页页头的一句话（lead）。页上除这三个之外不许再有 page_link（旧目录之类）。
-    用 page_link 不用按钮：在这个面板里按钮意味着"会起进程"，说明页一个都不许有。
-    手册页自己不放「帮助中心」——它就在帮助中心里，页内导航的第一项就是那一页。"""
     page = guide.guide_page(key)
     at = _page(tmp_path, page.title)
     assert not at.exception, at.exception
@@ -194,7 +150,6 @@ def test_each_manual_page_has_the_manual_nav_and_no_help_center(tmp_path, key):
 
 
 def test_the_closed_loop_diagram_is_rendered(tmp_path):
-    """§3.1 第 1 条那张闭环图（扫描发现 → 加入 universe → 信号跟踪跟踪卖出）。"""
     at = _page(tmp_path)
     flows = [h for h in _htmls(at) if 'class="qd-flow"' in h]
     assert len(flows) == 1, f"应有一张闭环图，实际 {len(flows)}"
@@ -203,10 +158,6 @@ def test_the_closed_loop_diagram_is_rendered(tmp_path):
 
 
 def test_the_safety_block_is_a_warning_not_plain_text(tmp_path):
-    """§3.1 第 7 条：单独成块、醒目。混在正文 markdown 里就不叫醒目了。
-
-    v0.5.0 起安全提示落在「边界与安全」页（设计 §5 的分页表）。
-    """
     at = _page(tmp_path, guide.guide_page("guide_limits").title)
     warnings = [w.value for w in at.main.warning]
     assert len(warnings) == 1, f"该页应恰好一个警告块，实际 {len(warnings)}"
@@ -215,8 +166,6 @@ def test_the_safety_block_is_a_warning_not_plain_text(tmp_path):
 
 @pytest.mark.parametrize("page", [p.title for p in guide.GUIDE_PAGES])
 def test_only_the_safety_section_is_ever_a_warning(tmp_path, page):
-    """到处都是黄框等于没有黄框——**全手册恰好一个**，在「边界与安全」页上。
-    拆页之后这条得逐页查：任何一页多冒一个黄框，那唯一一个就不再唯一。"""
     at = _page(tmp_path, page)
     expected = 1 if page == guide.guide_page("guide_limits").title else 0
     assert len(at.main.warning) == expected, \
@@ -225,17 +174,11 @@ def test_only_the_safety_section_is_ever_a_warning(tmp_path, page):
 
 @pytest.mark.parametrize("page", [p.title for p in guide.GUIDE_PAGES])
 def test_no_guide_page_has_start_buttons(tmp_path, page):
-    """手册**每一页**都是纯文档：不放任务条（这些页没有任何产物可看，
-    也不该让人在读说明时误点一次 18 分钟的全量扫描）。
-
-    v0.5.0 拆页后必须逐页查：只查落地页的话，新拆出来的三页可以随便加按钮。
-    """
     at = _page(tmp_path, page)
     assert at.main.button == [], [b.label for b in at.main.button]
 
 
 def test_opening_the_guide_page_starts_no_process(tmp_path, monkeypatch):
-    """与控制台页同一条铁律：光是打开页面绝不能起进程。"""
     from quant.runner import process
     calls = []
     monkeypatch.setattr(process, "start", lambda *a, **k: calls.append(a))
@@ -244,8 +187,6 @@ def test_opening_the_guide_page_starts_no_process(tmp_path, monkeypatch):
 
 
 def test_the_guide_page_needs_no_output_at_all(tmp_path):
-    """output/ 全空（刚 clone 下来的样子）时说明页必须照常可读——
-    它恰恰是这时候最该看的一页。"""
     at = _page(tmp_path)
     assert not at.exception, at.exception
     assert at.main.error == [], [e.value for e in at.main.error]
@@ -253,7 +194,6 @@ def test_the_guide_page_needs_no_output_at_all(tmp_path):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_all_six_pages_render_without_exception(tmp_path, page):
-    """v0.2.2 M3 验收（设计 §5）：六页全绿（「信号池」是新的第四页）。"""
     at = _page(tmp_path, page)
     assert not at.exception, f"页面 {page} 抛异常: {at.exception}"
 
@@ -267,7 +207,6 @@ def test_all_six_pages_render_while_a_job_is_running(tmp_path, page):
 
 @pytest.mark.parametrize("page", PAGES)
 def test_all_six_pages_survive_a_corrupt_state_file(tmp_path, page):
-    """状态文件坏掉时六页都要活着（说明页也读它——页头的全局 pill）。"""
     runs = tmp_path / "output" / "runs"
     runs.mkdir(parents=True)
     (runs / "backtest.json").write_text('{"script": "backtest", "pid":',
@@ -277,10 +216,6 @@ def test_all_six_pages_survive_a_corrupt_state_file(tmp_path, page):
 
 
 def test_page_intro_covers_every_page(tmp_path):
-    """PAGE_INTRO 缺一页就是 KeyError 崩页（页头直接下标取值）。
-
-    自 v0.2.2 M3 起 PAGE_INTRO 与页头一起在共享件 app/ui.py（设计 §4 的拆分）。
-    """
     tree = ast.parse(UI_SOURCE)
     intro = next(n for n in ast.walk(tree)
                  if isinstance(n, ast.Assign)
@@ -289,16 +224,11 @@ def test_page_intro_covers_every_page(tmp_path):
     assert keys == PAGES, f"PAGE_INTRO 的键必须与侧栏页表一致: {keys}"
 
 
-# ================================================================ 就地帮助：卡片标题旁的帮助圆点
-
-#: 控制台上的三张任务卡片（market_breadth 的控件在首页，pages_console._ELSEWHERE）。
 CONSOLE_CARDS = tuple(n for n in jobs.JOBS if n != "market_breadth")
 
 
 def _card_section(at: AppTest, name: str) -> str:
-    """name 那张卡片的标题 html。**锚定在开头**找：每条 JOB_HELP 都以 **{label}** 开头，渲染成
-    <b>{label}</b> 后同样包含 >{label}<，只查子串的话标题丢了也照样通过。
-    2026-11-16 起卡片标题是 .qd-task-title（不带发丝线——卡片自己有边框）。"""
+    """要连 class 一起匹配：帮助文字里也有 >{label}<，只查它的话标题丢了也照样通过。"""
     anchor = f'class="qd-task-title">{jobs.JOBS[name].label}<'
     hits = [h for h in _htmls(at) if anchor in h]
     assert len(hits) == 1, (name, hits)
@@ -306,7 +236,6 @@ def _card_section(at: AppTest, name: str) -> str:
 
 
 def test_console_has_no_popover(tmp_path):
-    """带下拉箭头的「? ⌄」弹出框看起来像选择框（2026-09-29 用户反馈），全部换成帮助圆点。"""
     at = _page(tmp_path, "任务控制台")
     assert not at.exception, at.exception
     assert at.get("popover") == []
@@ -314,9 +243,6 @@ def test_console_has_no_popover(tmp_path):
 
 @pytest.mark.parametrize("corrupt", [False, True], ids=["normal", "corrupt-state"])
 def test_each_card_title_carries_its_own_job_help(tmp_path, corrupt):
-    """圆点紧跟卡片标题（同一个 qd-task-title 里），内容是**这个**任务的说明。
-    卡片整幅宽、标题都在左侧，提示框一律向右展开（两栏时代右栏那张要向左，2026-11-16 起不需要）。
-    状态文件损坏的分支也要有——那时没有按钮，却最需要知道这个任务是干什么的。"""
     if corrupt:
         runs = tmp_path / "output" / "runs"
         runs.mkdir(parents=True)
@@ -329,9 +255,6 @@ def test_each_card_title_carries_its_own_job_help(tmp_path, corrupt):
 
 
 def test_control_bar_pages_have_no_help_dot_or_popover(tmp_path):
-    """任务条要越薄越好（§4.2）：任务的完整说明只挂在控制台的卡片上，这里只有按钮自己的悬停提示。
-    2026-11-16 起任务条那几行是 qd-strip（不再是区标题 qd-section）——两种都看，
-    只看旧的那一种的话，这条测试对任务条就是空跑。"""
     for page in ("回测报告", "个股K线", "信号"):
         at = _page(tmp_path, page)
         assert at.get("popover") == [], f"{page} 的任务条不该有弹出框"
@@ -341,18 +264,12 @@ def test_control_bar_pages_have_no_help_dot_or_popover(tmp_path):
         assert not [b for b in blocks if "qd-help-dot" in b], f"{page} 的任务条不该有帮助圆点"
 
 
-# ================================================================ 就地帮助：参数 tooltip
-
 def test_every_param_widget_carries_its_tooltip(tmp_path):
-    """§3.2：参数控件挂 help=。漏挂不报错，只是 tooltip 永远不出现——
-    所以只能在这里逐个比对 proto.help。"""
     at = _page(tmp_path, "任务控制台")
     assert not at.exception, at.exception
     seen: dict[str, str] = {}
     for kind in ("number_input", "date_input", "selectbox", "checkbox"):
         for el in at.get(kind):
-            # proto.help 是没有 presence 的普通 string 字段（HasField 会 ValueError），
-            # 没挂 help 时就是空串
             if el.proto.help:
                 seen[el.proto.help] = kind
     for (job_name, param), text in guide.PARAM_HELP.items():
@@ -360,29 +277,20 @@ def test_every_param_widget_carries_its_tooltip(tmp_path):
 
 
 def test_no_param_widget_is_left_without_help(tmp_path):
-    """反向：控件多了一个而 PARAM_HELP 没跟上时，这条会红。"""
     at = _page(tmp_path, "任务控制台")
     widgets = [el for kind in ("number_input", "date_input", "checkbox")
                for el in at.get(kind)]
-    # 策略下拉之外还有"选择回测/选择标的"等只读页控件，所以只数控制台页的
     for el in widgets:
         assert el.proto.help.strip(), f"控件 {el.proto.label!r} 没有 help"
 
 
-# ================================================================ 就地帮助：读表说明
-#
-# 2026-11-16 第二轮之前每张表上方常驻一行灰字。用户的话：这类解释性文字读起来是有成本的，
-# 用「？」提示、光标移上去再弹出来就行。现在读表说明在表格所在区块小标题后面的帮助圆点里。
-
 def _section_with_hint(at: AppTest, title: str) -> str:
-    """title 开头的那个区块小标题（HTML）。恰有一个。"""
     heads = [h for h in _htmls(at) if f'class="qd-section">{title}' in h]
     assert len(heads) == 1, f"「{title}」小标题应恰有一个: {heads}"
     return heads[0]
 
 
 def _hint_texts(at: AppTest) -> list[str]:
-    """页面上所有常驻的小字（st.caption）。读表说明不许再出现在这里。"""
     return [c.value for c in at.main.caption]
 
 
@@ -394,8 +302,6 @@ def test_trades_table_explains_itself_in_the_dot_after_its_title(tmp_path):
 
 
 def test_skipped_table_has_its_own_hint(tmp_path):
-    """被跳过的订单表解释的是 reason 列，跟成交明细不是一套话。
-    小标题里原来那个括号（涨跌停/资金不足等）也是解释，一并收进圆点。"""
     _run_dir(tmp_path, trades="000333,buy,2016-04-05,10.0,100,5.0,0.0,,\n",
              skipped="2016-04-05,000001,涨停无法买入\n")
     at = _page(tmp_path, "回测报告")
@@ -430,8 +336,6 @@ def test_signal_table_has_its_own_hint(tmp_path):
 
 
 def test_runs_overview_gets_a_short_help_line_above_it(tmp_path):
-    """「全部 N 次回测一览」在折叠区里，没有小标题可挂帮助圆点：表格上方一行很短的「读表说明 ?」，
-    话在圆点里（— 是什么意思、标的数不同为什么不能比）。原先是表格上方的一整行灰字。"""
     _run_dir(tmp_path, trades="000333,buy,2016-04-05,10.0,100,5.0,0.0,,\n")
     at = _page(tmp_path, "回测报告")
     lines = [h for h in _htmls(at) if 'class="qd-help-line"' in h]
@@ -442,17 +346,14 @@ def test_runs_overview_gets_a_short_help_line_above_it(tmp_path):
 
 @pytest.mark.parametrize("page", ["信号", "回测报告", "个股K线", "信号池", "记账", "持仓与盈亏"])
 def test_no_table_hint_is_spelled_out_on_the_page_any_more(tmp_path, page):
-    """哪一页都不许再把读表说明摆在明面上（表格是空的时候更不许——对着一张空表解释列只是噪声）。
-    谁把 hint 又接回 st.caption，这条就红。"""
-    _run_dir(tmp_path)      # 零成交的一次回测：回测报告 / 个股K线两页有东西可画
+    # 没有回测的话，「回测报告」停在空态、一张表都不画，这条断言就是空跑。
+    _run_dir(tmp_path)
     at = _page(tmp_path, page)
     assert not at.exception, at.exception
     shown = "\n".join(_hint_texts(at))
     for kind, hint in guide.TABLE_HINTS.items():
         assert hint not in shown, f"{page} 页上常驻着 {kind} 表的读表说明"
 
-
-# ================================================================ 空态文案（§3.2）
 
 def test_backtest_empty_state_guides_instead_of_just_reporting(tmp_path):
     at = _page(tmp_path, "回测报告")
@@ -461,14 +362,12 @@ def test_backtest_empty_state_guides_instead_of_just_reporting(tmp_path):
 
 
 def test_kline_empty_state_reuses_the_same_wording(tmp_path):
-    """K 线页读的是同一批回测产物，空态说法必须一致（两套话会让人以为是两回事）。"""
     at = _page(tmp_path, "个股K线")
     infos = [i.value for i in at.main.info]
     assert guide.EMPTY_STATES["backtest"] in infos, infos
 
 
 def test_signal_empty_state_points_at_the_button_that_knows_the_close_time(tmp_path):
-    """空态只指路；"收盘后再跑、当日数据几点才更新"在它指的那个按钮自己的悬停说明里。"""
     at = _page(tmp_path, "信号")
     infos = [i.value for i in at.main.info]
     assert guide.EMPTY_STATES["signal"] in infos, infos
@@ -477,8 +376,6 @@ def test_signal_empty_state_points_at_the_button_that_knows_the_close_time(tmp_p
 
 
 def test_scan_start_button_warns_how_long_a_full_run_takes(tmp_path):
-    """全量扫描是挂机任务。点之前不知道要多久，用户点下去就以为面板卡死了——
-    时长在按钮的悬停说明里（光标到按钮上就看得到），空态里只留一句"要很久，先试跑"。"""
     at = _page(tmp_path, "信号")
     infos = [i.value for i in at.main.info]
     assert guide.EMPTY_STATES["scan"] in infos, infos
@@ -487,14 +384,6 @@ def test_scan_start_button_warns_how_long_a_full_run_takes(tmp_path):
 
 
 def test_empty_states_are_not_hardcoded_in_the_dashboard(tmp_path):
-    """空态文案只许来自 guide.EMPTY_STATES：面板里再手写一份，
-    改文案时必然漏掉一处（本文件的其他断言只能看到被渲染的那一份）。
-
-    只查**字符串字面量**（走 AST），不查整份源码：注释里引用一句文案来解释
-    为什么这么排版是正当的，用裸文本搜索会把它一起误判。
-    整个 app/ 一起查（M3 起页面代码在 pages_*.py，只查 dashboard.py 等于空跑），
-    但 app/guide.py 本身要排除——文案的**唯一定义处**就在那里。
-    """
     literals = [n.value
                 for p in APP_FILES if p.name != "guide.py"
                 for n in ast.walk(ast.parse(p.read_text(encoding="utf-8")))
@@ -504,10 +393,7 @@ def test_empty_states_are_not_hardcoded_in_the_dashboard(tmp_path):
         assert hits == [], f"空态文案「{phrase}」应下沉到 app/guide.py: {hits}"
 
 
-# ================================================================ 回归：既有行为
-
 def test_half_written_run_dir_still_gets_the_friendly_hint(tmp_path):
-    """v0.2.0 的修复必须活着：换了空态文案也不能让半截目录崩页。"""
     run = tmp_path / "output" / "ma_cross_20260824_151600"
     run.mkdir(parents=True)
     (run / "metrics.json").write_text('{"n_trades": 1}', encoding="utf-8")
@@ -518,7 +404,6 @@ def test_half_written_run_dir_still_gets_the_friendly_hint(tmp_path):
 
 
 def test_stopped_run_still_shows_no_eta(tmp_path):
-    """B1 回归：加了 popover 之后卡片重排过，进度那两行不能被带坏。"""
     _fake_run(tmp_path, "market_scan", "stopped", exit_code=-15,
               log="扫描池 3010 只\n[1800/3010] 信号 58 条，失败 0 只，耗时 900s\n")
     at = _page(tmp_path, "任务控制台")

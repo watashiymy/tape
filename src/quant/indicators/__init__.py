@@ -1,4 +1,4 @@
-"""基础指标：全部纯函数，标准滚动窗口（含当日）。需要"不含当日"时由调用方先 shift(1)（spec §6）。"""
+"""滚动窗口都含当日；要「前 N 日」时由调用方先 shift(1)。"""
 from __future__ import annotations
 
 import pandas as pd

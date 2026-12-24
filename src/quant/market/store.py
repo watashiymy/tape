@@ -1,9 +1,3 @@
-"""收盘数据的磁盘布局（spec §5.5）：data/market/{daily/YYYY-MM-DD.parquet, breadth.parquet,
-calendar.parquet, gaps.json}。全部可再生、不进 git。
-
-写盘一律原子（mkstemp + os.replace，同 data/cache.py）。删除只碰 daily/ 里文件名严格是
-日期的 .parquet，且只在日历完整时（由调用方保证）执行。
-"""
 from __future__ import annotations
 
 import json
@@ -24,7 +18,6 @@ SNAPSHOT_COLUMNS = ["code", "close", "preclose", "tradestatus", "isST"]
 
 
 def _is_gaps_shape(doc: object) -> bool:
-    """gaps.json 的预期形状：字典，值是「至少带 failed_on 列表」的字典。"""
     if not isinstance(doc, dict):
         return False
     return all(isinstance(v, dict) and isinstance(v.get("failed_on"), list) for v in doc.values())
@@ -50,7 +43,6 @@ class MarketStore:
         self.calendar_path = self.root / "calendar.parquet"
         self.gaps_path = self.root / "gaps.json"
 
-    # —— 快照
     def snapshot_path(self, day: date) -> Path:
         return self.daily_dir / f"{day.isoformat()}.parquet"
 
@@ -64,7 +56,7 @@ class MarketStore:
                 try:
                     out.append(date.fromisoformat(m.group(1)))
                 except ValueError:
-                    continue      # 文件名形似日期但不是合法日期（如 2026-13-45）——跳过，不许炸
+                    continue
         return sorted(out)
 
     def save_snapshot(self, day: date, df: pd.DataFrame) -> None:
@@ -74,12 +66,10 @@ class MarketStore:
         return pd.read_parquet(self.snapshot_path(day))
 
     def snapshot_rows(self, day: date) -> int:
-        """只读 parquet 元数据拿行数（98% 规则要比相邻快照，不必把整份读进来）。"""
         import pyarrow.parquet as pq
         return pq.ParquetFile(self.snapshot_path(day)).metadata.num_rows
 
     def neighbour_rows(self, day: date) -> int | None:
-        """相邻两份已存快照（前一份、后一份）里行数较小的那个；一份都没有 → None。"""
         dates = self.snapshot_dates()
         before = [d for d in dates if d < day]
         after = [d for d in dates if d > day]
@@ -95,7 +85,6 @@ class MarketStore:
                     n += 1
         return n
 
-    # —— 日历
     def save_calendar(self, days: Iterable[date], trading: Iterable[date]) -> None:
         trading = set(trading)
         df = pd.DataFrame({"date": list(days)})
@@ -110,17 +99,12 @@ class MarketStore:
         except (OSError, ValueError):
             return None
         if df.empty:
-            return None       # 空日历没有 first/last，装不出一个 Calendar
+            return None
         days = [pd.Timestamp(d).date() for d in df["date"]]
         trading = frozenset(d for d, t in zip(days, df["is_trading"]) if bool(t))
         return Calendar(first=min(days), last=max(days), trading=trading)
 
-    # —— 永久缺口
     def _gaps(self) -> dict:
-        """读 gaps.json。文件不存在、或存在但不是合法 JSON → 当空（可能是第一次写）。
-        文件存在、是合法 JSON，但形状不对（不是「日期 -> {failed_on: [...]}」的字典）→
-        **不能当空**：那样等于悄悄抹掉已登记的永久缺口，任务会重新去抓明知会失败的日子。
-        大声炸出来（RuntimeError），比默默把注册表清零安全。"""
         if not self.gaps_path.is_file():
             return {}
         try:
@@ -128,6 +112,7 @@ class MarketStore:
         except (OSError, ValueError):
             return {}
         if not _is_gaps_shape(doc):
+            # 不能当成空的：那会抹掉已经登记的永久缺口，任务又去重抓注定失败的日子。
             raise RuntimeError(f"{self.gaps_path} 不是预期的缺口登记格式（日期 -> failed_on 列表）")
         return doc
 
@@ -141,20 +126,17 @@ class MarketStore:
             json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8"))
 
     def permanent_gaps(self) -> set[date]:
-        """页面显示用：文件损坏就当「没有已知缺口」，绝不能让首页因为这个崩掉。
-        任务那边的 `record_failure` 不这样兜底——那是真正会写坏数据的地方，必须炸。"""
+        """给页面显示用，登记文件损坏时当作没有缺口；写入那边（record_failure）不能这样兜底。"""
         try:
             doc = self._gaps()
         except RuntimeError:
             return set()
         return {date.fromisoformat(k) for k, v in doc.items() if v.get("permanent")}
 
-    # —— 指标表
     def save_breadth(self, df: pd.DataFrame) -> None:
         _atomic_write(self.breadth_path, lambda tmp: df.to_parquet(tmp, index=False))
 
     def load_breadth(self) -> pd.DataFrame | None:
-        """读不出来、或缺 breadth.COLUMNS 里任何一列 → None（首页那一块逐块降级，§5.5）。"""
         if not self.breadth_path.is_file():
             return None
         try:
@@ -165,9 +147,7 @@ class MarketStore:
             return None
         return df
 
-    # —— 保留规则
     def apply_retention(self, window_first: date) -> list[date]:
-        """删 daily/ 里早于窗口首日的快照。只碰文件名严格匹配日期的 .parquet。"""
         removed = []
         for day in self.snapshot_dates():
             if day < window_first:
@@ -178,8 +158,7 @@ class MarketStore:
 
 def calendar_complete(days: list[date], trading: frozenset[date], today: date,
                       last_done: date, need: int) -> str | None:
-    """§5.2「日历完整」：连续不缺日、末日 ≥ 今天、last_done 及之前至少 need 个交易日。
-    返回 None 表示完整，否则返回原因。"""
+    """完整返回 None，否则返回原因。"""
     if not days:
         return "日历为空"
     days = sorted(days)
@@ -188,7 +167,7 @@ def calendar_complete(days: list[date], trading: frozenset[date], today: date,
             return f"日历缺日：{a} 与 {b} 之间"
     if days[-1] < today:
         return f"日历末日 {days[-1]} 早于今天 {today}"
-    n = sum(1 for d in trading if days[0] <= d <= last_done)    # 只数落在日历覆盖范围内的
+    n = sum(1 for d in trading if days[0] <= d <= last_done)
     if n < need:
         return f"截至 {last_done} 只有 {n} 个交易日，不足 {need}"
     return None

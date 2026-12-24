@@ -1,12 +1,4 @@
-"""录制首页数据源的真实返回，当测试夹具（一次性探针，不是任务入口）。
-
-    .venv/bin/python scripts/probe_market_sources.py tests/fixtures/market
-
-每个来源一个文件，原样保存字节（腾讯 GBK、新浪 GB18030、东财 UTF-8 JSON），
-并把录制时刻与 URL 追加到 RECORDED.md。解析测试对着这些字节写；
-spec §10 要求的几个时点（8:50 / 9:16 / 9:26 / 9:31 / 9:45 / 15:00-15:40 每分钟）
-用 --tag 区分（文件名带 tag）。
-"""
+"""录制首页各数据源的原始返回，存成测试夹具。"""
 from __future__ import annotations
 
 import argparse
@@ -37,7 +29,7 @@ for code in ("sh000001", "sz399001"):
 
 def pool_url(kind: str, day: str) -> str:
     return (f"https://push2ex.eastmoney.com/{kind}?ut={UT}&dpt=wz.ztzt&Pageindex=0"
-            f"&pagesize=10000&sort=fbt:asc&date={day}")     # 与 sources.em_pool_url 同一串参数
+            f"&pagesize=10000&sort=fbt:asc&date={day}")
 
 
 def main() -> None:
@@ -66,7 +58,7 @@ def main() -> None:
             path.write_bytes(body)
             f.write(f"- {stamp} `{path.name}` ← {url}  HTTP {status}, {len(body)} B\n")
             print(f"{stamp} {name}: HTTP {status} {len(body)} B")
-            time.sleep(1.0)           # 礼貌访问
+            time.sleep(1.0)
 
 
 if __name__ == "__main__":

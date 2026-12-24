@@ -1,13 +1,11 @@
-"""原始行情 → 可用行情：去重、停牌过滤、adj_* 派生、质量校验（spec §5、决策1/6）。"""
 from __future__ import annotations
 
 import pandas as pd
 
-JUMP_THRESHOLD = 0.11  # 主板池校验阈值（spec §5）
+JUMP_THRESHOLD = 0.11  # 主板涨跌停 ±10%，单日超过 11% 又不是除权日，多半是数据有误
 
 
 def prepare_bars(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
-    """返回 (清洗后的 df, 告警列表)。df 含原始列 + adj_open/adj_high/adj_low/adj_close。"""
     warns: list[str] = []
     df = raw.sort_index().copy()
 
@@ -18,8 +16,7 @@ def prepare_bars(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
 
     df = df[(df["trade_status"] == 1) & (df["volume"] > 0)].copy()
 
-    # NaN（如 baostock 空串经 to_numeric 转换而来）与任何数比较恒为 False：既躲得过下面的
-    # OHLC 谓词，又会让 adj_* 全变 NaN、让自身与次日的 pct_change 双双失效（跳变漏报）。
+    # NaN 和任何数比较都是 False，躲得过下面的 OHLC 检查，要先单独剔除。
     na_price = df[["open", "high", "low", "close", "amount", "adj_factor"]].isna().any(axis=1)
     if na_price.any():
         warns.append(f"价格/成交额缺失 {int(na_price.sum())} 行，已剔除: "
@@ -45,7 +42,6 @@ def prepare_bars(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
 
     st_rows = df["is_st"] == 1
     if st_rows.any():
-        # 保留数据但提醒：ST 期间涨跌幅限制为 5%，本引擎按 10% 建模（spec 决策7/8）
         warns.append(f"该标的在 {df.index[st_rows].min():%Y-%m-%d} ~ "
                      f"{df.index[st_rows].max():%Y-%m-%d} 期间为 ST（共 {int(st_rows.sum())} 天），"
                      f"涨跌停建模与实际不符，建议从股票池剔除")

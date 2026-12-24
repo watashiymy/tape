@@ -35,7 +35,7 @@ def test_snapshot_roundtrip_is_atomic_and_lists_by_date(tmp_path):
 def test_snapshot_dates_skips_filenames_that_look_like_dates_but_are_not(tmp_path):
     ms = store.MarketStore(tmp_path)
     ms.save_snapshot(D("2026-09-22"), _snap())
-    (ms.daily_dir / "2026-13-45.parquet").write_text("garbage")   # 13 月 45 日：不是合法日期
+    (ms.daily_dir / "2026-13-45.parquet").write_text("garbage")
     assert ms.snapshot_dates() == [D("2026-09-22")]
 
 
@@ -44,8 +44,8 @@ def test_snapshot_rows_and_neighbours(tmp_path):
     ms.save_snapshot(D("2026-09-22"), _snap(5))
     ms.save_snapshot(D("2026-09-24"), _snap(3))
     assert ms.snapshot_rows(D("2026-09-22")) == 5
-    assert ms.neighbour_rows(D("2026-09-23")) == 3          # 前 5、后 3 → 取小
-    assert ms.neighbour_rows(D("2026-09-25")) == 3          # 只有前一份
+    assert ms.neighbour_rows(D("2026-09-23")) == 3  # 前 5、后 3，取小的
+    assert ms.neighbour_rows(D("2026-09-25")) == 3
     assert store.MarketStore(tmp_path / "nope").neighbour_rows(D("2026-09-23")) is None
 
 
@@ -77,7 +77,7 @@ def test_load_calendar_empty_returns_none_instead_of_raising(tmp_path):
 
 
 def test_calendar_completeness_rules():
-    days = list(pd.date_range("2025-05-01", "2026-11-23").date)   # ≈ today−500 .. today+60
+    days = list(pd.date_range("2025-05-01", "2026-11-23").date)
     trading = frozenset(d for d in days if d.weekday() < 5)
     today = D("2026-09-24")
     assert store.calendar_complete(days, trading, today, last_done=D("2026-09-23"), need=310) is None
@@ -93,7 +93,7 @@ def test_gaps_record_and_promote(tmp_path):
     ms = store.MarketStore(tmp_path)
     assert ms.permanent_gaps() == set()
     ms.record_failure(D("2026-08-14"), failed_on=D("2026-09-24"))
-    ms.record_failure(D("2026-08-14"), failed_on=D("2026-09-24"))       # 同一天重试多次只记一次
+    ms.record_failure(D("2026-08-14"), failed_on=D("2026-09-24"))  # 故意重复：同一天失败两次只算一次
     assert ms.permanent_gaps() == set()
     ms.record_failure(D("2026-08-14"), failed_on=D("2026-09-25"))
     assert ms.permanent_gaps() == {D("2026-08-14")}
@@ -102,9 +102,6 @@ def test_gaps_record_and_promote(tmp_path):
 
 
 def test_gaps_corrupt_top_level_shape_is_not_silently_wiped(tmp_path):
-    """gaps.json 如果被写坏成一个顶层列表（不是「日期 -> {failed_on:[...]}」的字典），
-    permanent_gaps() 不能悄悄当成空注册表（那会让任务重新去抓明知会失败的日子），
-    但也不能让页面因为这个崩掉；record_failure 则必须炸，让任务失败得响亮。"""
     ms = store.MarketStore(tmp_path)
     ms.root.mkdir(parents=True, exist_ok=True)
     ms.gaps_path.write_text("[1, 2, 3]", encoding="utf-8")
@@ -142,8 +139,6 @@ def test_breadth_table_roundtrip(tmp_path):
 
 
 def test_breadth_table_missing_a_column_reads_as_none(tmp_path):
-    """spec §5.5「任何一样读失败就逐块降级」：列不全的表（旧版本写的、手工改坏的）当读不出来，
-    不抛异常——页面拿它去 `last["n20"]` 会直接 KeyError 崩页。"""
     ms = store.MarketStore(tmp_path)
     ms.save_breadth(pd.DataFrame({"date": [D("2026-09-23")], "above20": [1], "n20": [2]}))
     assert ms.load_breadth() is None

@@ -1,5 +1,3 @@
-# tests/test_market_integration.py
-"""真的去请求腾讯 / 东财 / baostock（`pytest -m network`）。三条，与 test_packaging 的计数对账。"""
 import pytest
 
 from quant import market
@@ -25,4 +23,4 @@ def test_baostock_snapshot_of_a_known_day():
     from quant.data.baostock_provider import BaostockProvider
     with BaostockProvider() as p:
         df = p.get_market_snapshot(date(2026, 9, 22))
-    assert len(df) == 5222 and df["tradestatus"].sum() == 5209        # 实测值（spec §1）
+    assert len(df) == 5222 and df["tradestatus"].sum() == 5209  # 实测值

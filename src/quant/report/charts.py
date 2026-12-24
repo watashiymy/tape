@@ -1,19 +1,3 @@
-"""plotly 图表（spec §9 + v0.3.1 §2）：净值+回撤、K线+买卖点、交易日志的累计盈亏曲线与来源对比。
-（持仓占比 2026-11-18 起不是 plotly：占比条与环形图都是页面自己的 HTML，见 app/theme.py 的 weight_bars / weight_donut。）
-K 线用原始价（所见即真实价位）。
-
-**暗色是硬要求**：这两个函数的产物（report.html / kline_*.html）会被面板内嵌，
-而面板是暗色（.streamlit/config.toml）。plotly 的默认模板是浅色（纸底纯白、
-绘图区淡蓝灰、网格线白、字色深灰），照默认走就是在暗色页面中间开一块白 ——
-浏览器实测抓到的最显眼的视觉缺陷（具体色值记在 tests/test_charts.py 的断言里）。
-
-为什么不用 `template="plotly_dark"`：它的底色是近纯黑一族，与面板那两档暗色
-不是一套，嵌进去仍有可见色差。所以逐项显式设定。
-
-色值全部取自 `quant.report.palette`（单一事实来源，面板的 app/theme.py 也从它
-导入）。**本文件不许出现裸十六进制**——那就是"面板改了、图表没改"的漂移来源，
-由 tests/test_charts.py 钉住（连注释里也不许，规则才守得住）。
-"""
 from __future__ import annotations
 
 import unicodedata
@@ -25,23 +9,19 @@ from plotly.subplots import make_subplots
 from quant.backtest.portfolio import Trade
 from quant.report import palette
 
-# 暗色基线。paper 用卡片底色（与内嵌它的容器同色，边界看不出来），
-# plot 用页面底色（同族、下沉一档，绘图区像个凹进去的槽）。
 _DARK_LAYOUT = dict(
     paper_bgcolor=palette.SURFACE,
     plot_bgcolor=palette.BACKGROUND,
-    font=dict(color=palette.TEXT, family=palette.MONO),   # 等宽：数值轴标签对齐
+    font=dict(color=palette.TEXT, family=palette.MONO),
     colorway=list(palette.CHART_SERIES),
 )
-# 轴：网格线与零线换成发丝灰。默认模板的白网格是给浅底配的，暗底上比数据还抢眼。
 _DARK_AXIS = dict(gridcolor=palette.HAIRLINE, zerolinecolor=palette.HAIRLINE,
                   linecolor=palette.HAIRLINE)
 
 
 def _apply_dark(fig: go.Figure) -> go.Figure:
-    """把暗色基线刷到整张图。必须走 update_xaxes/update_yaxes（复数）：
-    净值图是 2 行子图，只设 layout.xaxis 会漏掉第二行那对轴。"""
     fig.update_layout(**_DARK_LAYOUT)
+    # 要用 update_xaxes 刷到每一根轴：净值图有两行子图，只设 layout.xaxis 会漏掉第二行。
     fig.update_xaxes(**_DARK_AXIS)
     fig.update_yaxes(**_DARK_AXIS)
     return fig
@@ -54,29 +34,17 @@ def equity_chart(equity: pd.Series, benchmarks: dict[str, pd.Series]) -> go.Figu
                              name="策略", line=dict(width=2)), row=1, col=1)
     for name, series in benchmarks.items():
         s = series.dropna()
-        if s.empty:            # 空/全 NaN 基准：跳过，否则 s.iloc[0] IndexError 崩整张图
+        if s.empty:
             continue
         fig.add_trace(go.Scatter(x=s.index, y=s / s.iloc[0], name=name,
                                  line=dict(dash="dot")), row=1, col=1)
     dd = equity / equity.cummax() - 1
-    # 回撤恒为负 → 绿（与 fmt.direction_color、面板的"最大回撤"指标卡同一条规则）。
-    # 不许因为"回撤是坏事"而标红：那会和"总收益红涨"当面打架。
     fig.add_trace(go.Scatter(x=dd.index, y=dd, name="回撤", fill="tozeroy",
                              line=dict(color=palette.DOWN)), row=2, col=1)
     fig.update_layout(height=600, hovermode="x unified")
     return _apply_dark(fig)
 
 
-# ================================================================ K 线（2026-09-05 交互重做）
-#
-# 用户点名的四条：买卖标注遮住 K 线、悬停看不到开高低收量额、只能靠工具栏缩放、
-# 只有日线。对应的做法：标注挪到影线之外（买在最低价下方、卖在最高价上方）；
-# 每根 bar 自带一段 hover 文本、统一按 x 悬停；滚轮/触控板双指缩放 + 拖动平移 +
-# 双击复位（前端配置 KLINE_CONFIG，由 st.plotly_chart(config=) 传）；日/周/月/年
-# 由 resample_bars 聚合，买卖点映射到所属那根 bar 上。
-
-#: K 线周期：内部键 → (显示名, pandas 重采样频率)。日线不重采样。
-#: 键永不改（面板控件的 session_state 认它）；显示名随时可改。
 KLINE_FREQS: dict[str, tuple[str, str | None]] = {
     "D": ("日K", None),
     "W": ("周K", "W-FRI"),
@@ -84,14 +52,9 @@ KLINE_FREQS: dict[str, tuple[str, str | None]] = {
     "Y": ("年K", "YE"),
 }
 
-#: 交给 st.plotly_chart(config=...) 的前端配置。scrollZoom 让滚轮与触控板双指直接缩放
-#: （不必去右上角工具栏找放大镜）；双击复位；plotly 的 logo 去掉。
 KLINE_CONFIG: dict = {"scrollZoom": True, "doubleClick": "reset", "displaylogo": False,
-                      "responsive": True}    # iframe 里随容器宽度自适应（kline_view）
+                      "responsive": True}
 
-#: 显示最近多少根：内部键 → (显示名, 根数；None = 全部)。密度由根数决定而不是由时间跨度
-#: 决定——同样 120 根，日K是半年、周K是两年多、年K是全部，屏幕上一样疏密。
-#: 默认 120 根（页面里定）：一次画十年两千多根，每根不到一个像素宽，正是"太细太密"的来源。
 KLINE_SPANS: dict[str, tuple[str, int | None]] = {
     "120": ("120 根", 120),
     "250": ("250 根", 250),
@@ -99,24 +62,17 @@ KLINE_SPANS: dict[str, tuple[str, int | None]] = {
     "all": ("全部", None),
 }
 
-#: 趋势宽度图表（首页，2026-10-06）上半幅的三条线：(均线天数, 显示名, 线型)。显示名与首页卡片标签同文
-#: （tests/test_dashboard_home.py 钉住不漂）；琥珀 / 灰 / 暖白三色之间色差不够大，再用实线 / 虚线 / 点线区分
-#: （同 equity_chart 给基准线加点线）。
 BREADTH_LINES: tuple[tuple[int, str, str], ...] = (
     (20, "站上 20 日线", "solid"), (60, "站上 60 日线", "dash"), (200, "站上 200 日线", "dot"))
 
-#: 趋势宽度图表显示最近多少个交易日：内部键 → (显示名, 行数；None = 全部)。同 KLINE_SPANS：键永不改。
 BREADTH_SPANS: dict[str, tuple[str, int | None]] = {
     "60": ("60 个交易日", 60),
     "120": ("120 个交易日", 120),
     "all": ("全部", None),
 }
 
-#: K 线描边宽度。plotly 默认 2px：几百根挤在一起时描边比实体还宽，整根看着像一条线。
 _CANDLE_LINE_WIDTH = 1
 
-#: 买卖标注离影线的距离（占价格的比例）。太小会贴回 K 线上，太大在密集的日线上
-#: 会对不上是哪一根；1.2% 在日/周/年三种周期的真机图上都看得出"这根的下方/上方"。
 _MARKER_PAD = 0.012
 
 _OHLCV = ("open", "high", "low", "close", "volume", "amount")
@@ -125,13 +81,6 @@ _RESAMPLE_HOW = {"open": "first", "high": "max", "low": "min", "close": "last",
 
 
 def resample_bars(df: pd.DataFrame, freq: str) -> pd.DataFrame:
-    """把日线聚成周 / 月 / 年 K；freq="D" 原样返回。
-
-    每根 bar **标在该周期内最后一个交易日**（不是日历上的周五/月末）：x 轴上的日期
-    永远是真实交易日，买卖点按日期映射时才对得上。开 = 首个交易日的开、高 = 最高、
-    低 = 最低、收 = 末个交易日的收、成交量与成交额求和；没有任何交易日的周期
-    （长假、停牌）不产生空 bar。只保留 OHLCV 与成交额列——复权列、状态列对 K 线图无用。
-    """
     if freq not in KLINE_FREQS:
         raise ValueError(f"未知的 K 线周期 {freq!r}，只能是 {list(KLINE_FREQS)}")
     rule = KLINE_FREQS[freq][1]
@@ -142,27 +91,23 @@ def resample_bars(df: pd.DataFrame, freq: str) -> pd.DataFrame:
     last_day = df.index.to_series().resample(rule).last()
     keep = bars["close"].notna()
     bars = bars[keep]
+    # 日期换成该周期最后一个交易日：resample 给的是周五或月末，不一定是交易日。
     bars.index = pd.DatetimeIndex(last_day[keep].to_numpy(), name=df.index.name)
     return bars
 
 
 def _bar_for(index: pd.DatetimeIndex, day) -> pd.Timestamp:
-    """交易日 → 它所属那根 bar 的 x（bar 标在周期末个交易日，所以取第一根不早于它的）。
-    超出最后一根（不该发生）就归到最后一根，绝不把标注画到不存在的位置上。"""
     pos = min(int(index.searchsorted(pd.Timestamp(day))), len(index) - 1)
     return index[pos]
 
 
 def _cat(day) -> str:
-    """x 轴用**类目**而不是日期：日期轴会给周末与节假日留空档，每根 K 线因此被挤瘦
-    约三成（一周七格只画五根）。类目轴按交易日紧排，这是所有行情软件的画法。
-    类目值就是 ISO 日期串，悬停标题直接显示它，不用再管日期格式。"""
+    """用类目轴而不是日期轴：日期轴会给周末和节假日留空，K 线会被挤瘦约三成。"""
     return pd.Timestamp(day).strftime("%Y-%m-%d")
 
 
 def _window(bars: pd.DataFrame, span: str) -> pd.DataFrame:
-    """只留最近 N 根（KLINE_SPANS）。切的是数据不是坐标范围：plotly 的 y 轴不会跟着
-    x 缩放自动重算，只设 x 范围会让最近半年的 K 线挤在十年价格区间的一小段里。"""
+    """切数据，不是只设 x 轴范围：plotly 的 y 轴不会跟着重算，K 线会挤在一小段里。"""
     if span not in KLINE_SPANS:
         raise ValueError(f"未知的显示范围 {span!r}，只能是 {list(KLINE_SPANS)}")
     n = KLINE_SPANS[span][1]
@@ -170,7 +115,6 @@ def _window(bars: pd.DataFrame, span: str) -> pd.DataFrame:
 
 
 def _cn_amount(x: float) -> str:
-    """成交额：亿 / 万 / 元。日线一根几亿、年线一根几千亿，固定单位哪头都难读。"""
     if pd.isna(x):
         return "—"
     if abs(x) >= 1e8:
@@ -181,7 +125,6 @@ def _cn_amount(x: float) -> str:
 
 
 def _cn_volume(shares: float) -> str:
-    """成交量按 A 股习惯显示成**手**（100 股）：万手 / 手。"""
     if pd.isna(shares):
         return "—"
     hands = shares / 100
@@ -189,8 +132,6 @@ def _cn_volume(shares: float) -> str:
 
 
 def _bar_hover_text(bars: pd.DataFrame) -> list[str]:
-    """每根 bar 的悬停文本：开高低收、涨跌幅（对上一根 bar 的收盘）、成交量、成交额。
-    第一根没有"上一根"，涨跌显示 —（不写 0）。"""
     pct = bars["close"].pct_change()
     lines = []
     for (_, row), p in zip(bars.iterrows(), pct):
@@ -207,8 +148,6 @@ def _bar_hover_text(bars: pd.DataFrame) -> list[str]:
 
 def _marker_trace(bars: pd.DataFrame, placed: list[tuple[pd.Timestamp, Trade]], *,
                   action: str) -> go.Scatter:
-    """一组买（或卖）点。`placed` 是 (所属 bar 的 x, 成交) 对——映射在**切窗口之前**做好
-    （见 kline_chart），这里只画：y 在影线之外，悬停显示真实成交日、价、股数。"""
     buying = action == "buy"
     xs, ys, custom = [], [], []
     for x, t in placed:
@@ -227,15 +166,9 @@ def _marker_trace(bars: pd.DataFrame, placed: list[tuple[pd.Timestamp, Trade]], 
 
 def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
                 freq: str = "D", span: str = "all") -> go.Figure:
-    """K 线 + 买卖点。`df` 是日线（prepare_bars 的输出），`freq` 见 KLINE_FREQS，
-    `span` 见 KLINE_SPANS（只画最近 N 根）。
-
-    A股红涨绿跌（铁律）。色值走色板：暗底上纯 red/green 太刺，方向不变、观感协调。
-    涨跌幅按**全部** bar 算再切窗口：窗口里第一根的涨跌是对它前一根的，不是 —。
-    买卖点先在全部 bar 上映射到所属那根，再只留落在窗口里的——直接在窗口上映射会把
-    窗口之前的成交全堆到第一根上（searchsorted 对早于首根的日期返回 0）。
-    """
+    """用原始价，不用复权价：图上看到的就是真实价位。"""
     full = resample_bars(df, freq)
+    # 在全部 bar 上算好再切窗口：窗口里第一根的涨跌是对它前一根的。
     hover = pd.Series(_bar_hover_text(full), index=full.index) if len(full) else pd.Series(dtype=str)
     bars = _window(full, span)
     fig = go.Figure(go.Candlestick(
@@ -247,6 +180,7 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
         hovertemplate="%{text}<extra></extra>"))
     if len(bars):
         first = bars.index[0]
+        # 要在全部 bar 上找，再留下窗口里的：直接在窗口里找，更早的成交会全堆到第一根上。
         placed = [(x, t) for t in trades
                   if (x := _bar_for(full.index, t.date)) >= first]
         buys = [(x, t) for x, t in placed if t.action == "buy"]
@@ -256,40 +190,21 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
         if sells:
             fig.add_trace(_marker_trace(bars, sells, action="sell"))
     fig.update_layout(
-        # 标题靠左：这张图在自己的 iframe 里渲染（kline_view），没有 Streamlit 主题替它把
-        # 默认居中的标题挪到左边；与面板其余图表保持同一个观感。
         title=dict(text=title, x=0, xanchor="left"), height=550,
         xaxis=dict(type="category", categoryorder="category ascending",
-                   rangeslider_visible=False,    # 底部那条缩略滑块又占地方又不好用：滚轮就够
-                   nticks=8),                    # 类目轴默认会试着标每一根，8 个刻度够定位
-        hovermode="x unified",                    # 悬停一根 bar：开高低收量额与买卖点一起出
-        dragmode="pan",                           # 拖动 = 平移；缩放交给滚轮 / 双指（KLINE_CONFIG）
+                   rangeslider_visible=False,
+                   nticks=8),
+        hovermode="x unified",
+        dragmode="pan",
         hoverlabel=dict(align="left"),
-        # 图例横排放到绘图区**上方右侧**（标题在左）：竖排在右边会吃掉约一成宽度，
-        # 而宽度正是每根 K 线能有几个像素的分母。
         legend=dict(orientation="h", x=1, xanchor="right", y=1.0, yanchor="bottom"),
-        # 换标的 / 周期 / 范围才重置视图；别的重跑（页头 pill 刷新等）保留用户缩放到的位置
+        # 这三项不变时，页面重跑会保留使用者缩放到的位置。
         uirevision=f"{title}:{freq}:{span}",
     )
     return _apply_dark(fig)
 
 
-# ================================================================ 交易日志仪表盘（v0.3.1 §2）
-# 三张图共同的硬约束：**零类别配色**（设计 §2.5）。琥珀 + 灰作类别对经校验脚本
-# 实测过不了正常视力可辨阈值（ΔE 12.7 < 15），所以身份一律由位置/轴标签/直接
-# 标注承载，条与线只有一个琥珀色；红绿仍专属涨跌方向，不当类别色用。
-
-
 def journal_cum_pnl_chart(points: list[tuple]) -> go.Figure:
-    """累计已实现盈亏（元，含分红）的**阶梯线**。
-
-    - `line_shape="hv"` 不是审美偏好：已实现盈亏只在平仓/分红时点**跳变**，
-      平滑连线是在编造两笔平仓之间的过程。点带 marker，让"哪天跳的"看得见。
-    - 单序列无图例（标题即名）；零轴用发丝灰显式画一条——全盈利时 plotly 的
-      自动 zeroline 根本不在可视范围里，而零轴是"赚/亏"的分界。
-    - `points` 为空时返回一张没有轨迹的图（页面空态显示引导文案，不画空图，
-      这里只保证不崩）。
-    """
     fig = go.Figure()
     if points:
         fig.add_trace(go.Scatter(
@@ -301,86 +216,54 @@ def journal_cum_pnl_chart(points: list[tuple]) -> go.Figure:
     fig.add_hline(y=0, line_color=palette.HAIRLINE, line_width=1)
     fig.update_layout(title="累计已实现盈亏（元，含分红）", showlegend=False,
                       height=340)
-    # 横轴的日期写成数字（缺省是英文月份缩写），而且要**短**：初稿一律写 2026-09-08，一个刻度 72px，
-    # 图一窄就整排斜过来（独立审查在 1024 宽下看到的）。按刻度的疏密换写法，见 _DATE_TICKS。
     fig.update_xaxes(tickformatstops=_DATE_TICKS, nticks=6)
     if points and (span := _padded_span(points[0][0], points[-1][0])) is not None:
         fig.update_xaxes(range=list(span))
     return _apply_dark(fig)
 
 
-#: 日期轴的刻度怎么写，按相邻两个刻度隔多远分三档（plotly 的 tickformatstops）：
-#: 不到一个月 → 「09-08」，年份另起一行、只在第一个刻度和跨年的地方写（格式串里 \n 后面那半截，
-#: plotly 只在它变了的时候才画）；按月 → 「2026-09」；按年 → 「2026」。最宽的一档也只有五十来像素。
+# 格式串里 \n 后面的年份，plotly 只在第一个刻度和跨年处画。
 _DATE_TICKS = [
     dict(dtickrange=[None, "M1"], value="%m-%d\n%Y"),
     dict(dtickrange=["M1", "M12"], value="%Y-%m"),
     dict(dtickrange=["M12", None], value="%Y"),
 ]
 
-#: 累计盈亏曲线的横轴最少铺开这么多天。
 _CUM_MIN_SPAN_DAYS = 14
 
 
 def _padded_span(first, last):
-    """曲线的点挤在两周以内时，横轴向两边各让出一些，凑满两周；本来就够宽返回 None（交给 plotly）。
-
-    只有一个点（刚平掉第一笔）时横轴的自动范围是零宽的，plotly 会把刻度标成
-    23:59:59.9995 / 00:00:00.0005 这样的毫秒——看着像坏了（2026-11-18 真机上看到的）。
-
-    两边至少各让一天：范围是我们钉死的，plotly 不会再替点留边，不让的话首尾两个点正好压在图框上。
-    用时间戳算而不是日期：日期加减半天会把那半天丢掉（隔 1 天的两个点只凑出 13 天，
-    隔 13 天的一点都没让——独立审查指出的）。
-    """
+    """点太少时把横轴撑到两周：只有一个点时自动范围是零宽的，plotly 会把刻度标成毫秒。"""
     spread = (last - first).days
     if spread >= _CUM_MIN_SPAN_DAYS:
         return None
     pad = pd.Timedelta(days=max(1.0, (_CUM_MIN_SPAN_DAYS - spread) / 2))
+    # 要先转成 Timestamp：date 加减半天会把那半天丢掉。
     return pd.Timestamp(first) - pad, pd.Timestamp(last) + pad
 
 
-#: 条外标注与类目标签的字号：没另设时 plotly 用的就是 12px（layout.font.size 的缺省）。
+# plotly 的默认字号；图里另设字号的话这里要一起改。
 _LABEL_FONT_PX = 12
-#: 条的末端到条外标注之间、标注到图的右缘之间各留的一点空（px）。
 _LABEL_GAP_PX = 16
-#: 类目标签左边到图的左缘留的空（px）：不留的话最长的那个标签顶着图的边。
 _LABEL_PAD_PX = 14
-#: 类目标签与纵轴之间 plotly 自己留的空（px，量出来的）。
+# 类目标签与纵轴之间 plotly 自己留的空，量出来的。
 _TICK_GAP_PX = 10
 
 
 def _text_px(text: str) -> float:
-    """一段标注在等宽字体下大约多宽（px）：汉字与全角标点一个字宽，其余 0.6 个字宽。
-
-    用来给横向条形图**留边**：条外的直接标注画在绘图区之外，绘图区多宽要到浏览器里才知道，
-    而最长的那根条一定顶到绘图区的右端——它的标注能不能完整显示，只看右边距够不够放下这段字。
-    真浏览器里量过两种写法（「百分比 · 金额 元」十五个半角字符加一个汉字：120px；六位代码加四个汉字的名称：98px），
-    与这里算的差不到 1px。
-    """
+    """等宽字体下的估算：全角一个字宽，半角 0.6 个，和浏览器里量的差不到 1px。"""
     wide = sum(unicodedata.east_asian_width(ch) in ("W", "F") for ch in text)
     return _LABEL_FONT_PX * (wide + 0.6 * (len(text) - wide))
 
 
 def _bar_margins(categories: list[str], notes: list[str]) -> dict:
-    """横向条形图的左右边距：左边放得下最长的类目标签（外侧再留一点空），右边放得下最长的条外标注。
-
-    右边距按**最长的标注**留，不按最长那根条的标注留：短一些的条标注可能更长（多一个「（按成本）」），
-    而它离右端有多远取决于图有多宽——按最坏情况留，标注就不会被裁。
-    代价是这两段边距是固定的：图太窄时留给条的地方就没了，所以用它的图都要独占一整行。
-    左边距只是给外侧留空：算少了 plotly 会自己撑开（标签不会被裁，只是又顶到边上）。
-    """
+    """plotly 不给条外标注留位置，要按最长的一条自己留，否则会被裁掉。"""
     left = max((_text_px(c) for c in categories), default=0.0)
     right = max((_text_px(n) for n in notes), default=0.0)
     return dict(l=round(left) + _TICK_GAP_PX + _LABEL_PAD_PX, r=round(right) + _LABEL_GAP_PX)
 
 
 def source_compare_chart(by_source: dict, labels: dict | None = None) -> go.Figure:
-    """来源对比（照信号做的 vs 自己拍的）：横向条，值 = 各来源的总已实现（含分红）。
-
-    类目身份由**轴标签**承载（中文名由调用方传入，charts 属于 src/ 不 import
-    app 层的标签表）；条一律单色琥珀，右端直接标注盈亏与胜率——某组还没有
-    平仓交易时胜率是"算不出来"，标 — 而不是 None/nan。
-    """
     names = labels or {}
     rows = sorted(by_source.items(),
                   key=lambda kv: -(kv[1].get("total_realized") or 0.0))
@@ -392,9 +275,7 @@ def source_compare_chart(by_source: dict, labels: dict | None = None) -> go.Figu
         fig.add_trace(go.Bar(
             x=values, y=categories,
             orientation="h", marker_color=palette.PRIMARY,
-            # 亏损的条向左伸，条外标注跟着画到条的左边——正好压在类目标签上，两行字叠成一团
-            # （2026-11-18 真机上看到的）。所以亏损那几行条上不写字，标注放到零线右侧（下面那几条注记）：
-            # 那一行零线右边本来就是空的。悬停读 customdata，两种行说的是同一句话。
+            # 亏损的条朝左，条外标注会压在类目标签上，所以这几行不写 text，改在零线右侧加注记。
             text=[note if value >= 0 else "" for value, note in zip(values, notes)],
             customdata=notes, textposition="outside", cliponaxis=False,
             hovertemplate="%{y}<br>%{customdata}<extra></extra>"))
@@ -410,36 +291,24 @@ def source_compare_chart(by_source: dict, labels: dict | None = None) -> go.Figu
 
 
 def _source_note(summary: dict) -> str:
-    """条右端那句标注：总已实现 + 胜率。胜率 None（该组没有平仓）→ —。"""
     total = summary.get("total_realized") or 0.0
     money = f"{total:,.0f}" if round(total) == 0 else f"{total:+,.0f}"
     win = summary.get("win_rate")
     return f"{money} 元 · 胜率 {'—' if win is None else f'{win:.0%}'}"
 
 
-# ================================================================ 趋势宽度（首页，2026-10-06）
-
 def breadth_chart(table: pd.DataFrame, span: int | None) -> go.Figure:
-    """首页「趋势宽度」卡片下方那张图：上半幅三条「站上 N 日线」占比线 + 50% 虚线，下半幅 52 周新高红柱向上 /
-    新低绿柱向下。`table` 是指标表（按日期升序，只含有快照的日子），`span` 只画最近多少行，None 画全部。
-
-    **单图、一条横轴、两个纵轴区域，不用 make_subplots**：分行子图各有自己的横轴，`hovermode="x unified"` 会上下各弹
-    一个提示框，看不到「同一天的三个占比加新高新低」（真浏览器实测）。横轴是交易日的类目轴（同 K 线图），不留周末空档。
-    分母为 0 的日子记 NaN——线断开，不画成 0%。下半幅的刻度用 tickvals/ticktext 显示绝对值（tickformat 打不出绝对值），
-    两侧各按自己的最大值标一个刻度（新低可达上千、新高只有几百，共用一个最大值会让较小的一侧落在范围外、没有刻度）；
-    新低柱 y 取负、悬停用 customdata 显示正数；悬停模板里不写 trace 名（统一悬停自带名字，写了就成「新低 : 新低 87 只」）。
-    不缩放（`dragmode=False`）：隐藏工具栏后拖动缩放仍会生效，且每次重跑就复位。
-    """
+    """不用 make_subplots：分行子图各有自己的横轴，统一悬停会上下各弹一个框，看不到同一天的全部数据。"""
     rows = table if span is None else table.tail(span)
     x = [pd.Timestamp(d).strftime("%Y-%m-%d") for d in rows["date"]]
     fig = go.Figure()
     for n, name, dash in BREADTH_LINES:
         denom = rows[f"n{n}"].astype(float)
-        ratio = (rows[f"above{n}"] / denom.where(denom > 0)).tolist()     # 分母 0 → NaN
+        ratio = (rows[f"above{n}"] / denom.where(denom > 0)).tolist()
         fig.add_trace(go.Scatter(x=x, y=ratio, name=name, mode="lines", line=dict(width=2, dash=dash),
                                  hovertemplate="%{y:.1%}"))
     fig.add_hline(y=0.5, line=dict(dash="dot", color=palette.NEUTRAL))
-    highs = [int(v) for v in rows["new_high"]]       # int(v) 靠 breadth.compute 写的是 int64 列
+    highs = [int(v) for v in rows["new_high"]]
     lows = [int(v) for v in rows["new_low"]]
     fig.add_trace(go.Bar(x=x, y=highs, name="新高", marker_color=palette.UP, hovertemplate="%{y:,d} 只", yaxis="y2"))
     fig.add_trace(go.Bar(x=x, y=[-v for v in lows], name="新低", marker_color=palette.DOWN, customdata=lows,

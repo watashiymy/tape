@@ -10,7 +10,7 @@ from quant.market.sources import FetchError, ParseError
 
 
 def test_package_constants():
-    assert market.BREADTH_READY == time(17, 30)          # 暂定值，Task 26 按实测改
+    assert market.BREADTH_READY == time(17, 30)
     assert [c for c, _ in market.INDEXES] == [
         "sh000001", "sz399001", "sz399006", "sh000688", "sh000300", "sh000852"]
     assert isinstance(market.now(), datetime)
@@ -46,7 +46,6 @@ def test_parse_tencent_breadth_from_recording():
 
 
 def _mutate(raw: bytes, code: str, idx: int, value: str) -> bytes:
-    """把某只指数第 idx 段改成 value（腾讯 GBK 文本），做变异测试用。"""
     text = raw.decode("gbk")
     lines = text.splitlines()
     for i, line in enumerate(lines):
@@ -71,8 +70,8 @@ def test_tencent_pct_must_match_change_over_prev_close():
 
 
 def test_tencent_missing_segment_is_an_error():
-    """批量请求里写错的代码整段不出现——不是 v_pv_none_match。"""
     text = _fix("tencent_quotes.bin").decode("gbk")
+    # 批量请求里有写错的代码时，腾讯整段不返回，也不给 v_pv_none_match 标记。
     text = "\n".join(l for l in text.splitlines() if not l.startswith("v_sh000688="))
     with pytest.raises(ParseError, match="sh000688"):
         sources.parse_tencent_quotes(text.encode("gbk"), CODES)
@@ -91,7 +90,6 @@ def test_tencent_too_few_fields_is_an_error():
 
 
 def test_tencent_field_shift_by_one_is_caught():
-    """字段下标整体错一位（例如把 [30] 当时间戳去解析 [31]）——靠算术关系拦住。"""
     text = _fix("tencent_quotes.bin").decode("gbk")
     shifted = "\n".join(
         (lambda h, b: h + '="' + "~".join(["0"] + b.rstrip('";').split("~")) + '";')(*l.split('="', 1))
@@ -120,10 +118,10 @@ def test_parse_sina_quotes_from_recording():
     assert set(quotes) == set(CODES)
     q = quotes["sh000001"]
     assert q.source == "sina" and q.price > 0
-    assert abs(q.change - (q.price - q.prev_close)) < 1e-6      # 自己算的，恒等
+    assert abs(q.change - (q.price - q.prev_close)) < 1e-6
     assert q.ts is not None and q.ts.date() == expected_day
     t = sources.parse_tencent_quotes(_fix("tencent_quotes.bin"), CODES)["sh000001"]
-    assert abs(q.price - t.price) < 0.02                       # 两家同一时刻数值一致（实测）
+    assert abs(q.price - t.price) < 0.02
 
 
 def test_sina_wrong_date_is_rejected():
@@ -269,7 +267,6 @@ def test_fetch_logs_a_warning_on_unexpected_exception(caplog):
     assert any("boom" in rec.message or "TypeError" in rec.message for rec in caplog.records)
 
 
-# ---------------------------------------------------------------- I-1: em pool 缺键不当空池
 def test_em_pool_missing_tc_is_rejected():
     with pytest.raises(ParseError, match="tc"):
         sources.parse_em_pool(b'{"rc":0,"data":{}}', "zt", _date(2026, 9, 24))
@@ -285,7 +282,6 @@ def test_em_pool_tc_zero_without_pool_key_is_still_empty():
     assert p.tc == 0 and p.rows == 0 and p.max_lbc is None
 
 
-# ---------------------------------------------------------------- I-2: 新浪「名称对上」
 def test_sina_name_matches_when_names_given():
     quotes = sources.parse_sina_quotes(_fix("sina_quotes.bin"), CODES, None,
                                        names=dict(market.INDEXES))
@@ -305,7 +301,6 @@ def test_sina_name_check_is_skipped_when_names_is_none():
     assert set(quotes) == set(CODES)
 
 
-# ---------------------------------------------------------------- I-3: 解析器只抛 ParseError
 def test_minute_row_with_colon_time_is_rejected():
     raw = (b'{"code":0,"msg":"","data":{"sh000001":{"data":{"date":"20260923","data":'
            b'["09:30 1.0"]},"qt":{"market":[]}}}}')
@@ -368,7 +363,6 @@ def test_pool_row_that_is_not_a_dict_is_rejected():
         sources.parse_em_pool(json.dumps(doc).encode(), "zt", _date(2026, 9, 24))
 
 
-# ---------------------------------------------------------------- I-4: 钉住字段来源 / 禁用 qdate
 def test_breadth_exact_counts_from_recording():
     b = sources.parse_tencent_breadth(_fix("tencent_quotes.bin"))
     assert (b.up, b.flat, b.down, b.total) == (1084, 137, 4001, 5222)
@@ -393,7 +387,7 @@ def test_kline_last_bar_amount_pins_the_tencent_quote_field_37():
 
 
 def test_pool_trade_date_is_the_requested_date_not_qdate():
-    """夹具的 qdate 是 20260924；传入 20260923 之后结果必须是 20260923——钉住「qdate 不可信，不用」。"""
+    # 夹具里的 qdate 是 20260924，这里故意传前一天。
     zt = sources.parse_em_pool(_fix("em_ztpool.bin"), "zt", _date(2026, 9, 23))
     assert zt.trade_date == _date(2026, 9, 23)
 
@@ -410,7 +404,6 @@ def test_minute_from_recording_exact_trade_date_and_status():
     assert m.trade_date == _date(2026, 9, 24) and m.sh_status == "close"
 
 
-# ---------------------------------------------------------------- I-5: 校验规则的反例
 def test_breadth_sum_mismatch_is_rejected():
     raw = _mutate(_fix("tencent_quotes.bin"), "bkqtRank_A_sh", 5, "999999")
     with pytest.raises(ParseError, match="≠"):
@@ -458,7 +451,6 @@ def test_minute_non_positive_price_is_rejected():
         sources.parse_tencent_minute(raw, "sh000001")
 
 
-# ---------------------------------------------------------------- Minor
 def test_pool_unknown_kind_raises_value_error_not_parse_error():
     with pytest.raises(ValueError) as exc:
         sources.parse_em_pool(b"{}", "xx", _date(2026, 9, 24))
@@ -485,9 +477,8 @@ def test_result_ok_true_only_when_value_present_and_no_error():
     assert not sources.Result(value=1, error="x").ok
 
 
-# ---------------------------------------------------------------- 非交易日整轮（2026-09-27 周日录，spec §10）
 SUN = "_sun1700"
-SUN_DAY = _date(2026, 9, 24)       # 上一交易日（9/25 中秋、26–27 周末）
+SUN_DAY = _date(2026, 9, 24)  # 夹具录于 9 月 27 日（周日），25 日中秋休市
 
 
 def test_non_trading_day_minute_keeps_last_trade_date_and_says_close():
@@ -497,7 +488,6 @@ def test_non_trading_day_minute_keeps_last_trade_date_and_says_close():
 
 
 def test_non_trading_day_sina_date_is_the_last_trade_day():
-    """新浪 [30] 在非交易日停在上一交易日——可当第二个交易日来源；拿今天去校验必须被拒。"""
     raw = _fix(f"sina_quotes{SUN}.bin")
     quotes = sources.parse_sina_quotes(raw, CODES, SUN_DAY, names=dict(market.INDEXES))
     assert set(quotes) == set(CODES)
@@ -517,7 +507,7 @@ def test_non_trading_day_limit_up_pool_matches_the_plus_eleven_bucket():
 
 
 def test_kline_shenzhen_turnover_equals_baostock_whole_market():
-    """深证成指的 [37] 成交额就是深市全部：与 baostock sz.399106 同日成交额只差万元取整。"""
     bars = sources.parse_tencent_kline(_fix(f"tencent_kline_sz399001{SUN}.bin"), "sz399001")
     amount = {b.day: b.amount_wan for b in bars}[_date(2026, 9, 22)] * 1e4
+    # baostock 给的深证综指（sz.399106）当天成交额，单位元。
     assert abs(amount - 1127554799048.82) < 1e4

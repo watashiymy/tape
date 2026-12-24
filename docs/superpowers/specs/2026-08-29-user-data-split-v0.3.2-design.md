@@ -40,7 +40,7 @@ git rm --cached journal/trades.csv    # 停止跟踪，保留本地文件
 
 ```yaml
 # 本地信号池（不受版本控制）。由面板「信号池」页写入，也可手改。
-universe: ["002241", "002837"]
+universe: ["000651", "000858"]
 ```
 
 - `load_settings` 合并：本地文件存在则用它的 universe，否则用种子。

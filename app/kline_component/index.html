@@ -1,16 +1,7 @@
 <!doctype html>
 <!--
-  TAPE 的 K 线宿主页（2026-09-05）。为什么不用 st.plotly_chart：Streamlit 的图表组件在
-  onUpdate 里把每一次缩放中间态写回 React state 并重画整图，而 react-plotly 在缩放过程中的
-  每个 plotly_relayouting 事件上都触发 onUpdate——于是触控板双指缩放时横轴范围反复被
-  冲回初始值（真机实测 20 次事件里回弹三轮），画面抽动。放进自己的 iframe 后 plotly 独占
-  事件循环，缩放是单调平滑的。
-
-  与 Streamlit 的通信走组件协议的最小子集（不依赖 streamlit-component-lib）：
-    父页 → 本页：{type: "streamlit:render", args: {...}}
-    本页 → 父页：{isStreamlitMessage: true, type: "streamlit:componentReady" | "streamlit:setFrameHeight"}
-  plotly.min.js 由 app/kline_view.py 从已安装的 plotly 包目录里提供（args.plotly_js 是相对本页的
-  路径），版本与生成 JSON 的 Python 端一致；不联网、不复制文件。
+  不用 st.plotly_chart：缩放途中每来一个 plotly_relayouting 事件它就重画整图，横轴被弹回去，画面抽动。
+  与 Streamlit 之间直接收发 postMessage，不依赖 streamlit-component-lib。
 -->
 <html lang="zh-CN">
 <head>
@@ -56,7 +47,7 @@
     el.style.height = height + "px";
     if (args.bg) { document.body.style.background = args.bg; }
     return loadPlotly(args.plotly_js).then(function () {
-      // Plotly.react：同一 iframe 里重复渲染时按 uirevision 保留用户缩放到的位置
+      // 用 react 而不是 newPlot：重复渲染时按 uirevision 保留用户缩放到的位置
       return window.Plotly.react(el, spec.data || [], spec.layout || {}, config);
     }).then(function () {
       note.textContent = "";

@@ -36,7 +36,7 @@ def test_histogram_colors_negative_buckets_green_positive_red_zero_neutral():
 
 def test_ratio_bar_widths_are_proportional():
     svg = _svg(minicharts.ratio_bar(up=1, flat=1, down=2))
-    widths = [float(w) for w in re.findall(r'width="([\d.]+)"', svg)[1:]]   # 第一个是画布
+    widths = [float(w) for w in re.findall(r'width="([\d.]+)"', svg)[1:]]
     assert widths[0] == widths[1] and abs(widths[2] - 2 * widths[0]) < 1e-6
 
 
@@ -49,8 +49,6 @@ def test_svg_has_no_script_or_foreign_object():
         s = _svg(uri)
         assert "<script" not in s and "foreignObject" not in s
 
-
-# ---------------------------------------------------------------- 环形图（2026-11-18，持仓占比）
 
 def _arcs(svg: str) -> list[dict]:
     out = []
@@ -65,7 +63,6 @@ _C = 2 * math.pi * minicharts.DONUT_R
 
 
 def test_donut_draws_one_arc_per_slice_in_the_order_given():
-    """从十二点方向起顺时针：每一块是同一个圆上的一段弧，起点接着上一块的终点。"""
     a, b, c = palette.PRIMARY_RAMP[:3]
     svg = _svg(minicharts.donut([(50, a), (30, b), (20, c)]))
     arcs = _arcs(svg)
@@ -76,7 +73,6 @@ def test_donut_draws_one_arc_per_slice_in_the_order_given():
 
 
 def test_donut_arc_lengths_are_the_shares_minus_a_gap():
-    """弧长按份额分；块与块之间留一道缝（不描边——描边吃小块的面积）。份额不必先归一。"""
     arcs = _arcs(_svg(minicharts.donut([(2, palette.PRIMARY), (1, palette.NEUTRAL), (1, palette.TEXT)])))
     assert [x["dash"] for x in arcs] == pytest.approx(
         [_C / 2 - minicharts.DONUT_GAP, _C / 4 - minicharts.DONUT_GAP, _C / 4 - minicharts.DONUT_GAP], abs=0.02)
@@ -85,7 +81,6 @@ def test_donut_arc_lengths_are_the_shares_minus_a_gap():
 
 
 def test_a_single_slice_is_a_full_ring_without_a_notch():
-    """只有一只持仓：整圈，不在十二点方向留个豁口。"""
     (arc,) = _arcs(_svg(minicharts.donut([(7.5, palette.PRIMARY)])))
     assert arc["dash"] == pytest.approx(_C, abs=0.02) and arc["offset"] == 0
 

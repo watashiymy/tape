@@ -34,9 +34,6 @@ def _snap(n=5):
 
 
 class FakeProvider:
-    """按日期返回快照；missing 里的日期返回空表；invalid 里的抛 SnapshotInvalid；
-    partial 里的日期只返回 3 行（模拟入库中途）；session_fail_on 那天第一次抛会话错误
-    （always_session_fail=True 时每次都抛，模拟重登也救不回来）。"""
     def __init__(self, days, trading, missing=(), invalid=(), partial=(), session_fail_on=None,
                  always_session_fail=False):
         self.days, self.trading = days, trading
@@ -67,13 +64,11 @@ class FakeProvider:
         return _snap()
 
 
-TODAY = date(2026, 9, 24)      # 周四
-BAD_DAY = date(2026, 9, 3)     # 相对 TODAY 稳稳落在 30 个交易日窗口以内（离两头都留足余量）
+TODAY = date(2026, 9, 24)
+BAD_DAY = date(2026, 9, 3)
 
 
 def _run(tmp_path, provider, now_t=time(19, 0), today=TODAY, window=30):
-    """其余用例不需要 310 天语义时，默认把窗口缩到 30，省掉几十次全量重算
-    （每次全量 run 约 63 次）；需要真 310 语义的用例显式传 window=310。"""
     mod = _load()
     mod.WINDOW_TRADING_DAYS = window
     ms = mstore.MarketStore(tmp_path / "data" / "market")
@@ -109,8 +104,6 @@ def test_today_not_published_is_skipped_and_still_a_success(tmp_path):
     assert re.search(r"^\[1/\d+\] 2026-09-24 跳过：", log, re.M)
     assert "2026-09-24 的收盘数据还没发布" in log and "全部完成: " in log
     assert len(ms.snapshot_dates()) == 29 and TODAY not in ms.snapshot_dates()
-    # 指标表一天一行、只含有快照的日子：窗口末日（今天）没发布就不能冒出一行全 0 当末行，
-    # 否则首页写「收盘数据截至 9-24」、四张卡片全是「—」
     table = ms.load_breadth()
     assert len(table) == 29
     assert pd.Timestamp(table["date"].iloc[-1]).date() == date(2026, 9, 23)
@@ -148,8 +141,6 @@ def test_session_error_relogs_in_and_retries(tmp_path):
 
 
 def test_session_error_exhausted_stops_without_recording_a_gap(tmp_path):
-    """会话失效是本机会话的问题，不是数据源缺数：重登 2 次仍失败 → 停止补数、重算、以失败结束，
-    **不进 gaps.json**（否则两个自然日各失败一次就会把一个有数据的日子标成永久缺口）。"""
     days, trading = _cal(TODAY)
     bad = date(2026, 9, 22)
     prov = FakeProvider(days, trading, session_fail_on=bad, always_session_fail=True)
@@ -161,9 +152,8 @@ def test_session_error_exhausted_stops_without_recording_a_gap(tmp_path):
 
 
 def test_partial_snapshot_is_rejected_by_the_98_percent_rule(tmp_path):
-    """当天入库中途只拿到一部分（相邻快照 5 行、这份 3 行）→ 当「当天未发布」处理，不存。
-    规则比的是**相邻已存快照**，所以先放一份 9-23 进去；全新目录的第一份没有相邻件，规则天然不生效。"""
     days, trading = _cal(TODAY)
+    # 98% 的规则比的是相邻那天已存的快照，得先放一份进去，否则规则不生效。
     mstore.MarketStore(tmp_path / "data" / "market").save_snapshot(date(2026, 9, 23), _snap())
     prov = FakeProvider(days, trading, partial={TODAY})
     code, log, ms = _run(tmp_path, prov)
@@ -172,7 +162,6 @@ def test_partial_snapshot_is_rejected_by_the_98_percent_rule(tmp_path):
 
 
 def test_window_can_be_shrunk_for_fast_tests(tmp_path):
-    """其余用例不需要 310 天语义时可把窗口缩到 30（`_run` 默认就是 30），省掉几十次全量重算。"""
     days, trading = _cal(TODAY)
     code, _, ms = _run(tmp_path, FakeProvider(days, trading))
     assert code == 0 and len(ms.snapshot_dates()) == 30
@@ -182,7 +171,7 @@ def test_incremental_run_only_fetches_the_gap(tmp_path):
     days, trading = _cal(TODAY)
     _run(tmp_path, FakeProvider(days, trading))
     prov = FakeProvider(days, trading)
-    # 次日 16:00：就绪时刻前，窗口末端仍是 9-24（已补）→ 一天都不请求
+    # 16:00 还没到就绪时刻，窗口仍止于 9-24，一天都不用补。
     code, log, _ = _run(tmp_path, prov, today=date(2026, 9, 25), now_t=time(16, 0))
     assert prov.calls == [] and "待补 0 天" in log and code == 0
 
@@ -190,7 +179,7 @@ def test_incremental_run_only_fetches_the_gap(tmp_path):
 def test_retention_runs_even_when_fetching_failed(tmp_path):
     days, trading = _cal(TODAY)
     ms = mstore.MarketStore(tmp_path / "data" / "market")
-    ms.save_snapshot(date(2025, 1, 6), _snap())            # 窗口外的旧文件
+    ms.save_snapshot(date(2025, 1, 6), _snap())
     prov = FakeProvider(days, trading, missing={BAD_DAY})
     code, _, ms = _run(tmp_path, prov)
     assert code != 0 and date(2025, 1, 6) not in ms.snapshot_dates()
@@ -198,7 +187,7 @@ def test_retention_runs_even_when_fetching_failed(tmp_path):
 
 def test_incomplete_calendar_aborts_without_deleting(tmp_path):
     days, trading = _cal(TODAY)
-    # 只留最近 20 个自然日（约 15 个交易日），比默认窗口 30 还短，才能测出「日历不完整」
+    # 20 个自然日约 15 个交易日，不够窗口要的 30 个。
     short = [d for d in days if d >= TODAY - timedelta(days=20)]
     ms = mstore.MarketStore(tmp_path / "data" / "market")
     ms.save_snapshot(date(2025, 1, 6), _snap())
