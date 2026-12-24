@@ -7,6 +7,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+import autorun_ui
 import guide
 import pool
 import stops_ui
@@ -273,6 +274,7 @@ def page_console() -> None:
     _first_run_callout()
 
     st.html(theme.section("每日流水线"))
+    autorun_ui.card()
     card(_PIPELINE[0], busy or "")
     st.html(theme.rail())
     _manual_step_strip()
