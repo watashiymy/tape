@@ -5,11 +5,11 @@ requires-python = ">=3.12"
 # 上界给到下一个大版本：上游删了接口的话，装的时候不报错，跑起来才崩。
 dependencies = [
     "pandas>=3.0,<4",
-    "pyarrow>=15,<25",
+    "pyarrow>=15,<27",
     "baostock>=0.9.3,<1",  # query_daily_history_k_AStock 从 0.9.3 才有
     "requests>=2.34,<3",
     "PyYAML>=6,<7",
-    "plotly>=5.20,<7",
+    "plotly>=5.20,<8",
     "streamlit>=1.61,<2",  # st.navigation、st.iframe、ButtonColumn 等到 1.61 才齐
 ]
 
