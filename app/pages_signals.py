@@ -6,6 +6,7 @@ import streamlit as st
 import guide
 import journal_ui
 import pool
+import stops_ui
 import theme
 import ui
 from quant.report import fmt
@@ -102,6 +103,7 @@ def page_signals() -> None:
     ui.page_head("信号")
     pool.show_flash()
     ui.control_bar("daily_signal", "market_scan")
+    ui.notice_card(stops_ui.breach_rows())
     names = ui.symbol_names()
     sig_dir = ui.OUTPUT / "signals"
     # is_day 不能省：手工放进来的备份（如 zzz-latest.csv）按名字排在真日期前面，会被当成最新的一份。

@@ -854,6 +854,7 @@ def test_every_help_text_renders_cleanly_in_a_help_dot():
     texts += [v.format(sealed=guide.HOME_SEALED_CLOSE) for v in guide.HOME_SECTION_HELP.values()]
     texts += list(guide.TABLE_HINTS.values()) + [guide.JOURNAL_PNL_HINT]
     texts += [guide.JOURNAL_REPORT_INTRO, guide.JOURNAL_OUTSIDE_POOL_HELP, guide.JOURNAL_WEIGHTS_HELP]
+    texts += [guide.STOP_BREACH_HELP, guide.PRICES_HELP]
     for t in texts:
         html = theme.help_dot(t, wide=True)
         assert "**" not in html and "\n" not in html, t[:24]

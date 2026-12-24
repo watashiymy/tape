@@ -11,7 +11,8 @@ import streamlit as st
 
 from quant.config import Costs
 from quant.data.cache import BarCache
-from quant.journal import export, pnl, schema, store
+from quant.data.pipeline import last_close
+from quant.journal import export, pnl, schema, stops, store
 from quant.report import fmt
 from quant.strategy import REGISTRY, strategy_label
 
@@ -96,6 +97,9 @@ SHARES_COLUMN = "股数"
 COST_COLUMN = "持仓成本"
 UNIT_COST_COLUMN = "单位成本"
 PRICE_COLUMN = "最新价"
+PRICE_DAY_COLUMN = "价格日期"
+STOP_COLUMN = "计划止损"
+STOP_UNSET = "没填"
 FLOAT_PNL_COLUMN = "浮动盈亏"
 ISSUE_COLUMN = "数据一致性"
 
@@ -229,13 +233,6 @@ def price_range(symbol: str, day: date | None,
     return float(picked["low"].iloc[-1]), float(picked["high"].iloc[-1])
 
 
-def latest_price(symbol: str, cache_dir: str | Path) -> float:
-    df = bars(symbol, cache_dir)
-    if df is None or "close" not in df.columns:
-        return float("nan")
-    return float(df["close"].iloc[-1])
-
-
 def sync_auto_costs(*, kind: str, day: date | None, shares, price,
                     costs: Costs) -> None:
     signature = (kind, str(day), shares, price)
@@ -249,7 +246,7 @@ def sync_auto_costs(*, kind: str, day: date | None, shares, price,
     st.session_state[TAX_KEY] = float(auto["tax"] or 0.0)
 
 
-def _exact(value: float, *, least: int) -> str:
+def exact(value: float, *, least: int = 2) -> str:
     whole, _, frac = f"{value:,.6f}".partition(".")
     frac = frac.rstrip("0").ljust(least, "0")
     return f"{whole}.{frac}" if frac else whole
@@ -266,7 +263,7 @@ def entry_summary(*, kind: str, day: date | None, shares, price, fee, tax,
     tax_v = schema.to_number(record["tax"]) or 0.0
     total, verb = ((amount + fee_v + tax_v, "共付出") if kind == "buy"
                    else (amount - fee_v - tax_v, "到手"))
-    return (f"{KIND_LABELS.get(kind, kind)} {_exact(n, least=0)} 股 × {_exact(unit, least=2)} = "
+    return (f"{KIND_LABELS.get(kind, kind)} {exact(n, least=0)} 股 × {exact(unit)} = "
             f"{fmt.fmt_amount(amount, decimals=2)} 元；"
             f"佣金 {fmt.fmt_amount(fee_v, decimals=2)}、印花税 {fmt.fmt_amount(tax_v, decimals=2)}，"
             f"{verb} {fmt.fmt_amount(total, decimals=2)} 元")
@@ -387,9 +384,9 @@ def describe_trade(row: Mapping) -> str:
     parts = [f"{day}" if day else "", KIND_LABELS.get(kind, kind),
              f"{name}（{symbol}）" if name else symbol]
     if kind in TRADE_KINDS and shares is not None and price is not None:
-        parts.append(f"{_exact(shares, least=0)} 股 × {_exact(price, least=2)}")
+        parts.append(f"{exact(shares, least=0)} 股 × {exact(price)}")
     elif kind == "adjust" and shares is not None:
-        parts.append(f"{'+' if shares > 0 else ''}{_exact(shares, least=0)} 股")
+        parts.append(f"{'+' if shares > 0 else ''}{exact(shares, least=0)} 股")
     elif kind == "dividend" and amount is not None:
         parts.append(f"到账 {fmt.fmt_amount(amount, decimals=2)} 元")
     return " ".join(part.replace(" ", "\u00a0") for part in parts if part)
@@ -632,11 +629,27 @@ def export_payloads(filtered: pd.DataFrame, today: date) -> list[dict]:
                    "file_name": export.export_name(today, "xlsx"), "error": ""}]
 
 
+def holding_label(position: pnl.Position) -> str:
+    return f"{position.name}（{position.symbol}）" if position.name else position.symbol
+
+
+def joined(labels: Sequence[str]) -> str:
+    names = "、".join(labels)
+    return names if names.endswith("）") else f"{names} "
+
+
+def _stop_text(position: pnl.Position, check: stops.StopCheck | None) -> str:
+    if position.shares <= 0:
+        return fmt.MISSING
+    return STOP_UNSET if check is None else exact(check.stop)
+
+
 def positions_table(positions: Iterable, cache_dir: str | Path) -> pd.DataFrame:
     rows = []
     for position in positions:
-        price = latest_price(position.symbol, cache_dir)
-        floating = price * position.shares - position.cost
+        raw = bars(position.symbol, cache_dir)
+        quote = last_close(raw)
+        floating = quote.price * position.shares - position.cost
         codes = list(dict.fromkeys(i.code for i in position.issues))
         rows.append({
             SYMBOL_COLUMN: position.symbol,
@@ -645,14 +658,17 @@ def positions_table(positions: Iterable, cache_dir: str | Path) -> pd.DataFrame:
             COST_COLUMN: fmt.fmt_amount(position.cost, decimals=2),
             UNIT_COST_COLUMN: fmt.fmt_amount(position.unit_cost, decimals=4),
             # 给字符串不给浮点数：NumberColumn 会把缺值画成 None 这个词。
-            PRICE_COLUMN: fmt.fmt_amount(price, decimals=2),
+            PRICE_COLUMN: fmt.fmt_amount(quote.price, decimals=2),
             FLOAT_PNL_COLUMN: fmt.fmt_amount(floating, decimals=2),
+            PRICE_DAY_COLUMN: f"{quote.day}" if quote.day else fmt.MISSING,
+            STOP_COLUMN: _stop_text(position, stops.check(position, raw)),
             ISSUE_COLUMN: "、".join(ISSUE_LABELS.get(c, c) for c in codes)
                           or fmt.MISSING,
         })
     return pd.DataFrame(rows, columns=[SYMBOL_COLUMN, NAME_COLUMN, SHARES_COLUMN,
                                        COST_COLUMN, UNIT_COST_COLUMN, PRICE_COLUMN,
-                                       FLOAT_PNL_COLUMN, ISSUE_COLUMN])
+                                       FLOAT_PNL_COLUMN, PRICE_DAY_COLUMN, STOP_COLUMN,
+                                       ISSUE_COLUMN])
 
 
 def positions_columns() -> dict:
@@ -667,10 +683,18 @@ def positions_columns() -> dict:
             help="持仓成本 ÷ 股数，留四位小数：送股摊薄之后两位小数会把每股几厘的差抹掉。"),
         PRICE_COLUMN: st.column_config.TextColumn(
             PRICE_COLUMN, alignment="right",
-            help="本地已下载行情里最后一天的收盘价。还没有行情的标的显示 —。"),
+            help=f"最近一个有成交的交易日的收盘价，是哪天的看「{PRICE_DAY_COLUMN}」。"
+                 "还没有行情的标的显示 —。"),
         FLOAT_PNL_COLUMN: st.column_config.TextColumn(
             FLOAT_PNL_COLUMN, alignment="right",
             help="（最新价 × 股数）− 持仓成本。最新价拿不到时显示 —，不按 0 算。"),
+        PRICE_DAY_COLUMN: st.column_config.TextColumn(
+            PRICE_DAY_COLUMN,
+            help="「最新价」是哪天的收盘价。停牌的股票停在停牌前最后一天。"),
+        STOP_COLUMN: st.column_config.TextColumn(
+            STOP_COLUMN, alignment="right",
+            help="记账时填的计划止损价，收盘跌破它会提醒。分几次买、填的不一样时，取最高的那个；"
+                 "买入之后除过权的，已按比例折到现在的价位。写着「没填」的不会提醒。"),
         ISSUE_COLUMN: st.column_config.TextColumn(
             ISSUE_COLUMN, help="账上对不上的地方（卖出超过持仓、调整时没有持仓等）。"
                                "是哪一笔、怎么处理，见页面上方那几行。"),

@@ -9,6 +9,7 @@ import streamlit as st
 
 import guide
 import pool
+import stops_ui
 import theme
 import ui
 from quant.report import fmt
@@ -58,6 +59,8 @@ def _result_scan(path_str: str) -> None:
 
 def _result_signal(path_str: str) -> None:
     _result_table(path_str, fmt.signal_column_config(), ())
+    for row in stops_ui.breach_rows():
+        ui.notice_row(*row)
 
 
 def _result_metrics(dir_str: str) -> None:

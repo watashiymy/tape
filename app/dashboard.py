@@ -43,6 +43,8 @@ CONSOLE_PAGE = st.Page(page_console, title="任务控制台",
                        icon=":material/play_circle:", url_path="console")
 SIGNALS_PAGE = st.Page(page_signals, title="信号",
                        icon=":material/notifications:", url_path="signals")
+POSITIONS_PAGE = st.Page(page_journal_report, title="持仓与盈亏",
+                         icon=":material/account_balance_wallet:", url_path="positions")
 UNIVERSE_PAGE = st.Page(page_universe, title="信号池", icon=":material/list:",
                         url_path="universe")
 PAGES = {
@@ -54,8 +56,7 @@ PAGES = {
     "手册": list(GUIDE_PAGE_OBJS.values()),
     "交易日志": [
         ENTRY_PAGE,
-        st.Page(page_journal_report, title="持仓与盈亏",
-                icon=":material/account_balance_wallet:", url_path="positions"),
+        POSITIONS_PAGE,
     ],
     "研究": [
         UNIVERSE_PAGE,
@@ -73,7 +74,7 @@ if not ui.is_loopback(st.get_option("server.address")):
 nav = st.navigation(PAGES)
 # 键要手写，不能遍历 PAGES 取 p.url_path：默认页的是空串，没有运行上下文时（测试直接执行本文件）连这个属性都没有。
 ui.bind_pages({"home": HOME_PAGE, **GUIDE_PAGE_OBJS, "journal": ENTRY_PAGE,
-               "console": CONSOLE_PAGE, "signals": SIGNALS_PAGE,
+               "positions": POSITIONS_PAGE, "console": CONSOLE_PAGE, "signals": SIGNALS_PAGE,
                "universe": UNIVERSE_PAGE})
 # 必须排在 st.navigation 之后：st.switch_page 只认已注册的页。
 journal_ui.jump_if_requested(ENTRY_PAGE)

@@ -11,6 +11,7 @@ from quant import filelock
 from quant.config import load_settings, local_universe_path, universe_source
 from quant.config_edit import write_local_universe
 from quant.data.cache import BarCache
+from quant.data.pipeline import LastClose, last_close
 from quant.data.symbols import is_fresh, load_symbols
 from quant.report import fmt
 from quant.universe import add_symbol, remove_symbol, validate_symbol
@@ -110,24 +111,22 @@ def symbol_of(option: str) -> str:
     return validate_symbol(parts[0])
 
 
-def latest_close(symbol: str, cache_dir: str | Path) -> float:
+def latest_close(symbol: str, cache_dir: str | Path) -> LastClose:
     try:
-        bars = BarCache(cache_dir).load(symbol)
+        return last_close(BarCache(cache_dir).load(symbol))
     except (RuntimeError, OSError, ValueError):
-        return float("nan")
-    if bars is None or bars.empty or "close" not in bars.columns:
-        return float("nan")
-    return float(bars.sort_index()["close"].iloc[-1])
+        return LastClose()
 
 
 def pool_table(symbols: Sequence[str], names: dict[str, str],
                cache_dir: str | Path) -> pd.DataFrame:
+    quotes = [latest_close(s, cache_dir) for s in symbols]
     return pd.DataFrame({
         "代码": list(symbols),
         "名称": [names.get(s) or fmt.MISSING for s in symbols],
         # 给字符串不给浮点数：NumberColumn 会把缺值画成 None 这个词。
-        "最新价": [fmt.fmt_amount(latest_close(s, cache_dir), decimals=2)
-                for s in symbols],
+        "最新价": [fmt.fmt_amount(q.price, decimals=2) for q in quotes],
+        "价格日期": [f"{q.day}" if q.day else fmt.MISSING for q in quotes],
         ACTION_COLUMN: [REMOVE_LABEL] * len(symbols),
     })
 

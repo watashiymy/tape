@@ -1,8 +1,9 @@
-"""信号跟踪：算出信号池在某个交易日的 BUY/SELL 变化。"""
+"""信号跟踪：算出信号池在某个交易日的 BUY/SELL 变化，顺带更新持仓的行情。"""
 from __future__ import annotations
 
 import argparse
 import sys
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
@@ -10,15 +11,19 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
+from quant import market
 from quant.config import load_settings
 from quant.data.baostock_provider import BaostockProvider
 from quant.data.cache import BarCache
 from quant.data.service import DataService
+from quant.journal import pnl, store
+from quant.market.store import MarketStore, calendar_complete, fetch_calendar
 from quant.signal import baseday
 from quant.signal.scan import scan
 from quant.strategy import build_strategies
 
 SIGNAL_DIR = Path("output/signals")
+MARKET_DIR = Path("data/market")
 CSV_COLUMNS = ["date", "symbol", "strategy", "action", "close"]
 
 
@@ -50,6 +55,36 @@ def split_by_day(bars: dict[str, pd.DataFrame], base: date
     return usable, stale
 
 
+def refresh_calendar(provider, today: date) -> None:
+    """面板靠它判断行情旧不旧。没更新成不影响算信号。"""
+    try:
+        days, trading = fetch_calendar(provider, today)
+        why = calendar_complete(days, trading, today, today, market.WINDOW_TRADING_DAYS)
+        if why:
+            raise ValueError(why)
+        MarketStore(MARKET_DIR).save_calendar(days, trading)
+    except Exception as e:
+        print(f"[warn] 交易日历没更新：{type(e).__name__}: {e}")
+
+
+def refresh_holdings(service: DataService, pool: Sequence[str], start: date) -> None:
+    """面板拿这些收盘价核对计划止损价。没更新成不影响算信号。"""
+    try:
+        positions = pnl.compute_pnl(store.load_trades()).positions
+    except RuntimeError as e:
+        print(f"[warn] 持仓行情没更新：{e}")
+        return
+    updated = []
+    for symbol in (p.symbol for p in positions if p.shares > 0 and p.symbol not in pool):
+        try:
+            service.get_bars(symbol, start)
+            updated.append(symbol)
+        except Exception as e:
+            print(f"[warn] {symbol}: 持仓行情没更新：{type(e).__name__}: {e}")
+    if updated:
+        print(f"已更新不在信号池里的持仓行情：{'、'.join(updated)}")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--date", default=None,
@@ -77,6 +112,8 @@ def main() -> None:
             for w in warns:
                 print(f"[warn] {sym}: {w}")
             bars[sym] = df
+        refresh_holdings(service, settings.universe, settings.start)
+        refresh_calendar(provider, date.today())
 
     if requested is not None:
         base = requested

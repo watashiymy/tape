@@ -63,6 +63,12 @@ class Closing:
 
 
 @dataclass(frozen=True)
+class StopPlan:
+    bought: date
+    price: float
+
+
+@dataclass(frozen=True)
 class Position:
     symbol: str
     name: str
@@ -70,6 +76,7 @@ class Position:
     cost: float
     unit_cost: float | None
     issues: tuple[Inconsistency, ...] = ()
+    stop_plans: tuple[StopPlan, ...] = ()  # 只含还没卖完、又填了计划止损价的买入
 
 
 @dataclass(frozen=True)
@@ -90,6 +97,7 @@ class _Lot:
     shares: float
     cost: float
     source: str
+    stop_plan: float | None = None
 
 
 @dataclass
@@ -177,7 +185,8 @@ def _apply_buy(book: _Book, row, trade_id: str, day: date) -> None:
     # 买入没有印花税，但用户可能把过户费记在 tax 这一栏，也要算进成本。
     book.lots.append(_Lot(
         trade_id=trade_id, day=day, shares=shares,
-        cost=shares * price + _fee(row) + _tax(row), source=_source(row)))
+        cost=shares * price + _fee(row) + _tax(row), source=_source(row),
+        stop_plan=schema.to_number(row.get("stop_plan"))))
 
 
 def _apply_sell(book: _Book, row, trade_id: str, day: date) -> Closing | None:
@@ -350,7 +359,9 @@ def _position(book: _Book) -> Position:
     return Position(
         symbol=book.symbol, name=book.name, shares=shares, cost=cost,
         unit_cost=round(book.cost / book.shares, 4) if book.shares > _EPS else None,
-        issues=tuple(book.issues))
+        issues=tuple(book.issues),
+        stop_plans=tuple(StopPlan(lot.day, lot.stop_plan) for lot in book.lots
+                         if _usable(lot.stop_plan)))
 
 
 def _source(row) -> str:

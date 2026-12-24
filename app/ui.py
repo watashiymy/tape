@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import guide
 import theme
 from quant.data import symbols
 from quant.journal import store
+from quant.market.store import MarketStore
 from quant.report import fmt
 from quant.strategy import strategy_label
 from quant.runner import jobs, process, steps, view
@@ -209,6 +211,29 @@ def run_symbols(run: Path) -> list[str]:
         pass
     # 早期的回测目录没有配置快照，只能从 kline_*.html 的文件名取代码。
     return sorted({p.stem.replace("kline_", "") for p in run.glob("kline_*.html")})
+
+
+def market_store() -> MarketStore:
+    return MarketStore(ROOT / "data" / "market")
+
+
+PageLink = tuple[str, str, str]  # 页面键、链接文字、图标
+NoticeRow = tuple[str, str, str, str]  # 提示的 HTML，后面三项同 PageLink
+
+
+def notice_card(rows: Sequence[NoticeRow]) -> None:
+    if not rows:
+        return
+    with st.container(border=True):
+        for row in rows:
+            notice_row(*row)
+
+
+def notice_row(html: str, page: str, label: str, icon: str) -> None:
+    body, action = st.columns([4, 1], vertical_alignment="center")
+    body.html(html)
+    with action.container(horizontal=True, horizontal_alignment="right"):
+        st.page_link(page_ref(page), label=label, icon=icon)
 
 
 def resolve(path_str: str) -> Path:

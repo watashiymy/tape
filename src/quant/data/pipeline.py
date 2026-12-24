@@ -1,8 +1,34 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from datetime import date
+
 import pandas as pd
 
 JUMP_THRESHOLD = 0.11  # 主板涨跌停 ±10%，单日超过 11% 又不是除权日，多半是数据有误
+
+
+@dataclass(frozen=True)
+class LastClose:
+    price: float = float("nan")
+    day: date | None = None  # price 是哪个交易日的收盘价
+    updated: date | None = None  # 行情更新到哪天。停牌期间它照常往后走，day 停在停牌前
+
+
+def traded(df: pd.DataFrame) -> pd.DataFrame:
+    # 停牌的日子也有一行，收盘价沿用停牌前的。
+    return df[(df["trade_status"] == 1) & (df["volume"] > 0)]
+
+
+def last_close(raw: pd.DataFrame | None) -> LastClose:
+    if raw is None or raw.empty or not {"close", "trade_status", "volume"} <= set(raw.columns):
+        return LastClose()
+    df = raw.sort_index()
+    closes = traded(df)["close"].dropna()
+    updated = df.index[-1].date()
+    if closes.empty:
+        return LastClose(updated=updated)
+    return LastClose(float(closes.iloc[-1]), closes.index[-1].date(), updated)
 
 
 def prepare_bars(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
@@ -14,7 +40,7 @@ def prepare_bars(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
         warns.append(f"重复日期 {int(dup.sum())} 行，保留最后一行")
         df = df[~df.index.duplicated(keep="last")]
 
-    df = df[(df["trade_status"] == 1) & (df["volume"] > 0)].copy()
+    df = traded(df).copy()
 
     # NaN 和任何数比较都是 False，躲得过下面的 OHLC 检查，要先单独剔除。
     na_price = df[["open", "high", "low", "close", "amount", "adj_factor"]].isna().any(axis=1)

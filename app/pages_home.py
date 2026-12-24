@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 import guide
+import stops_ui
 import theme
 import ui
 from quant import market
@@ -18,7 +19,7 @@ from quant.runner import process, progress
 
 
 def _store() -> MarketStore:
-    return MarketStore(ui.ROOT / "data" / "market")
+    return ui.market_store()
 
 
 class _Uncached(Exception):
@@ -302,6 +303,17 @@ def _first_run_hint() -> None:
                      icon=":material/menu_book:", help=guide.guide_page("guide").lead)
 
 
+def _holding_notices() -> None:
+    try:
+        held = [h for h in stops_ui.load() if h.stop]
+    except RuntimeError:
+        ui.notice_card([(theme.notice(guide.STOP_LEDGER_UNREADABLE), "positions",
+                         guide.STOP_LEDGER_LINK, ":material/account_balance_wallet:")])
+        return
+    ui.notice_card(stops_ui.notice_rows(held, breach_link=stops_ui.HOLDINGS_LINK,
+                                        behind=guide.STOP_PRICES_BEHIND))
+
+
 TREND_WINDOWS = ((20, "above20", "n20"), (60, "above60", "n60"), (200, "above200", "n200"))
 TREND_HELP_ALIGN = ("start", "start", "end", "end")
 
@@ -441,6 +453,7 @@ def _job_idle(was_busy: str) -> None:
 def page_home() -> None:
     ui.page_head("市场概览")
     _first_run_hint()
+    _holding_notices()
     key = _job_key()
     (_live_30 if _page_interval() == session.LIVE_INTERVAL_S else _live_60)(key)
     ms = _store()

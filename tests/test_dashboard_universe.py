@@ -11,7 +11,7 @@ from streamlit.testing.v1 import AppTest
 
 from quant.config import load_settings
 from tests.conftest import (app_module, click_row_button, copy_app, element_path, goto_page,
-                            sits_on_the_right)
+                            make_bars, sits_on_the_right)
 
 ROOT = Path(__file__).resolve().parent.parent
 REAL_CONFIG = ROOT / "config" / "settings.yaml"
@@ -200,12 +200,13 @@ def test_pool_table_shows_code_name_and_latest_close(tmp_path):
 
     cache = tmp_path / "cache"
     cache.mkdir()
-    bars = pd.DataFrame({"close": [1520.5, 1600.0]},
-                        index=pd.to_datetime(["2026-08-26", "2026-08-27"]))
-    bars.to_parquet(cache / "600519.parquet")
+    flat = {"open": 1.0, "high": 1.0, "low": 1.0, "volume": 1, "amount": 1.0}
+    make_bars([{"date": "2026-08-26", "close": 1520.5, **flat},
+               {"date": "2026-08-27", "close": 1600.0, **flat}]).to_parquet(cache / "600519.parquet")
 
-    assert pool.latest_close("600519", cache) == pytest.approx(1600.0), "取的是最后一根"
-    assert pd.isna(pool.latest_close("000333", cache)), "没缓存就是 NaN，不许编 0"
+    quote = pool.latest_close("600519", cache)
+    assert (quote.price, quote.day) == (1600.0, date(2026, 8, 27)), "取的是最后一根"
+    assert pd.isna(pool.latest_close("000333", cache).price), "没缓存就是 NaN，不许编 0"
 
     table = pool.pool_table(("600519", "000333"), {"600519": "贵州茅台"}, cache)
 
@@ -213,6 +214,7 @@ def test_pool_table_shows_code_name_and_latest_close(tmp_path):
     assert list(table["名称"]) == ["贵州茅台", fmt.MISSING]
     assert list(table["最新价"]) == ["1,600.00", fmt.MISSING]
     assert "None" not in list(table["最新价"])
+    assert list(table["价格日期"]) == ["2026-08-27", fmt.MISSING]
     assert list(table[pool.ACTION_COLUMN]) == [pool.REMOVE_LABEL] * 2
 
 
@@ -223,8 +225,9 @@ def test_a_corrupt_cache_file_leaves_the_price_blank_instead_of_crashing(tmp_pat
     cache.mkdir()
     (cache / "600519.parquet").write_bytes("这不是 parquet".encode())
 
-    assert pd.isna(pool.latest_close("600519", cache)), "缓存坏了也不许编一个 0 出来"
-    assert list(pool.pool_table(("600519",), {}, cache)["最新价"]) == [fmt.MISSING]
+    assert pd.isna(pool.latest_close("600519", cache).price), "缓存坏了也不许编一个 0 出来"
+    table = pool.pool_table(("600519",), {}, cache)
+    assert list(table["最新价"]) == list(table["价格日期"]) == [fmt.MISSING]
 
 
 def test_scan_table_marks_symbols_that_are_already_in_the_pool():

@@ -35,8 +35,11 @@ def _pool_columns(symbols: tuple[str, ...]) -> dict:
         "名称": st.column_config.TextColumn("名称", width="small"),
         "最新价": st.column_config.TextColumn(
             "最新价", alignment="right",
-            help="本地已下载行情里最后一天的收盘价（未复权的原始价）。"
+            help="最近一个有成交的交易日的收盘价（未复权的原始价），是哪天的看右边一列。"
                  "还没有行情的标的显示 —。"),
+        "价格日期": st.column_config.TextColumn(
+            "价格日期",
+            help="「最新价」是哪天的收盘价。跑一次「信号跟踪」就会更新。"),
         pool.ACTION_COLUMN: st.column_config.ButtonColumn(
             pool.ACTION_COLUMN, on_click=pool.on_remove,
             args=(symbols, ui.CONFIG_PATH), key=pool.REMOVE_CLICK_KEY,

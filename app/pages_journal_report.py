@@ -7,6 +7,7 @@ import streamlit as st
 import guide
 import journal_ui
 import pool
+import stops_ui
 import theme
 import ui
 from quant.journal import analytics, pnl, store
@@ -22,58 +23,54 @@ def page_journal_report() -> None:
         return
 
     report = pnl.compute_pnl(trades)
-    _ledger_notices(report)
-    _dashboard_section(report, trades)
+    held = stops_ui.holdings(report.positions)
+    ui.notice_card([*stops_ui.notice_rows(held, breach_link=stops_ui.LEDGER_LINK,
+                                          behind=guide.JOURNAL_PRICES_BEHIND),
+                    *_ledger_problems(report)])
+    _dashboard_section(report, trades, held)
     positions_tab, matches_tab, source_tab = st.tabs(["当前持仓", "平仓明细", "来源对比"])
     with positions_tab:
-        _positions_section(report)
+        _positions_section(report, held)
     with matches_tab:
         _matches_section(report)
     with source_tab:
         _by_source_section(report)
 
 
-def _ledger_notices(report: pnl.PnlReport) -> None:
+def _ledger_problems(report: pnl.PnlReport) -> list[ui.NoticeRow]:
     counts = Counter(i.message for i in report.inconsistencies)
     if not counts:
-        return
+        return []
     lines = [message if n == 1 else guide.JOURNAL_SAME_PROBLEM.format(message=message, n=n)
              for message, n in counts.items()]
-    with st.container(border=True):
-        _notice_row("".join(theme.notice(line) for line in lines), page="journal",
-                    label=guide.JOURNAL_FIX_LINK, icon=":material/edit_note:")
+    return [("".join(theme.notice(line) for line in lines), *stops_ui.LEDGER_LINK)]
 
 
-def _pool_notice(report: pnl.PnlReport) -> bool:
+def _pool_notice(held: list[stops_ui.Holding]) -> bool:
     try:
         in_pool = set(pool.current(ui.CONFIG_PATH))
     except pool.CONFIG_ERRORS:
         return False
-    # 股数要判：pnl 为了挂告警会留一行 0 股的持仓。
-    outside = [f"{p.name}（{p.symbol}）" if p.name else p.symbol
-               for p in report.positions if p.shares > 0 and p.symbol not in in_pool]
+    outside = [h.label for h in held if h.symbol not in in_pool]
     if not outside:
         return False
-    names = "、".join(outside)
-    if not names.endswith("）"):
-        names += " "
-    _notice_row(theme.notice(guide.JOURNAL_OUTSIDE_POOL.format(names=names),
-                             help=guide.JOURNAL_OUTSIDE_POOL_HELP),
-                page="universe", label=guide.JOURNAL_OUTSIDE_POOL_LINK, icon=":material/list:")
+    ui.notice_row(theme.notice(guide.JOURNAL_OUTSIDE_POOL.format(names=journal_ui.joined(outside)),
+                               help=guide.JOURNAL_OUTSIDE_POOL_HELP),
+                  page="universe", label=guide.JOURNAL_OUTSIDE_POOL_LINK, icon=":material/list:")
     return True
 
 
-def _notice_row(html: str, *, page: str, label: str, icon: str) -> None:
-    body, action = st.columns([4, 1], vertical_alignment="center")
-    body.html(html)
-    with action.container(horizontal=True, horizontal_alignment="right"):
-        st.page_link(ui.page_ref(page), label=label, icon=icon)
+def _price_day_pill(held: list[stops_ui.Holding]) -> str:
+    days = {h.quote.day for h in held if h.quote.day}
+    if not days:
+        return ""
+    text = guide.JOURNAL_PRICES_ASOF if len(days) == 1 else guide.JOURNAL_PRICES_ASOF_MIXED
+    return theme.pill(text.format(day=max(days)), "idle")
 
 
-def _dashboard_section(report: pnl.PnlReport, trades) -> None:
-    st.html(theme.section("仪表盘", help=guide.JOURNAL_PNL_HINT, help_wide=True))
-    prices = {p.symbol: journal_ui.latest_price(p.symbol, ui.CACHE_DIR)
-              for p in report.positions}
+def _dashboard_section(report: pnl.PnlReport, trades, held: list[stops_ui.Holding]) -> None:
+    st.html(theme.section("仪表盘", _price_day_pill(held), help=guide.JOURNAL_PNL_HINT, help_wide=True))
+    prices = {h.symbol: h.quote.price for h in held}
     metrics, unpriced = journal_ui.dashboard_metrics(report.summary,
                                                      report.positions, prices)
     for start in (0, 3):
@@ -123,8 +120,8 @@ def _weight_texts(row: dict) -> tuple[str, str, str, str]:
     return name, f"{row['weight']:.1%}", f"{row['value']:,.0f} 元", flag
 
 
-def _positions_section(report: pnl.PnlReport) -> None:
-    if _pool_notice(report):
+def _positions_section(report: pnl.PnlReport, held: list[stops_ui.Holding]) -> None:
+    if _pool_notice(held):
         ui.toolbar_room()
     ui.data_table(journal_ui.positions_table(report.positions, ui.CACHE_DIR),
                   journal_ui.positions_columns(),

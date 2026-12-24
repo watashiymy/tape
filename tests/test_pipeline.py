@@ -1,7 +1,9 @@
+from datetime import date
+
 import pandas as pd
 import pytest
 
-from quant.data.pipeline import prepare_bars
+from quant.data.pipeline import LastClose, last_close, prepare_bars
 from tests.conftest import make_bars
 
 
@@ -122,3 +124,28 @@ def test_st_period_warns_but_keeps_rows():
     df, warns = prepare_bars(raw)
     assert len(df) == 3
     assert any("ST" in w for w in warns)
+
+
+def test_last_close_pairs_the_price_with_the_day_it_was_traded():
+    raw = make_bars([_row("2026-09-01", 10.0), _row("2026-09-02", 11.0)])
+    assert last_close(raw) == LastClose(11.0, date(2026, 9, 2), date(2026, 9, 2))
+
+
+def test_last_close_of_a_suspended_stock_keeps_both_dates():
+    raw = make_bars([_row("2026-09-01", 10.0),
+                     _row("2026-09-02", 10.0, trade_status=0, volume=0),
+                     _row("2026-09-03", 10.0, trade_status=0, volume=0)])
+    assert last_close(raw) == LastClose(10.0, date(2026, 9, 1), date(2026, 9, 3)), \
+        "价格是停牌前那天的，行情却已经更新到今天"
+
+
+def test_last_close_does_not_depend_on_the_row_order():
+    raw = make_bars([_row("2026-09-01", 10.0), _row("2026-09-02", 11.0)]).iloc[::-1]
+    assert last_close(raw).price == 11.0
+
+
+@pytest.mark.parametrize("raw", [None, pd.DataFrame(), pd.DataFrame({"close": [1.0]}, index=pd.to_datetime(["2026-09-01"]))],
+                         ids=["没有缓存", "空表", "缺列"])
+def test_last_close_without_usable_bars_is_unknown(raw):
+    got = last_close(raw)
+    assert pd.isna(got.price) and got.day is None and got.updated is None
