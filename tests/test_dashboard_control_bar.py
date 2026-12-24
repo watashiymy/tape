@@ -26,7 +26,6 @@ SCAN_LOG_HALFWAY = "\n".join((ROOT / "tests" / "fixtures" / "market_scan_sample.
 
 PAGE_JOBS = {
     "回测报告": ("backtest",),
-    "个股K线": ("backtest",),
     "信号": ("daily_signal", "market_scan"),
 }
 READONLY_PAGES = list(PAGE_JOBS)
@@ -514,7 +513,7 @@ def test_a_corrupt_state_file_next_to_a_running_job_does_not_spin_the_page(
         assert at.info, "任务条读不出状态，下面的只读内容照常渲染"
 
 
-@pytest.mark.parametrize("page", ["回测报告", "个股K线"])
+@pytest.mark.parametrize("page", ["回测报告"])
 def test_the_bar_fails_safe_when_the_mutex_becomes_unreadable_mid_poll(page, tmp_path, monkeypatch):
     import streamlit as st
 

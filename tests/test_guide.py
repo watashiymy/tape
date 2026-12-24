@@ -497,8 +497,8 @@ def test_the_scan_empty_state_still_warns_before_a_full_run():
     assert "很久" in text and f"「{guide.CONSOLE_TRIAL_LABEL}」" in text, text
 
 
-def test_empty_states_cover_exactly_the_three_products():
-    assert set(guide.EMPTY_STATES) == set(EMPTY_KINDS)
+def test_empty_states_cover_exactly_the_known_kinds():
+    assert set(guide.EMPTY_STATES) == {*EMPTY_KINDS, "kline"}
 
 
 @pytest.mark.parametrize("kind, job", [("backtest", "backtest"), ("signal", "daily_signal"),

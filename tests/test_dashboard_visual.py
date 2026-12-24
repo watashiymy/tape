@@ -274,7 +274,8 @@ def test_symbol_selector_shows_code_and_name(tmp_path):
         encoding="utf-8")
     at = _page(tmp_path, "个股K线")
     assert not at.exception, at.exception
-    assert "600519 贵州茅台" in list(at.selectbox[1].options), at.selectbox[1].options
+    options = at.selectbox(key="kline_symbol").options
+    assert "600519 贵州茅台" in options, options
 
 
 def test_symbol_selector_falls_back_to_the_bare_code(tmp_path):
@@ -282,7 +283,8 @@ def test_symbol_selector_falls_back_to_the_bare_code(tmp_path):
     _cache_bars(tmp_path, "600519")
     at = _page(tmp_path, "个股K线")
     assert not at.exception, at.exception
-    assert list(at.selectbox[1].options) == ["600519"], at.selectbox[1].options
+    options = at.selectbox(key="kline_symbol").options
+    assert list(options) == ["600519"], options
 
 
 def test_kline_page_summarises_trades_of_this_symbol(tmp_path):
@@ -291,6 +293,7 @@ def test_kline_page_summarises_trades_of_this_symbol(tmp_path):
              klines=("600519",))
     _cache_bars(tmp_path, "600519")
     at = _page(tmp_path, "个股K线")
+    at = at.selectbox(key="kline_run").select_index(0).run()
     assert not at.exception, at.exception
     blob = _blob(at)
     assert '>成交笔数</div><div class="qd-metric-value">2<' in blob, blob
@@ -303,6 +306,7 @@ def test_kline_summary_of_an_open_position_shows_no_fake_zero(tmp_path):
              klines=("600519",))
     _cache_bars(tmp_path, "600519")
     at = _page(tmp_path, "个股K线")
+    at = at.selectbox(key="kline_run").select_index(0).run()
     assert not at.exception, at.exception
     blob = _blob(at)
     assert f'>已平仓盈亏</div><div class="qd-metric-value">{fmt.MISSING}<' in blob, blob
@@ -366,15 +370,18 @@ def test_kline_page_does_not_use_st_plotly_chart(tmp_path):
     assert at.get("plotly_chart") == [], "K 线又走回 st.plotly_chart 了"
     args = _kline_args(at)
     assert args["plotly_js"].startswith("../") and args["plotly_js"].endswith("/plotly.min.js")
-    assert args["height"] == 550 and args["bg"]
+    assert args["height"] == 640 and args["bg"]
     assert [tr["type"] for tr in args["spec"]["data"]][0] == "candlestick"
 
 
 def test_kline_page_still_reports_a_missing_cache_clearly(tmp_path):
     _run_dir(tmp_path, klines=("600519",))
-    at = _page(tmp_path, "个股K线")
+    _cache_bars(tmp_path, "000333")
+    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    at.query_params["symbol"] = "600519"
+    at = goto_page(at, "个股K线")
     assert not at.exception, at.exception
-    assert any("600519" in e.value for e in at.error), [e.value for e in at.error]
+    assert any("600519" in w.value for w in at.warning), [w.value for w in at.warning]
 
 
 def test_scan_table_gets_column_config_and_direction_colors(tmp_path, monkeypatch):

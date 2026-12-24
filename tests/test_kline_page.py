@@ -1,0 +1,188 @@
+import json
+from pathlib import Path
+
+import pandas as pd
+import pytest
+from streamlit.testing.v1 import AppTest
+
+from quant.data.cache import BarCache
+from tests.conftest import app_module, copy_app, goto_page, make_bars
+
+ROOT = Path(__file__).resolve().parent.parent
+PAGE = "个股K线"
+DAYS = pd.bdate_range("2026-01-05", periods=90)
+LAST = DAYS[-1]
+SCAN_HEADER = "date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"
+SIGNAL_HEADER = "date,symbol,strategy,action,close\n"
+
+
+def _config(root: Path, universe=("600519",), text=None) -> None:
+    from quant.config_edit import replace_universe_block
+    path = root / "config" / "settings.yaml"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    real = (ROOT / "config" / "settings.yaml").read_text(encoding="utf-8")
+    path.write_text(replace_universe_block(real, universe) if text is None else text,
+                    encoding="utf-8")
+
+
+def _bars(root: Path, *symbols: str) -> None:
+    cache = root / "data" / "cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    df = make_bars([{"date": d, "open": 10.0, "high": 11.0, "low": 9.5, "close": 10 + i * 0.01,
+                     "volume": 1_000_000, "amount": 1e7} for i, d in enumerate(DAYS)])
+    for s in symbols:
+        df.to_parquet(cache / f"{s}.parquet")
+
+
+def _scan(root: Path, rows: str, day=LAST) -> None:
+    path = root / "output" / "scan" / f"{day:%Y-%m-%d}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(SCAN_HEADER + rows, encoding="utf-8")
+
+
+def _signals(root: Path, rows: str, day=LAST) -> None:
+    path = root / "output" / "signals" / f"{day:%Y-%m-%d}.csv"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(SIGNAL_HEADER + rows, encoding="utf-8")
+
+
+def _run(root: Path, name: str, symbol: str) -> None:
+    run = root / "output" / name
+    run.mkdir(parents=True)
+    (run / "metrics.json").write_text('{"n_trades": 1}', encoding="utf-8")
+    (run / "config_snapshot.json").write_text(json.dumps({"universe": [symbol]}), encoding="utf-8")
+    (run / "report.html").write_text("<html></html>", encoding="utf-8")
+    (run / "trades.csv").write_text(
+        "symbol,action,date,price,shares,commission,stamp,pnl,holding_days\n"
+        f"{symbol},buy,{DAYS[60]:%Y-%m-%d},10.0,100,5.0,0.0,,\n", encoding="utf-8")
+
+
+def _open(root: Path, page: str = PAGE, **params) -> AppTest:
+    at = AppTest.from_file(str(copy_app(root)), default_timeout=30).run()
+    for k, v in params.items():
+        at.query_params[k] = v
+    at = goto_page(at, page)
+    assert not at.exception, at.exception
+    return at
+
+
+def _picked(at: AppTest):
+    return at.selectbox(key="kline_symbol").value
+
+
+def _traces(at: AppTest) -> list[dict]:
+    charts = [e for e in at.get("component_instance")
+              if e.proto.component_name.endswith(".tape_kline")]
+    assert len(charts) == 1, "页面上没有 K 线图"
+    return json.loads(charts[0].proto.json_args)["spec"]["data"]
+
+
+def _warnings(at: AppTest) -> str:
+    return "\n".join(w.value for w in at.warning)
+
+
+def test_any_cached_stock_can_be_opened_without_a_backtest(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333")
+    at = _open(tmp_path)
+    assert _picked(at) == "600519", "默认先看信号池里的票"
+    at = at.selectbox(key="kline_symbol").set_value("000333").run()
+    assert not at.exception, at.exception
+    assert at.query_params["symbol"] in ("000333", ["000333"]), "选了别的票，网址要跟着变"
+    names = [t["name"] for t in _traces(at)]
+    assert {"20 日均线", "60 日均线", "进场通道（20 日）", "离场通道（10 日）", "成交量"} <= set(names)
+    assert at.selectbox(key="kline_run").disabled
+
+
+def test_line_periods_follow_the_config(tmp_path):
+    real = (ROOT / "config" / "settings.yaml").read_text(encoding="utf-8")
+    text = real.replace("{fast: 20, slow: 60}", "{fast: 7, slow: 30}")
+    assert text != real
+    _config(tmp_path, text=text)
+    _bars(tmp_path, "600519")
+    names = [t["name"] for t in _traces(_open(tmp_path))]
+    assert "7 日均线" in names and "30 日均线" in names, names
+
+
+def test_a_broken_config_costs_the_lines_not_the_page(tmp_path):
+    _config(tmp_path, text="universe: [\n")
+    _bars(tmp_path, "600519")
+    at = _open(tmp_path)
+    assert "均线和通道暂时不画" in _warnings(at)
+    assert _traces(at)[0]["type"] == "candlestick"
+
+
+def test_the_url_picks_the_stock_and_a_later_choice_wins_over_it(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333", "600036")
+    at = _open(tmp_path, symbol="000333")
+    assert _picked(at) == "000333"
+    at = at.selectbox(key="kline_symbol").set_value("600036").run()
+    assert _picked(at) == "600036"
+    at = at.radio(key="kline_freq").set_value("W").run()
+    assert _picked(at) == "600036", "刚选的票被旧网址盖回去了"
+    at.query_params["symbol"] = "000333"
+    assert _picked(at.run()) == "000333", "网址换了票，页面没跟着换"
+
+
+@pytest.mark.parametrize("code, says", [("300750", "本地还没有 300750 的行情"),
+                                        ("abc", "「abc」不是股票代码")])
+def test_a_code_that_cannot_be_shown_says_why(tmp_path, code, says):
+    _config(tmp_path)
+    _bars(tmp_path, "600519")
+    at = _open(tmp_path, symbol=code)
+    assert says in _warnings(at), _warnings(at)
+    assert _picked(at) is None, "不能悄悄换成另一只票"
+    at = at.selectbox(key="kline_symbol").set_value("600519").run()
+    assert not at.warning and _traces(at)
+
+
+def test_days_reported_by_either_task_are_marked(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333")
+    d1, d2 = f"{DAYS[70]:%Y-%m-%d}", f"{DAYS[80]:%Y-%m-%d}"
+    _scan(tmp_path, f"{d1},000333,美的集团,donchian,10,1,1e8,2\n"
+                    f"{d1},000333,美的集团,ma_cross,10,1,1e8,2\n", DAYS[70])
+    _signals(tmp_path, f"{d2},000333,ma_cross,SELL,10\n{d2},600519,ma_cross,BUY,10\n", DAYS[80])
+    at = _open(tmp_path, symbol="000333")
+    marks = {t["name"]: t for t in _traces(at) if t["name"].endswith("信号")}
+    assert marks["买入信号"]["x"] == [d1]
+    assert marks["卖出信号"]["x"] == [d2]
+    note = marks["买入信号"]["customdata"][0][0]
+    assert "双均线交叉、唐奇安通道突破（全市场扫描）" in note, note
+
+
+def test_opening_the_page_reads_only_the_chosen_stock(tmp_path, monkeypatch):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333", "600036", "000651")
+    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    loaded = []
+    real = BarCache.load
+    monkeypatch.setattr(BarCache, "load",
+                        lambda self, s, *a, **k: loaded.append(s) or real(self, s, *a, **k))
+    at.query_params["symbol"] = "600036"
+    goto_page(at, PAGE)
+    assert set(loaded) == {"600036"}, loaded
+
+
+def test_backtest_marks_are_optional_and_only_offered_for_stocks_it_used(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333")
+    _run(tmp_path, "ma_cross_20260817_121152", "600519")
+    at = _open(tmp_path, symbol="600519")
+    box = at.selectbox(key="kline_run")
+    assert box.value is None and box.options == ["双均线交叉 2026-08-17 12:11"]
+    before = [t["name"] for t in _traces(at)]
+    at = box.select_index(0).run()
+    assert not at.exception, at.exception
+    extra = [t["name"] for t in _traces(at) if t["name"] not in before]
+    assert len(extra) == 1 and "买" in extra[0], extra
+    at = at.selectbox(key="kline_symbol").set_value("000333").run()
+    assert at.selectbox(key="kline_run").disabled
+    assert not [t for t in _traces(at) if t["name"] in extra]
+
+
+def test_other_pages_can_link_here(tmp_path):
+    _config(tmp_path)
+    _open(tmp_path, "信号")
+    assert app_module("ui").page_ref("kline").url_path == "kline"

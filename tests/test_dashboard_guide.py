@@ -255,7 +255,7 @@ def test_each_card_title_carries_its_own_job_help(tmp_path, corrupt):
 
 
 def test_control_bar_pages_have_no_help_dot_or_popover(tmp_path):
-    for page in ("回测报告", "个股K线", "信号"):
+    for page in ("回测报告", "信号"):
         at = _page(tmp_path, page)
         assert at.get("popover") == [], f"{page} 的任务条不该有弹出框"
         strips = [h for h in _htmls(at) if 'class="qd-strip"' in h]
@@ -361,10 +361,10 @@ def test_backtest_empty_state_guides_instead_of_just_reporting(tmp_path):
     assert guide.EMPTY_STATES["backtest"] in infos, infos
 
 
-def test_kline_empty_state_reuses_the_same_wording(tmp_path):
+def test_kline_empty_state_says_where_bars_come_from(tmp_path):
     at = _page(tmp_path, "个股K线")
     infos = [i.value for i in at.main.info]
-    assert guide.EMPTY_STATES["backtest"] in infos, infos
+    assert guide.EMPTY_STATES["kline"] in infos, infos
 
 
 def test_signal_empty_state_points_at_the_button_that_knows_the_close_time(tmp_path):

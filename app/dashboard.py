@@ -9,16 +9,18 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import chart_link  # noqa: E402
 import guide  # noqa: E402
 import journal_ui  # noqa: E402
 import theme  # noqa: E402
 import ui  # noqa: E402
 import pages_guide  # noqa: E402
-from pages_backtest import page_backtest, page_kline  # noqa: E402
+from pages_backtest import page_backtest  # noqa: E402
 from pages_console import page_console  # noqa: E402
 from pages_home import page_home  # noqa: E402
 from pages_journal_entry import page_journal_entry  # noqa: E402
 from pages_journal_report import page_journal_report  # noqa: E402
+from pages_kline import page_kline  # noqa: E402
 from pages_signals import page_signals  # noqa: E402
 from pages_universe import page_universe  # noqa: E402
 
@@ -47,6 +49,8 @@ POSITIONS_PAGE = st.Page(page_journal_report, title="持仓与盈亏",
                          icon=":material/account_balance_wallet:", url_path="positions")
 UNIVERSE_PAGE = st.Page(page_universe, title="信号池", icon=":material/list:",
                         url_path="universe")
+KLINE_PAGE = st.Page(page_kline, title="个股K线", icon=":material/candlestick_chart:",
+                     url_path="kline")
 PAGES = {
     "": [
         HOME_PAGE,
@@ -62,8 +66,7 @@ PAGES = {
         UNIVERSE_PAGE,
         st.Page(page_backtest, title="回测报告", icon=":material/assessment:",
                 url_path="backtest"),
-        st.Page(page_kline, title="个股K线", icon=":material/candlestick_chart:",
-                url_path="kline"),
+        KLINE_PAGE,
     ],
 }
 st.sidebar.caption("仅供学习研究，不构成投资建议。")
@@ -75,9 +78,10 @@ nav = st.navigation(PAGES)
 # 键要手写，不能遍历 PAGES 取 p.url_path：默认页的是空串，没有运行上下文时（测试直接执行本文件）连这个属性都没有。
 ui.bind_pages({"home": HOME_PAGE, **GUIDE_PAGE_OBJS, "journal": ENTRY_PAGE,
                "positions": POSITIONS_PAGE, "console": CONSOLE_PAGE, "signals": SIGNALS_PAGE,
-               "universe": UNIVERSE_PAGE})
+               "universe": UNIVERSE_PAGE, "kline": KLINE_PAGE})
 # 必须排在 st.navigation 之后：st.switch_page 只认已注册的页。
 journal_ui.jump_if_requested(ENTRY_PAGE)
+chart_link.jump_if_requested(KLINE_PAGE)
 if nav is not ENTRY_PAGE:
     # 「记账」页的删除确认框还挂着就切到别的页时，要在这里撤掉，否则回来时它会自己弹出来。
     journal_ui.forget_delete()

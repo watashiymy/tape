@@ -1,0 +1,50 @@
+"""「看图」：从别的页跳到「个股K线」并选好那只票。约定是网址参数 symbol = 6 位代码。
+
+表格里用 table() 加 column()；页面上的链接用
+st.page_link(ui.page_ref("kline"), query_params={chart_link.SYMBOL_PARAM: 代码})。
+"""
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import pandas as pd
+import streamlit as st
+
+SYMBOL_PARAM = "symbol"
+
+COLUMN = "K线"
+LABEL = "看图"
+HELP = "打开「个股K线」看这只票，均线、通道、成交量和信号日都标在图上。"
+
+SCAN_CLICK_KEY = "scan_chart_click"
+SIGNAL_CLICK_KEY = "signal_chart_click"
+JUMP_KEY = "chart_jump"
+
+
+def table(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    after = "name" if "name" in out.columns else "symbol"
+    out.insert(out.columns.get_loc(after) + 1, COLUMN, [LABEL] * len(out))
+    return out
+
+
+def column(symbols: Sequence[str], click_key: str):
+    """symbols 必须与这一轮画出来的表逐行对应：点击只带行号，对不上就会打开另一只票。"""
+    return st.column_config.ButtonColumn(
+        COLUMN, on_click=_on_click, args=(tuple(str(s) for s in symbols), click_key),
+        key=click_key, help=HELP, width=66)
+
+
+def _on_click(symbols: Sequence[str], click_key: str) -> None:
+    click = st.session_state.get(click_key)
+    if click is None:
+        return
+    row = int(click["row"])
+    if 0 <= row < len(symbols):
+        st.session_state[JUMP_KEY] = symbols[row]
+
+
+def jump_if_requested(page) -> None:
+    symbol = st.session_state.pop(JUMP_KEY, None)
+    if symbol is not None:
+        st.switch_page(page, query_params={SYMBOL_PARAM: symbol})

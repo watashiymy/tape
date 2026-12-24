@@ -149,7 +149,7 @@ def test_truncated_metrics_json_shows_error_not_crash(tmp_path):
     assert any("重跑" in e and "删掉" in e and run.name in e for e in errors), errors
 
 
-@pytest.mark.parametrize("page", ["回测报告", "个股K线"])
+@pytest.mark.parametrize("page", ["回测报告"])
 def test_run_selector_displays_the_strategy_label_not_the_key(tmp_path, page):
     _complete_run(tmp_path / "output", "ma_cross_20260817_121152", {"n_trades": 1})
     at = _at_page(tmp_path, page)
