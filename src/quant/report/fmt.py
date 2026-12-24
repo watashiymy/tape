@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Iterable
 from datetime import date
 
 import pandas as pd
 import streamlit.column_config as column_config
 
 from quant.report import palette
-from quant.strategy import REGISTRY, strategy_label
+from quant.strategy import REGISTRY, param_label, strategy_label
 
 UP = palette.UP
 DOWN = palette.DOWN
@@ -101,6 +102,87 @@ def run_stamp_label(stamp: str) -> str:
             stamp[:8] + stamp[9:]).isdigit():
         return stamp
     return f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}"
+
+
+POOL_SOURCES = {"pool": "信号池", "default": "默认池子", "custom": "自己填的"}
+
+
+def run_params_text(name: str, snapshot: dict) -> str:
+    m = RUN_STAMP.search(name)
+    params = (snapshot.get("strategies") or {}).get(name[:m.start()] if m else name)
+    if not params:
+        return MISSING
+    return "、".join(f"{param_label(k)} {v}" for k, v in params.items())
+
+
+def run_overlay_text(snapshot: dict, key: str) -> str:
+    cfg = (snapshot.get("overlays") or {}).get(key)
+    # 早期快照没有 overlays 段：只能写 —，写成「关」就是替它编了一个设置。
+    if not isinstance(cfg, dict) or "enabled" not in cfg:
+        return MISSING
+    if not cfg["enabled"]:
+        return "关"
+    if "n" not in cfg:
+        return "开"
+    return f"{cfg['n']} 日" + (f" × {cfg['k']:g}" if "k" in cfg else "")
+
+
+def pool_key(snapshot: dict) -> frozenset[str]:
+    return frozenset(str(s) for s in snapshot.get("universe") or ())
+
+
+def pool_groups(snapshots: Iterable[dict]) -> dict[frozenset[str], str]:
+    """股票完全相同的回测给同一个组号。snapshots 要从旧到新排：新跑一次，已有的组号才不会变。"""
+    groups: dict[frozenset[str], str] = {}
+    for snap in snapshots:
+        key = pool_key(snap)
+        if key and key not in groups:
+            groups[key] = f"{_letters(len(groups))} 组"
+    return groups
+
+
+def _letters(n: int) -> str:
+    text = chr(ord("A") + n % 26)
+    return text if n < 26 else _letters(n // 26 - 1) + text
+
+
+def run_pool_text(snapshot: dict, groups: dict[frozenset[str], str]) -> str:
+    key = pool_key(snapshot)
+    if not key:
+        return MISSING
+    source = POOL_SOURCES.get(snapshot.get("pool_source"), "")
+    return f"{groups[key]} · {source} {len(key)} 只".replace("  ", " ")
+
+
+def run_title(name: str, snapshot: dict, groups: dict[frozenset[str], str]) -> str:
+    parts = [run_label(name), run_pool_text(snapshot, groups), run_params_text(name, snapshot)]
+    for label, key in (("趋势过滤", "trend_filter"), ("止损", "atr_stop")):
+        text = run_overlay_text(snapshot, key)
+        parts.append(text if text == MISSING else f"{label} {text}")
+    return "　".join(p for p in parts if p != MISSING)
+
+
+BENCHMARK_LABELS = {"hold": "等权买入持有", "index": "沪深300"}
+
+
+def benchmark_lines(metrics: dict, key: str) -> tuple[str, ...]:
+    found = metrics.get("benchmarks") or {}
+    return tuple(f"{label} {fmt_metric(key, found[name][key])}"
+                 for name, label in (("hold", "等权持有"), ("index", BENCHMARK_LABELS["index"]))
+                 if key in (found.get(name) or {}))
+
+
+def versus_text(metrics: dict) -> str:
+    own = _finite(metrics.get("total_return"))
+    parts = []
+    for name, label in BENCHMARK_LABELS.items():
+        other = _finite(((metrics.get("benchmarks") or {}).get(name) or {}).get("total_return"))
+        if own is None or other is None:
+            continue
+        gap = round((own - other) * 100, 1)
+        parts.append(f"和{label}持平" if gap == 0 else
+                     f"跑{'赢' if gap > 0 else '输'}{label} {abs(gap):,.1f} 个百分点")
+    return f"总收益率**{'，'.join(parts)}**。" if parts else ""
 
 
 def map_strategy_labels(df: pd.DataFrame) -> pd.DataFrame:

@@ -30,6 +30,22 @@ def compute_metrics(equity: pd.Series, trades: list[Trade]) -> dict:
     }
 
 
+CURVE_METRICS = ("total_return", "cagr", "max_drawdown", "sharpe")
+
+
+def same_period(series: pd.Series, equity: pd.Series) -> pd.Series:
+    s = series.dropna()
+    return s[(s.index >= equity.index[0]) & (s.index <= equity.index[-1])]
+
+
+def benchmark_metrics(series: pd.Series, equity: pd.Series) -> dict | None:
+    s = same_period(series, equity)
+    if len(s) < 2:
+        return None
+    full = compute_metrics(s, [])
+    return {k: full[k] for k in CURVE_METRICS}
+
+
 def trade_stats(pnls: Sequence[float | None],
                 holding_days: Sequence[float | None]) -> dict:
     """回测报告与交易日志共用。None 表示算不出盈亏，不计入笔数；正好打平的算没赢。"""

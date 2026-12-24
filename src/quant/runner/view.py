@@ -191,7 +191,7 @@ def _param_parts(job_name: str, values: dict) -> list[str]:
         elif spec.kind == "choice":
             parts.append(f"{name} = {strategy_label(got)}")
         else:
-            parts.append(f"{name} = {got}")
+            parts.append(f"{name} = {jobs.param_text(spec, got)}")
     return parts
 
 

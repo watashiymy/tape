@@ -711,7 +711,7 @@ def test_params_and_rerun_live_in_a_collapsed_options_expander(tmp_path):
     assert all(e.proto.expanded is False for e in options), "更多选项默认该是收起的"
     inside = set().union(*(_keys_under(e) for e in options))
     widgets = {f"{job.name}_{p.name}" for name in CONSOLE_JOBS
-               for job in [jobs.JOBS[name]] for p in job.params}
+               for job in [jobs.JOBS[name]] for p in job.params if p.on_console}
     assert widgets <= inside, f"有参数控件露在折叠区外面: {sorted(widgets - inside)}"
     assert {f"rerun_{n}" for n in CONSOLE_JOBS} <= inside, sorted(inside)
     assert not {f"start_{n}" for n in CONSOLE_JOBS} & inside, "主按钮不该被藏进折叠区"

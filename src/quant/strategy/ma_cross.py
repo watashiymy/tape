@@ -9,6 +9,7 @@ from quant.strategy.base import Strategy
 class MaCross(Strategy):
     name = "ma_cross"
     label = "双均线交叉"
+    param_labels = {"fast": "短均线", "slow": "长均线"}
 
     def __init__(self, fast: int = 20, slow: int = 60):
         for pname, v in (("fast", fast), ("slow", slow)):

@@ -9,6 +9,8 @@ from quant.strategy.base import Strategy
 class Donchian(Strategy):
     name = "donchian"
     label = "唐奇安通道突破"
+    param_labels = {"entry_n": "突破天数", "exit_n": "离场天数",
+                    "amount_n": "均额天数", "amount_ratio": "放量倍数"}
 
     def __init__(self, entry_n: int = 20, exit_n: int = 10,
                  amount_n: int = 20, amount_ratio: float = 1.5):

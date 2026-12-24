@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, fields
 from datetime import date, datetime
 from pathlib import Path
@@ -50,7 +51,7 @@ def _positive_int(name: str, v) -> int:
 
 
 def _positive_float(name: str, v) -> float:
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or v <= 0:
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v <= 0:
         raise ValueError(f"参数 {name} 必须是大于 0 的数，实际为 {v!r}")
     return float(v)
 
@@ -185,6 +186,14 @@ def universe_source(settings_path: str | Path) -> Path | None:
     return local_universe_path(settings_path)
 
 
+def _default_universe(raw: dict) -> tuple[str, ...]:
+    return tuple(str(s) for s in raw["universe"] or ())
+
+
+def load_default_universe(path: str | Path) -> tuple[str, ...]:
+    return _default_universe(yaml.safe_load(Path(path).read_text(encoding="utf-8")))
+
+
 def load_settings(path: str | Path) -> Settings:
     raw = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
     rules = tuple(
@@ -203,7 +212,7 @@ def load_settings(path: str | Path) -> Settings:
     )
     universe = load_local_universe(path)
     if universe is None:
-        universe = tuple(str(s) for s in raw["universe"] or ())
+        universe = _default_universe(raw)
     if not universe:
         raise ValueError("universe 不能为空")
     capital = float(raw["backtest"]["capital"])

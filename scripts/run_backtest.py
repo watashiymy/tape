@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -13,12 +13,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from quant.backtest.engine import Backtester
 from quant.backtest.portfolio import BacktestResult, Trade
-from quant.config import OverlaysCfg, Settings, load_settings
+from quant.config import OverlaysCfg, Settings, load_default_universe, load_settings
 from quant.data.baostock_provider import BaostockProvider
 from quant.data.cache import BarCache
 from quant.data.service import DataService
 from quant.report.charts import equity_chart, kline_chart
-from quant.report.metrics import compute_metrics
+from quant.report.metrics import benchmark_metrics, compute_metrics, same_period
+from quant.runner import jobs
 from quant.strategy import REGISTRY, build_strategies
 from quant.strategy.base import Strategy
 from quant.strategy.pipeline import target_positions
@@ -50,6 +51,30 @@ def config_snapshot(settings: Settings) -> dict:
     return json.loads(json.dumps(asdict(settings), ensure_ascii=False, default=str))
 
 
+def apply_choices(settings: Settings, args: argparse.Namespace) -> tuple[Settings, str]:
+    """只改这一次用的设置，不写回配置文件。返回的第二项是票从哪来：pool / default / custom。"""
+    strategies = dict(settings.strategies)
+    if args.params:
+        strategies[args.strategy] = {**strategies.get(args.strategy, {}), **args.params}
+    overlays = settings.overlays
+    if args.trend_filter:
+        overlays = replace(overlays, trend_filter=args.trend_filter)
+    if args.atr_stop:
+        overlays = replace(overlays, atr_stop=args.atr_stop)
+    universe, source = settings.universe, "pool"
+    if args.default_pool:
+        universe, source = load_default_universe(args.config), "default"
+    elif args.symbols:
+        universe, source = args.symbols, "custom"
+    return replace(settings, strategies=strategies, overlays=overlays, universe=universe), source
+
+
+def _symbols_arg(text: str) -> tuple[str, ...]:
+    symbols = jobs.parse_symbols(text)
+    jobs.build_argv("backtest", {"symbols": symbols})
+    return symbols
+
+
 def write_run_outputs(run_dir: Path, metrics: dict, result: BacktestResult,
                       bars: dict[str, pd.DataFrame], benchmarks: dict[str, pd.Series],
                       snapshot: dict, *, klines: bool = False) -> None:
@@ -79,9 +104,22 @@ def main() -> None:
     ap.add_argument("--klines", action="store_true",
                     help="额外落盘每只标的的 K 线 HTML（约 +5 MB/只；"
                          "面板不需要它，只在想离线打开/转发单个图时才加）")
+    ap.add_argument("--params", type=jobs.parse_strategy_params, default=None,
+                    help="只对这一次生效的策略参数，如 fast=10,slow=60；要和 --strategy 一起用")
+    ap.add_argument("--trend-filter", type=jobs.parse_trend_filter, default=None,
+                    help="趋势过滤的均线天数，off 为关闭；不写就用配置里的")
+    ap.add_argument("--atr-stop", type=jobs.parse_atr_stop, default=None,
+                    help="ATR 止损的天数和倍数，如 20,3.0，off 为关闭；不写就用配置里的")
+    pool = ap.add_mutually_exclusive_group()
+    pool.add_argument("--default-pool", action="store_true",
+                      help="用 settings.yaml 里的默认池子，不用本地信号池")
+    pool.add_argument("--symbols", type=_symbols_arg, default=None,
+                      help="只用这几只，逗号隔开")
     args = ap.parse_args()
+    if args.params and args.strategy not in REGISTRY:
+        ap.error(f"--params 要和 --strategy 一起用，可用的策略: {list(REGISTRY)}")
 
-    settings = load_settings(args.config)
+    settings, pool_source = apply_choices(load_settings(args.config), args)
     strategies = build_strategies(settings.strategies)
     if args.strategy:
         strategies = [s for s in strategies if s.name == args.strategy]
@@ -106,17 +144,22 @@ def main() -> None:
         bench_close = provider.get_index_daily(
             settings.benchmark, settings.start, pd.Timestamp.now().date())["close"]
 
-    benchmarks = {"沪深300(价格指数,不含分红)": bench_close, "等权买入持有": equal_weight_hold(bars)}
+    hold = equal_weight_hold(bars)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    snapshot = config_snapshot(settings)
+    snapshot = {**config_snapshot(settings), "pool_source": pool_source}
 
     for strat in strategies:
         positions = strategy_positions(strat, bars, settings.overlays)
         result = Backtester(bars, positions, settings).run()
         metrics = compute_metrics(result.equity, result.trades)
+        benchmarks = {"沪深300(价格指数,不含分红)": same_period(bench_close, result.equity),
+                      "等权买入持有": same_period(hold, result.equity)}
 
         run_dir = OUTPUT / f"{strat.name}_{stamp}"
-        write_run_outputs(run_dir, metrics, result, bars, benchmarks, snapshot,
+        saved = {**metrics, "benchmarks": {"hold": benchmark_metrics(hold, result.equity),
+                                           "index": benchmark_metrics(bench_close, result.equity)},
+                 "period": [d.date().isoformat() for d in result.equity.index[[0, -1]]]}
+        write_run_outputs(run_dir, saved, result, bars, benchmarks, snapshot,
                           klines=args.klines)
 
         print(f"\n===== {strat.name} =====")

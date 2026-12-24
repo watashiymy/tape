@@ -21,6 +21,8 @@ from quant.strategy import strategy_label
 def _param_widgets(job: jobs.Job) -> dict:
     values: dict = {}
     for spec in job.params:
+        if not spec.on_console:
+            continue
         key = f"{job.name}_{spec.name}"
         tip = guide.PARAM_HELP[(job.name, spec.name)]
         if spec.kind == "int":
@@ -38,6 +40,8 @@ def _param_widgets(job: jobs.Job) -> dict:
         elif spec.kind == "flag":
             values[spec.name] = st.checkbox(spec.label, value=False, key=key,
                                             help=tip)
+        else:
+            raise ValueError(f"控制台不会画 {spec.kind!r} 类型的参数（{job.name}.{spec.name}）")
     return values
 
 

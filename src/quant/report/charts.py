@@ -33,21 +33,38 @@ def _apply_dark(fig: go.Figure) -> go.Figure:
     return fig
 
 
+EQUITY_HEIGHT = 780
+
+
 def equity_chart(equity: pd.Series, benchmarks: dict[str, pd.Series]) -> go.Figure:
-    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, row_heights=[0.7, 0.3],
-                        subplot_titles=("净值（归一化）", "回撤"))
-    fig.add_trace(go.Scatter(x=equity.index, y=equity / equity.iloc[0],
-                             name="策略", line=dict(width=2)), row=1, col=1)
-    for name, series in benchmarks.items():
+    lines = [("策略", equity / equity.iloc[0], dict(width=2, color=palette.PRIMARY))]
+    for color, (name, series) in zip((palette.NEUTRAL, palette.TEXT), benchmarks.items()):
         s = series.dropna()
-        if s.empty:
-            continue
-        fig.add_trace(go.Scatter(x=s.index, y=s / s.iloc[0], name=name,
-                                 line=dict(dash="dot")), row=1, col=1)
+        if not s.empty:
+            lines.append((name, s / s.iloc[0], dict(width=1.5, dash="dot", color=color)))
+    compare = len(lines) > 1
+    titles = ["策略净值（期初 = 1）", "回撤（距前高）"]
+    if compare:
+        titles.insert(1, "和基准比（期初 = 1，对数刻度）")
+    fig = make_subplots(rows=len(titles), cols=1, shared_xaxes=True, vertical_spacing=0.07,
+                        row_heights=[0.4, 0.38, 0.22] if compare else [0.7, 0.3],
+                        subplot_titles=titles)
+    name, own, style = lines[0]
+    fig.add_trace(go.Scatter(x=own.index, y=own, name=name, line=style, legendgroup=name),
+                  row=1, col=1)
+    if compare:
+        for i, (name, y, style) in enumerate(lines):
+            fig.add_trace(go.Scatter(x=y.index, y=y, name=name, line=style, legendgroup=name,
+                                     showlegend=i > 0), row=2, col=1)
+        fig.update_yaxes(type="log", dtick="D2", row=2, col=1)
     dd = equity / equity.cummax() - 1
-    fig.add_trace(go.Scatter(x=dd.index, y=dd, name="回撤", fill="tozeroy",
-                             line=dict(color=palette.DOWN)), row=2, col=1)
-    fig.update_layout(height=600, hovermode="x unified")
+    fig.add_trace(go.Scatter(x=dd.index, y=dd, name="回撤", fill="tozeroy", showlegend=False,
+                             line=dict(color=palette.DOWN)), row=len(titles), col=1)
+    fig.update_yaxes(tickformat=".0%", row=len(titles), col=1)
+    fig.update_yaxes(hoverformat=".3f", row=1, col=1)
+    fig.update_layout(height=EQUITY_HEIGHT, hovermode="x unified",
+                      margin=dict(l=60, r=24, t=70, b=40),
+                      legend=dict(orientation="h", y=1.05, yanchor="bottom", x=0))
     return _apply_dark(fig)
 
 

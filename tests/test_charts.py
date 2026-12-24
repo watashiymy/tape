@@ -31,7 +31,7 @@ def test_equity_chart_smoke(tmp_path):
     eq = pd.Series(range(100, 110), index=idx, dtype=float)
     bench = {"沪深300": pd.Series(range(100, 120, 2), index=idx, dtype=float)}
     fig = equity_chart(eq, bench)
-    assert len(fig.data) == 3
+    assert len(fig.data) == 4
     out = tmp_path / "report.html"
     fig.write_html(out)
     assert out.stat().st_size > 0
@@ -51,8 +51,7 @@ def test_equity_and_benchmark_both_start_at_one():
     eq = _eq([200.0, 220.0, 180.0])
     bench = {"HS300": pd.Series([400.0, 440.0, 400.0], index=eq.index)}
     fig = equity_chart(eq, bench)
-    assert fig.data[0].y[0] == pytest.approx(1.0)
-    assert fig.data[1].y[0] == pytest.approx(1.0)
+    assert [t.y[0] for t in fig.data[:3]] == pytest.approx([1.0, 1.0, 1.0])
     assert list(fig.data[0].y) == pytest.approx([1.0, 1.1, 0.9])
 
 
@@ -70,10 +69,13 @@ def test_drawdown_matches_metrics_max_drawdown():
     assert min(dd.y) == pytest.approx(compute_metrics(eq, [])["max_drawdown"])
 
 
-def test_equity_on_row1_drawdown_on_row2():
+def test_strategy_has_its_own_panel_above_the_comparison():
     eq = _eq([100.0, 110.0, 105.0])
     fig = equity_chart(eq, {"HS300": pd.Series([1.0, 2.0, 3.0], index=eq.index)})
-    assert [t.yaxis for t in fig.data] == ["y", "y", "y2"]
+    assert [(t.name, t.yaxis) for t in fig.data] == [
+        ("策略", "y"), ("策略", "y2"), ("HS300", "y2"), ("回撤", "y3")]
+    assert fig.layout.yaxis.type != "log" and fig.layout.yaxis2.type == "log"
+    assert [t.name for t in fig.data if t.showlegend is not False] == ["策略", "HS300"]
 
 
 def test_equity_chart_skips_empty_and_all_nan_benchmark():
@@ -89,7 +91,7 @@ def test_equity_chart_skips_empty_and_all_nan_benchmark():
 def test_benchmark_nan_head_dropped_not_silently_blank():
     eq = _eq([100.0, 101.0, 102.0, 103.0])
     bench = pd.Series([float("nan"), 100.0, 110.0, 121.0], index=eq.index)
-    b = equity_chart(eq, {"HS300": bench}).data[1]
+    b = equity_chart(eq, {"HS300": bench}).data[2]
     assert not pd.isna(list(b.y)).any()
     assert list(b.y) == pytest.approx([1.0, 1.1, 1.21])
     assert pd.Timestamp(b.x[0]) == eq.index[1]

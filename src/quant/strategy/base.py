@@ -9,6 +9,7 @@ class Strategy(ABC):
     # name 已经写进用户的扫描结果、回测目录名和交易日志，不能改；要改显示名就改 label。
     name: str = "base"
     label: str = ""
+    param_labels: dict[str, str] = {}
 
     @abstractmethod
     def generate_positions(self, df: pd.DataFrame) -> pd.Series:

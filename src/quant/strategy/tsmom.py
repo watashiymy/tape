@@ -8,6 +8,7 @@ from quant.strategy.base import Strategy
 class TSMomentum(Strategy):
     name = "tsmom"
     label = "时序动量"
+    param_labels = {"lookback": "回看天数"}
 
     def __init__(self, lookback: int = 250):
         if isinstance(lookback, bool) or not isinstance(lookback, int) or lookback < 1:

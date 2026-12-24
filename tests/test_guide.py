@@ -399,13 +399,13 @@ def test_job_help_answers_all_four_questions(name):
 
 
 def test_every_param_of_every_job_has_a_tooltip():
-    expected = {(job.name, p.name) for job in jobs.JOBS.values() for p in job.params}
+    expected = {(job.name, p.name) for job in jobs.JOBS.values() for p in job.params if p.on_console}
     assert set(guide.PARAM_HELP) == expected, \
         f"PARAM_HELP 与参数 schema 不一致: {set(guide.PARAM_HELP) ^ expected}"
 
 
 @pytest.mark.parametrize("key", sorted(
-    {(job.name, p.name) for job in jobs.JOBS.values() for p in job.params}))
+    {(job.name, p.name) for job in jobs.JOBS.values() for p in job.params if p.on_console}))
 def test_param_tooltip_says_what_blank_means(key):
     text = guide.PARAM_HELP[key]
     assert text.strip(), f"{key} 的 tooltip 是空的"
