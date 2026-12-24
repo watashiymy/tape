@@ -171,7 +171,7 @@ def test_backtest_marks_are_optional_and_only_offered_for_stocks_it_used(tmp_pat
     _run(tmp_path, "ma_cross_20260817_121152", "600519")
     at = _open(tmp_path, symbol="600519")
     box = at.selectbox(key="kline_run")
-    assert box.value is None and box.options == ["双均线交叉 2026-08-17 12:11"]
+    assert box.value is None and box.options == ["双均线交叉 2026-08-17 12:11　A 组 · 1 只"]
     before = [t["name"] for t in _traces(at)]
     at = box.select_index(0).run()
     assert not at.exception, at.exception
@@ -180,6 +180,18 @@ def test_backtest_marks_are_optional_and_only_offered_for_stocks_it_used(tmp_pat
     at = at.selectbox(key="kline_symbol").set_value("000333").run()
     assert at.selectbox(key="kline_run").disabled
     assert not [t for t in _traces(at) if t["name"] in extra]
+
+
+def test_the_run_picker_uses_the_same_titles_as_the_backtest_page(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333")
+    _run(tmp_path, "ma_cross_20260817_121152", "000333")
+    _run(tmp_path, "ma_cross_20260818_121152", "600519")
+    at = _open(tmp_path, symbol="600519")
+    [title] = at.selectbox(key="kline_run").options
+    assert title.startswith("双均线交叉 2026-08-18 12:11") and "B 组" in title, title
+    [box] = [b for b in goto_page(at, "回测报告").selectbox if b.label == "选择回测"]
+    assert title in box.options
 
 
 def test_other_pages_can_link_here(tmp_path):

@@ -106,9 +106,12 @@ def _explain_nothing_shown(symbols: list[str], names: dict[str, str]) -> None:
 
 
 def _pick_run(sym: str) -> Path | None:
-    runs = {r.name: r for r in ui.list_runs() if sym in ui.run_symbols(r)}
+    every = ui.list_runs()
+    # 标题要拿全部回测一起算：只算用到这只票的，组号会和「回测报告」页对不上。
+    titles = {r.name: title for r, title in ui.run_titles(every).items()}
+    runs = {r.name: r for r in every if sym in ui.run_symbols(r)}
     picked = st.selectbox("叠加回测买卖点", list(runs), index=None, key=RUN_KEY,
-                          format_func=fmt.run_label, disabled=not runs,
+                          format_func=titles.__getitem__, disabled=not runs,
                           placeholder=guide.KLINE_RUN_NONE if runs else guide.KLINE_RUN_ABSENT,
                           help=guide.KLINE_RUN_HELP, persist_state="session")
     return runs.get(picked)
