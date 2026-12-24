@@ -4,6 +4,7 @@ import base64
 import html as _html
 import re
 import unicodedata
+from collections.abc import Sequence
 
 import streamlit as st
 from quant.report import fmt, palette
@@ -439,6 +440,51 @@ CSS = f"""@import url("{FONT_IMPORT}");
   font-size: 0.7rem;
   color: var(--qd-muted);
 }}
+.qd-stale .qd-card-value, .qd-stale .qd-card-sub {{
+  color: var(--qd-muted);
+}}
+.qd-pill-stale {{
+  color: {PRIMARY};
+  box-shadow: inset 0 0 0 1px {PRIMARY};
+}}
+.qd-facts {{
+  display: grid;
+  grid-template-columns: 5.6rem 1fr;
+  align-items: baseline;
+  font-family: var(--qd-sans);
+  font-size: 0.86rem;
+  line-height: 1.7;
+  color: var(--qd-text);
+}}
+.qd-facts-title {{
+  color: var(--qd-muted);
+}}
+.qd-facts-body {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 1.1rem;
+}}
+.qd-facts-label {{
+  color: var(--qd-muted);
+}}
+.qd-facts-value {{
+  font-variant-numeric: tabular-nums;
+}}
+.qd-facts-label + .qd-facts-value {{
+  margin-left: 0.4rem;
+}}
+.qd-facts-asof {{
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  color: var(--qd-muted);
+}}
+.qd-facts-asof .qd-pill {{
+  margin-left: 0.6rem;
+}}
+.qd-stale .qd-facts-value {{
+  color: var(--qd-muted);
+}}
 .qd-status {{
   display: flex;
   align-items: center;
@@ -548,6 +594,14 @@ def pill(text: str, kind: str, tooltip: str = "") -> str:
     return f'<span class="qd-pill qd-pill-{css}"{title}>{_esc(text)}</span>'
 
 
+def stale_pill(text: str) -> str:
+    return f'<span class="qd-pill qd-pill-stale">{_esc(text)}</span>'
+
+
+def stale(html: str) -> str:
+    return f'<div class="qd-stale">{html}</div>'
+
+
 def page_head(title: str, pill_html: str = "", *, help: str = "") -> str:
     dot = help_dot(help, wide=True) if help else ""
     right = f'<span class="qd-head-right">{pill_html}</span>' if pill_html else ""
@@ -613,6 +667,26 @@ def notice(text: str, *, help: str = "") -> str:
         return ""
     dot = help_dot(help, wide=True) if help else ""
     return f'<div class="qd-notice">{_tip_inline(_esc(text))}{dot}</div>'
+
+
+Fact = tuple[str, str, str | None]  # 名称、内容、内容的颜色；名称和内容可以有一个是空的
+
+
+def fact_row(title: str, facts: Sequence[Fact], *, asof: str = "", pill_html: str = "",
+             stale: bool = False) -> str:
+    parts = []
+    for label, value, color in facts:
+        if color is not None and color not in _INLINE_COLORS:
+            raise ValueError(f"内联色值必须来自色板，收到 {color!r}")
+        style = f' style="color: {color}"' if color is not None and not stale else ""
+        name = f'<span class="qd-facts-label">{_esc(label)}</span>' if label else ""
+        text = f'<span class="qd-facts-value"{style}>{_esc(value)}</span>' if value else ""
+        parts.append(f"<span>{name}{text}</span>")
+    if asof or pill_html:
+        parts.append(f'<span class="qd-facts-asof">{_esc(asof)}{pill_html}</span>')
+    cls = "qd-facts qd-stale" if stale else "qd-facts"
+    return (f'<div class="{cls}"><span class="qd-facts-title">{_esc(title)}</span>'
+            f'<span class="qd-facts-body">{"".join(parts)}</span></div>')
 
 
 def record_lines(lines) -> str:

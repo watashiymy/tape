@@ -452,7 +452,7 @@ PIPELINE_MANUAL_HELP = (
     "不加进池子的票，「信号跟踪」不会算它的买卖信号。")
 
 
-HOME_LEAD = ("指数行情、涨跌分布、涨停温度计与趋势宽度：一眼看懂市场。"
+HOME_LEAD = ("上面是你的持仓与最近的信号，下面是大盘：指数行情、涨跌分布、涨停温度计与趋势宽度。"
              "持仓收盘跌破计划止损价时，会列在最上面。")
 HOME_STATE_TEXT = {
     "closed_day": "休市", "pre_open": "盘前", "auction": "集合竞价", "wait_open": "待开盘",
@@ -470,7 +470,10 @@ HOME_SECTION_HELP = {
              "涨停/跌停单列，只计{sealed}的；平盘指涨跌幅恰为 0。"),
     "trend": ("**统计范围**：沪深 A 股，不含 ST 与当日停牌；每项只统计交易天数足够的股票。\n\n"
               "**下方图表**：上半幅是收盘价站上各自 20 / 60 / 200 日均线的股票占比，虚线是 50%，"
-              "过半说明多数股票在均线之上；下半幅是创 52 周新高（向上）与新低（向下）的只数。"),
+              "过半说明多数股票在均线之上；下半幅是创 52 周新高（向上）与新低（向下）的只数。\n\n"
+              "**落后几个交易日**：从数据那天数到最近一个已收盘的交易日。落后时卡片上的数字显示成灰色；"
+              "本地的交易日历过期时数不出来，只写过去了几天。"
+              "点最下面的「更新收盘数据」补上。"),
 }
 HOME_HELP = {
     "limit_up": "收盘（或此刻）封在涨停价上的股票只数。越多说明追涨的资金越活跃。",
@@ -481,6 +484,38 @@ HOME_HELP = {
     "high_low": "收盘价创近 52 周新高 / 新低的只数。新高多、新低少是强势市场的特征。",
 }
 HOME_TURNOVER_HELP = "上证 + 深证成指的成交额，即沪深两市全部。盘中不给「较上一交易日」的百分比：半天比全天没有意义。"
+HOME_MINE_TITLE = "我的持仓与信号"
+HOME_MINE_HELP = ("- **持仓**：市值与浮动盈亏按本地最近的收盘价算，和「持仓与盈亏」页是同一组数。\n"
+                  "- **信号跟踪**：最近一次在信号池里报出的买入与卖出。\n"
+                  "- **全市场扫描**：最近一次报出的股票只数，同一只被几个策略报出来只算一只。\n\n"
+                  "信号只说明机械规则在那天被触发，不是买卖建议。\n\n"
+                  "日期是数据所属的交易日。「落后几个交易日」从那天数到最近一个已收盘的交易日，"
+                  "落后的数字显示成灰色；本地的交易日历过期时数不出来，只写过去了几天。\n\n"
+                  "在「信号」页重新运行对应的任务就会更新，持仓的价格由「信号跟踪」更新。")
+HOME_MINE_HOLDINGS, HOME_MINE_SIGNALS, HOME_MINE_SCAN = "持仓", "信号跟踪", "全市场扫描"
+HOME_MINE_HOLDINGS_LINK, HOME_MINE_SIGNALS_LINK, HOME_MINE_SCAN_LINK = "持仓明细", "信号明细", "扫描明细"
+# 右边是「持仓与盈亏」页仪表盘上的名字，两边要一字不差。
+HOME_MINE_METRICS = (("市值", "当前持仓市值"), ("浮动盈亏", "浮动盈亏"))
+HOME_MINE_COUNT = "{n} 只"
+HOME_MINE_NO_TRADES = "还没有交易记录"
+HOME_MINE_RECORD_LINK = "去记账"
+HOME_MINE_NO_HOLDINGS = "目前没有持仓"
+HOME_MINE_NO_PRICES = "还没有行情，算不出市值与浮动盈亏"
+HOME_MINE_UNPRICED = "另有 {n} 只还没有行情，没有算进去"
+HOME_MINE_LEDGER_UNREADABLE = "交易记录读不出来，算不出持仓"
+HOME_MINE_NO_RESULT = "还没有结果"
+HOME_MINE_RUN_LINK = "去运行"
+HOME_MINE_UNREADABLE = "这一份结果读不出来"
+HOME_MINE_NO_SIGNALS = "没有新信号"
+HOME_MINE_BUYS, HOME_MINE_SELLS = "买入 {n} 只", "卖出 {n} 只"
+HOME_MINE_AND_MORE = "{names} 等"
+HOME_MINE_FOUND = "报出 {n} 只"
+HOME_LAG_BARS = "落后 {n} 个交易日"
+HOME_LAG_AT_LEAST = "落后至少 {n} 个交易日"
+HOME_LAG_DAYS = "已过去 {n} 天"
+HOME_LAG_UNSURE = "已过去 {n} 天，不确定是不是最新"
+HOME_LAG_MOST = "最多{lag}"
+HOME_LAG_SOME = "{n} 只{lag}"
 HOME_INDEX_TITLE = "指数行情"
 HOME_DIST_TITLE = "涨跌分布"
 HOME_THERMO_TITLE = "涨停温度计"

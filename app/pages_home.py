@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 import guide
+import mine_ui
 import stops_ui
 import theme
 import ui
@@ -303,13 +304,12 @@ def _first_run_hint() -> None:
                      icon=":material/menu_book:", help=guide.guide_page("guide").lead)
 
 
-def _holding_notices() -> None:
-    try:
-        held = [h for h in stops_ui.load() if h.stop]
-    except RuntimeError:
+def _holding_notices(ledger: mine_ui.Ledger | None) -> None:
+    if ledger is None:
         ui.notice_card([(theme.notice(guide.STOP_LEDGER_UNREADABLE), "positions",
                          guide.STOP_LEDGER_LINK, ":material/account_balance_wallet:")])
         return
+    held = [h for h in ledger.held if h.stop]
     ui.notice_card(stops_ui.notice_rows(held, breach_link=stops_ui.HOLDINGS_LINK,
                                         behind=guide.STOP_PRICES_BEHIND))
 
@@ -324,27 +324,32 @@ def _trend_cards(ms: MarketStore) -> None:
         st.html(theme.section(guide.HOME_TREND_TITLE))
         return
     asof = pd.Timestamp(table["date"].iloc[-1]).date()
-    pill = theme.pill(guide.HOME_TREND_ASOF.format(day=asof), "idle")
+    have, cal, gaps = set(ms.snapshot_dates()), ms.load_calendar(), ms.permanent_gaps()
+    late = mine_ui.measure(asof, cal)
+    pill = f'{theme.pill(guide.HOME_TREND_ASOF.format(day=asof), "idle")} {mine_ui.lag_pill(late)}'
     st.html(theme.section(guide.HOME_TREND_TITLE, pill, help=guide.HOME_SECTION_HELP["trend"],
                           help_wide=True))
     last = table.iloc[-1]
-    have, cal, gaps = set(ms.snapshot_dates()), ms.load_calendar(), ms.permanent_gaps()
     cols = st.columns(4)
+
+    def draw(col, card: str) -> None:
+        col.html(theme.stale(card) if late.old else card)
+
     for i, (col, (n, above, denom)) in enumerate(zip(cols, TREND_WINDOWS)):
         label = guide.HOME_ABOVE_MA.format(n=n)
         tip = dict(help=guide.HOME_HELP["above_ma"].format(n=n), help_align=TREND_HELP_ALIGN[i])
         if last[denom] == 0:
-            col.html(theme.stat_card(label, fmt.MISSING, note=_shortfall_note(n, asof, cal, have, gaps), **tip))
+            draw(col, theme.stat_card(label, fmt.MISSING, note=_shortfall_note(n, asof, cal, have, gaps), **tip))
             continue
         pct = 100 * last[above] / last[denom]
-        col.html(theme.stat_card(label, f"{pct:.1f}%", sub=f"{int(last[above])}/{int(last[denom])}", **tip))
+        draw(col, theme.stat_card(label, f"{pct:.1f}%", sub=f"{int(last[above])}/{int(last[denom])}", **tip))
     hl_tip = dict(help=guide.HOME_HELP["high_low"], help_align=TREND_HELP_ALIGN[3])
     if last["n_hl"] == 0:
         note = _shortfall_note(breadth.HIGH_LOW_WINDOW, asof, cal, have, gaps)
-        cols[3].html(theme.stat_card(guide.HOME_HIGH_LOW, fmt.MISSING, note=note, **hl_tip))
+        draw(cols[3], theme.stat_card(guide.HOME_HIGH_LOW, fmt.MISSING, note=note, **hl_tip))
     else:
-        cols[3].html(theme.stat_card(guide.HOME_HIGH_LOW, f"{int(last['new_high'])} / {int(last['new_low'])}",
-                                     sub=guide.HOME_HL_TOTAL.format(n=int(last["n_hl"])), **hl_tip))
+        draw(cols[3], theme.stat_card(guide.HOME_HIGH_LOW, f"{int(last['new_high'])} / {int(last['new_low'])}",
+                                      sub=guide.HOME_HL_TOTAL.format(n=int(last["n_hl"])), **hl_tip))
     _trend_chart(table)
 
 
@@ -453,7 +458,9 @@ def _job_idle(was_busy: str) -> None:
 def page_home() -> None:
     ui.page_head("市场概览")
     _first_run_hint()
-    _holding_notices()
+    ledger = mine_ui.load_ledger()
+    _holding_notices(ledger)
+    mine_ui.section(ledger, _calendar())
     key = _job_key()
     (_live_30 if _page_interval() == session.LIVE_INTERVAL_S else _live_60)(key)
     ms = _store()
