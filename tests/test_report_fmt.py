@@ -127,10 +127,10 @@ def test_scan_column_config_covers_scan_csv_columns():
         assert col in cfg, f"扫描表的关键列 {col} 应有列配置"
 
 
-def test_scan_column_config_amount_is_grouped_and_right_aligned():
+def test_scan_column_config_amount_is_in_yi_and_right_aligned():
     amount = fmt.scan_column_config()["amount"]
     assert amount["alignment"] == "right"
-    assert _col_format(amount) == "localized"
+    assert _col_format(amount) == "%.2f 亿"
 
 
 def test_scan_column_config_pct_chg_is_signed():
@@ -239,8 +239,8 @@ def test_metric_color_is_none_when_flat_or_missing(value):
 
 def test_signal_column_config_covers_signal_csv_columns():
     cfg = fmt.signal_column_config()
-    assert set(cfg) <= set(run_daily_signal.CSV_COLUMNS), \
-        f"配置了不存在的列: {set(cfg) - set(run_daily_signal.CSV_COLUMNS)}"
+    known = {*run_daily_signal.CSV_COLUMNS, "name"}
+    assert set(cfg) <= known, f"配置了不存在的列: {set(cfg) - known}"
     for col in ("symbol", "action", "close", "date", "strategy"):
         assert col in cfg, f"信号表的 {col} 列应有列配置"
 
@@ -373,7 +373,7 @@ def test_scan_column_config_labels_every_column():
 
 
 def test_signal_column_config_labels_every_column():
-    assert set(fmt.signal_column_config()) == set(run_daily_signal.CSV_COLUMNS)
+    assert set(fmt.signal_column_config()) == {*run_daily_signal.CSV_COLUMNS, "name"}
 
 
 def test_trades_pnl_column_is_wide_enough_for_a_negative_amount():

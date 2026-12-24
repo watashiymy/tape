@@ -41,25 +41,28 @@ def _param_widgets(job: jobs.Job) -> dict:
     return values
 
 
-def _result_table(path_str: str, config: dict,
-                  color_columns: tuple[str, ...]) -> None:
+def _result_table(path_str: str, config: dict, color_columns: tuple[str, ...],
+                  prepare) -> None:
     try:
         df = pd.read_csv(ui.resolve(path_str), dtype={"symbol": str})
     except (ValueError, OSError):
         st.warning("结果暂时读不出来，可能还在写入；稍后刷新试试。")
         return
-    ui.data_table(fmt.for_display(df), config, "当次无新信号",
+    ui.data_table(prepare(df), config, "当次无新信号",
                   color_columns=color_columns)
 
 
 def _result_scan(path_str: str) -> None:
     st.html(theme.section("本次扫描结果", ui.scan_scope_pill(ui.resolve(path_str)),
                           help=guide.TABLE_HINTS["scan"]))
-    _result_table(path_str, fmt.scan_column_config(), ui.SCAN_COLOR_COLUMNS)
+    _result_table(path_str, fmt.scan_column_config(), ui.SCAN_COLOR_COLUMNS,
+                  lambda df: fmt.scan_display(fmt.merge_strategies(df)))
 
 
 def _result_signal(path_str: str) -> None:
-    _result_table(path_str, fmt.signal_column_config(), ())
+    names = ui.symbol_names()
+    _result_table(path_str, fmt.signal_column_config(), ui.SIGNAL_COLOR_COLUMNS,
+                  lambda df: fmt.for_display(fmt.with_names(df, names)))
     for row in stops_ui.breach_rows():
         ui.notice_row(*row)
 

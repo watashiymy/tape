@@ -8,7 +8,7 @@ import pandas as pd
 import streamlit.column_config as column_config
 
 from quant.report import palette
-from quant.strategy import strategy_label
+from quant.strategy import REGISTRY, strategy_label
 
 UP = palette.UP
 DOWN = palette.DOWN
@@ -128,22 +128,71 @@ def for_display(df: pd.DataFrame) -> pd.DataFrame:
     return map_action_labels(map_strategy_labels(df))
 
 
+STRATEGY_JOINER = "、"
+YI = 1e8
+
+
+def strategy_order(keys) -> list[str]:
+    seen = set(keys)
+    return [k for k in REGISTRY if k in seen] + sorted(seen - set(REGISTRY))
+
+
+def merge_strategies(df: pd.DataFrame) -> pd.DataFrame:
+    """同一只票被几个策略报出时合成一行：strategies 是全部策略键，strategy 是按固定次序的第一个。"""
+    if not {"symbol", "strategy"} <= set(df.columns):
+        return df
+    by = [c for c in ("date", "symbol") if c in df.columns]
+    if df.empty:
+        return df.assign(strategies=pd.Series(dtype=object))
+    groups = df.groupby(by, sort=False, dropna=False)["strategy"]
+    keys = [strategy_order(str(v) for v in g) for _, g in groups]
+    out = df[~df.duplicated(by)].reset_index(drop=True)
+    out["strategies"] = keys
+    out["strategy"] = [k[0] for k in keys]
+    return out
+
+
+def scan_display(df: pd.DataFrame) -> pd.DataFrame:
+    """收 merge_strategies 之后的表。成交额换成亿，与 scan_column_config 里的「亿」要一起改。"""
+    out = for_display(df)
+    if "strategies" in out.columns:
+        out["strategy"] = [STRATEGY_JOINER.join(map(strategy_label, keys))
+                           for keys in out["strategies"]]
+        out = out.drop(columns="strategies")
+    if {"amount_ratio_20d", "strategy"} <= set(out.columns):
+        # 策略列最宽，排在放量倍数后面：窗口窄时先看得见的应该是放量倍数。
+        strategy = out.pop("strategy")
+        out.insert(out.columns.get_loc("amount_ratio_20d") + 1, "strategy", strategy)
+    if "amount" in out.columns:
+        out = out.assign(amount=pd.to_numeric(out["amount"], errors="coerce") / YI)
+    return out
+
+
+def with_names(df: pd.DataFrame, names) -> pd.DataFrame:
+    if "name" in df.columns or "symbol" not in df.columns:
+        return df
+    out = df.copy()
+    out.insert(out.columns.get_loc("symbol") + 1, "name",
+               [names.get(str(s)) or MISSING for s in df["symbol"]])
+    return out
+
+
 # 下面几张表的键要与各脚本写出的 CSV 列名一致：写错的键 Streamlit 不报错，只是不生效。
 def scan_column_config() -> dict:
     return {
-        "date": column_config.TextColumn("日期", width="small"),
+        "date": column_config.TextColumn("日期", width=95),
         "symbol": column_config.TextColumn("代码", width="small"),
         "name": column_config.TextColumn("名称", width="small"),
-        "strategy": column_config.TextColumn("策略", width="small"),
+        "strategy": column_config.TextColumn("策略", width=262),  # 三个策略并列正好放得下
         "close": column_config.NumberColumn("收盘价", format="%.2f", alignment="right"),
         "pct_chg": column_config.NumberColumn(
             "涨跌幅%", format="%+.2f%%", alignment="right",
             help="当日涨跌幅（已是百分点）。机械信号里它的参考价值低于放量倍数。"),
         "amount": column_config.NumberColumn(
-            "成交额", format="localized", alignment="right",
-            help="当日成交额（元）。扫描已过滤低流动性标的。"),
+            "成交额", format="%.2f 亿", alignment="right",
+            help="当日成交额。扫描已过滤低流动性标的。"),
         "amount_ratio_20d": column_config.ProgressColumn(
-            "放量倍数", format="%.2fx", min_value=0, max_value=RATIO_BAR_MAX,
+            "放量倍数", format="%.2fx", min_value=0, max_value=RATIO_BAR_MAX, width=105,
             help="当日成交额 / 前 20 日均额。判断信号质量最该看的一列："
                  "没有量的突破多半是假突破。"),
     }
@@ -151,10 +200,11 @@ def scan_column_config() -> dict:
 
 def signal_column_config() -> dict:
     return {
-        "date": column_config.TextColumn("日期", width="small"),
+        "date": column_config.TextColumn("日期", width=95),
         "symbol": column_config.TextColumn("代码", width="small"),
-        "strategy": column_config.TextColumn("策略", width="small"),
-        "action": column_config.TextColumn("方向", width="small",
+        "name": column_config.TextColumn("名称", width="small"),
+        "strategy": column_config.TextColumn("策略", width=112),
+        "action": column_config.TextColumn("方向", width=60,
                                            help="买入 = 进场信号，卖出 = 出场信号。"),
         "close": column_config.NumberColumn("收盘价", format="%.2f", alignment="right"),
     }
@@ -179,8 +229,12 @@ def direction_styler(df: pd.DataFrame, columns) -> "pd.io.formats.style.Styler":
     return styler
 
 
+_ACTION_COLORS = {"买入": UP, "卖出": DOWN}
+
+
 def _direction_css(x) -> str:
-    color = direction_color(x)
+    color = _ACTION_COLORS.get(x) if isinstance(x, str) else None
+    color = color or direction_color(x)
     return "" if color == NEUTRAL else f"color: {color};"
 
 

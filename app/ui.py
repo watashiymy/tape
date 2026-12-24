@@ -95,6 +95,7 @@ RUN_STAMP = fmt.RUN_STAMP
 _REQUIRED_FILES = ("metrics.json", "report.html", "trades.csv")
 
 SCAN_COLOR_COLUMNS = ("pct_chg",)
+SIGNAL_COLOR_COLUMNS = ("action",)
 
 
 def page_head(page: str, *, help_center: bool = True) -> None:
