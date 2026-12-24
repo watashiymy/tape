@@ -99,6 +99,7 @@ def _run_panel(job: jobs.Job, state: process.RunState, log: str,
     head, detail = view.progress_lines(prog, view.elapsed_seconds(state),
                                        status=state.status)
     ratio = view.progress_ratio(prog)
+    found = view.failure_of(state, log)
     if state.status == process.SUCCESS:
         st.caption(guide.CONSOLE_LAST_RUN.format(
             summary="，".join(x for x in (head, detail) if x)))
@@ -108,6 +109,8 @@ def _run_panel(job: jobs.Job, state: process.RunState, log: str,
         if detail:
             st.caption(detail)
     else:
+        if found:
+            st.html(theme.notice(found.text))
         if ratio is not None:
             st.progress(ratio, text=head)
         else:
@@ -116,7 +119,8 @@ def _run_panel(job: jobs.Job, state: process.RunState, log: str,
             st.caption(detail)
         if note := view.no_output_note(prog, status=state.status, job_name=job.name):
             st.caption(note)
-    _log_tail(progress.tail(log, ui.LOG_TAIL_LINES))
+    if not (found and found.recognised):
+        _log_tail(progress.tail(log, ui.LOG_TAIL_LINES))
     with st.expander(guide.CONSOLE_FULL_LOG, type="compact"):
         _log_full(log)
 

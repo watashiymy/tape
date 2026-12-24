@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -277,6 +278,9 @@ def step_status(job_name: str) -> steps.StepStatus | None:
 
 
 def running_row(state: process.RunState, prog, *, stop_key: str, trailing=None) -> str:
+    note = view.no_progress_note(state)
+    if note:
+        prog = replace(prog, eta_s=None)
     head, detail = view.progress_lines(prog, view.elapsed_seconds(state), status=state.status)
     ratio = view.progress_ratio(prog)
     with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
@@ -290,6 +294,9 @@ def running_row(state: process.RunState, prog, *, stop_key: str, trailing=None) 
             trailing()
     if clicked:
         stop_job(state)
+    # 要排在进度行下面：放上面的话，它一冒出来就把停止按钮顶下去。
+    if note:
+        st.html(theme.notice(note))
     return detail
 
 
