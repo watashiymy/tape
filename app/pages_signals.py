@@ -7,6 +7,7 @@ import chart_link
 import guide
 import journal_ui
 import pool
+import scorecard_ui
 import stops_ui
 import theme
 import ui
@@ -119,6 +120,7 @@ def page_signals() -> None:
         st.info(guide.EMPTY_STATES["signal"])
     else:
         _latest_signals(files, names)
+    scorecard_ui.section()
     scan_section(names)
 
 
