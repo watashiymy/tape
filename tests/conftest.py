@@ -270,6 +270,16 @@ def keep_the_main_module(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_schedule(monkeypatch):
+    """任何测试都不许碰这台电脑上真的定时项和系统通知。"""
+    from quant.runner import autorun
+    monkeypatch.setattr(autorun, "supported", lambda: False)
+    monkeypatch.setenv("TAPE_LAUNCH_AGENTS_DIR", "/nonexistent/LaunchAgents")
+    monkeypatch.setenv("TAPE_LAUNCHCTL", "/usr/bin/false")
+    monkeypatch.setenv("TAPE_OSASCRIPT", "/usr/bin/false")
+
+
+@pytest.fixture(autouse=True)
 def offline_market(request, monkeypatch):
     """每个 AppTest 都会先渲染落地页「市场概览」，所以离线取数和冻结时钟对全部面板测试生效，不只是首页的。"""
     from quant import market
@@ -288,3 +298,28 @@ def offline_market(request, monkeypatch):
     yield
     st.cache_data.clear()
     live.STORE.reset()
+
+
+_FAKE_LAUNCHCTL = """#!/bin/sh
+here="$(dirname "$0")"
+echo "$@" >> "$here/calls"
+case "$1" in
+  print) [ -f "$here/loaded" ] || exit 113 ;;
+  bootstrap) [ -f "$here/refuse" ] && { echo "Bootstrap failed: 5" >&2; exit 5; }; touch "$here/loaded" ;;
+  bootout) rm -f "$here/loaded" ;;
+esac
+"""
+
+
+@pytest.fixture
+def fake_launchd(tmp_path_factory, monkeypatch) -> Path:
+    """里面的 loaded 文件表示定时项已加载；放一个 refuse 文件，加载就会被拒绝。"""
+    from quant.runner import autorun
+    folder = tmp_path_factory.mktemp("launchd")
+    command = folder / "launchctl"
+    command.write_text(_FAKE_LAUNCHCTL, encoding="utf-8")
+    command.chmod(0o755)
+    monkeypatch.setattr(autorun, "supported", lambda: True)
+    monkeypatch.setenv("TAPE_LAUNCH_AGENTS_DIR", str(folder / "LaunchAgents"))
+    monkeypatch.setenv("TAPE_LAUNCHCTL", str(command))
+    return folder

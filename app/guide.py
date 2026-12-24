@@ -384,6 +384,50 @@ CONSOLE_START_HELP: dict[str, str] = {
 CONSOLE_PARAM_PLACEHOLDER: dict[tuple[str, str], str] = {
     ("market_scan", "limit"): "留空 = 全量",
 }
+CONSOLE_AUTO_TITLE = "收盘后自动跑"
+CONSOLE_AUTO_OFF = _f("每个交易日 {safe_time} 跑信号跟踪和全市场扫描，有事才发通知。"
+                      "打开后会在这台电脑上装一个后台定时项，关掉就删除。")
+CONSOLE_AUTO_HELP = _f("""**收盘后自动跑**——到点替你点那两个开始按钮。
+
+- **跑什么**：每个交易日 {safe_time}，先信号跟踪、后全市场扫描（全量）。进度、日志和结果与手动开始的一样，
+  当天已经有结果的不再跑。首页的「更新收盘数据」不包括在内，仍然手动点。
+- **什么时候提醒**：持仓收盘跌破计划止损价（没处理的话每个交易日都会提醒）、信号池新出现买入或卖出信号、
+  任务没跑成。一次最多一条系统通知，都没有就不打扰。
+- **电脑要开着并且已经登录**，面板不用开。睡着时错过的，醒来后补一次；关机或没有登录时错过的不会补。
+- **装了什么**：一个后台定时项，系统可能会提示「已添加后台项目」。关掉开关就卸载并删除，
+  正在跑的那个任务会跑完，后面的不再开始。
+- **收不到通知**：在「系统设置 → 通知」里允许「脚本编辑器」发通知。
+""")
+CONSOLE_AUTO_NEXT_KEY, CONSOLE_AUTO_LAST_KEY = "下次", "上次"
+CONSOLE_AUTO_NEXT = _f("{{day}} {safe_time}，先信号跟踪、后全市场扫描")
+CONSOLE_AUTO_NEXT_GUESS = _f("{{day}} {safe_time}（那天开市的话），先信号跟踪、后全市场扫描")
+CONSOLE_AUTO_NEVER = "还没有自动跑过"
+CONSOLE_AUTO_RUNNING = "正在跑，{start}开始的"
+CONSOLE_AUTO_CUT = "{start}开始，没有跑完"
+CONSOLE_AUTO_DONE = "{end}跑完，{summary}"
+CONSOLE_AUTO_MADE_UP = "{end}补跑了 {day}的，{summary}"
+CONSOLE_AUTO_FAILED = "{end}结束，没有全部跑成"
+CONSOLE_AUTO_STOPPED = "{end}被手动停止"
+CONSOLE_AUTO_QUIET = "没有要提醒的事"
+CONSOLE_AUTO_BREACHED = "{n} 只持仓跌破计划止损价"
+CONSOLE_AUTO_UNCHECKED = "{n} 只持仓的收盘价没更新，没法核对计划止损价"
+CONSOLE_AUTO_LEDGER = "交易记录读不出来，没法核对计划止损价"
+CONSOLE_AUTO_INTERRUPTED = "上次自动跑中途断了，可能是电脑关机或重启过。没跑完的可以在下面手动开始。"
+CONSOLE_AUTO_MISSED = _f("{{day}} {safe_time} 没有自动跑，那时电脑可能关着或没有登录。"
+                         "要补的话，在下面的「{options}」里选这一天再开始。", options=CONSOLE_OPTIONS)
+CONSOLE_AUTO_PROBLEMS: dict[str, str] = {
+    "missing": "后台定时项被删掉了，到点不会自动跑。还想用的话，重新打开开关。",
+    "unreadable": "后台定时项的文件读不出来，到点不会自动跑。重新打开开关就会换成好的。",
+    "moved": "项目文件夹换过位置，后台定时项还指着原来的 {where}，到点不会自动跑。重新打开开关就好。",
+    "elsewhere": "这台电脑上的后台定时项属于另一个文件夹里的 TAPE（{where}）。在这里打开开关，就改由这里来跑。",
+    "no_python": "找不到运行环境 {where}，到点不会自动跑。装好运行环境后，重新打开开关。",
+    "changed": "后台定时项的内容和现在的版本对不上。重新打开开关就会换成新的。",
+    "not_loaded": ("系统没有启用后台定时项，到点不会自动跑。到「系统设置 → 通用 → 登录项与扩展」里允许它，"
+                   "再重新打开开关。"),
+}
+CONSOLE_AUTO_ON_FAILED = ("没能打开：系统没有接受后台定时项（{error}）。到「系统设置 → 通用 → 登录项与扩展」"
+                          "看看它有没有被关掉，再试一次。")
+CONSOLE_AUTO_OFF_FAILED = "没能关掉：{error}。再试一次；还不行就重启电脑后再关。"
 CONSOLE_FULL_LOG = "完整日志"
 CONSOLE_LOG_EMPTY = "（暂无输出）"
 
