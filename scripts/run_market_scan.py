@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from quant.config import load_settings
 from quant.data import symbols
-from quant.data.baostock_provider import BaostockProvider
+from quant.data.baostock_provider import BaostockProvider, SourceUnavailable
 from quant.data.cache import BarCache
 from quant.data.service import DataService
 from quant.signal import baseday, scan_meta
@@ -29,6 +29,9 @@ CSV_COLUMNS = ["date", "symbol", "name", "strategy", "close", "pct_chg",
                "amount", "amount_ratio_20d"]
 SKIP_KEYS = ("stale", "insufficient_history", "is_st", "low_liquidity", "no_signal")
 PROGRESS_EVERY = 25
+MAX_FAILURES_IN_A_ROW = 20
+# 每一次都已经在数据源那一层重连过几轮了，两次就够说明不是哪一只股票的问题。
+MAX_OUTAGES_IN_A_ROW = 2
 
 
 def require_strategies(strategy_cfg: dict[str, dict]) -> list:
@@ -41,6 +44,8 @@ def require_strategies(strategy_cfg: dict[str, dict]) -> list:
 def fetch_with_retry(service, symbol: str, start, end):
     try:
         return service.get_bars(symbol, start, end)
+    except SourceUnavailable:
+        raise
     except Exception:
         return service.get_bars(symbol, start, end)
 
@@ -74,6 +79,16 @@ def data_not_ready_reason(expected: date, *, scanned: int, stale: int) -> str | 
                 f"不是「今日无新信号」（baostock 约 17:30 后才有当日数据）。"
                 f"未写 CSV，稍后再试")
     return None
+
+
+def stop_early_reason(in_a_row: list[Exception], *, done: int, total: int) -> str | None:
+    outages = sum(isinstance(e, SourceUnavailable) for e in in_a_row[-MAX_OUTAGES_IN_A_ROW:])
+    if len(in_a_row) < MAX_FAILURES_IN_A_ROW and outages < MAX_OUTAGES_IN_A_ROW:
+        return None
+    last = in_a_row[-1]
+    # 面板按这句的格式找原因（runner/failure.py），改字要两边一起改。
+    return (f"连续 {len(in_a_row)} 只取数失败，提前停下（扫到 {done}/{total} 只，没有保存结果）。"
+            f"最后一次的原因：{type(last).__name__}: {last}")
 
 
 def print_failures(failures: list[tuple[str, str]]) -> None:
@@ -123,9 +138,11 @@ def main() -> None:
     scan_cfg = settings.scan
     t0 = time.monotonic()
     started_at = datetime.now()
+    print("全市场扫描开始", flush=True)
 
     signals: list[dict] = []
     failures: list[tuple[str, str]] = []
+    in_a_row: list[Exception] = []
     counts = dict.fromkeys(SKIP_KEYS, 0)
     signal_symbols = 0
     with BaostockProvider() as provider:
@@ -158,7 +175,12 @@ def main() -> None:
                                                overlays=settings.overlays)
             except Exception as e:
                 failures.append((sym, f"{type(e).__name__}: {e}"))
+                in_a_row.append(e)
+                if stop := stop_early_reason(in_a_row, done=i, total=total):
+                    print_failures(failures)
+                    sys.exit(f"\n{stop}")
             else:
+                in_a_row.clear()
                 if skip is not None:
                     counts[skip] += 1
                 elif sigs:

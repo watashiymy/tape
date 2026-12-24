@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import socket
+import time
+from collections.abc import Callable
 from datetime import date
 
 import baostock as bs
 import pandas as pd
+from baostock.common import contants as bs_constants
+from baostock.common import context as bs_context
+from baostock.util import socketutil
 
 from quant.data.provider import DataProvider
 
@@ -12,6 +18,14 @@ _NUM_COLS = ["open", "high", "low", "close", "volume", "amount"]
 _EMPTY_COLS = _NUM_COLS + ["adj_factor", "trade_status", "is_st"]
 _MAINBOARD_PREFIXES = ("sh.60", "sz.00")
 _MIN_LISTED_NATURAL_DAYS = 400  # 约合 270 根 K 线，新股暖机用
+
+# 多少秒收不到任何数据就算断了，不是整个请求的时限：一直在来数据的慢请求不受影响。
+LOGIN_QUIET_S = 20.0
+QUERY_QUIET_S = 45.0
+# 清单与快照要等数据源先算完才开始回；实测清单分几次请求、合计最长 133 秒，快照单次最长 37 秒。
+BULK_QUIET_S = 120.0
+RECONNECT_WAITS_S = (5.0, 30.0)
+_NETWORK_ERROR = "10002007"
 
 
 def to_bs_code(symbol: str) -> str:
@@ -25,14 +39,72 @@ class BaostockError(RuntimeError):
     def __init__(self, code: str, msg: str):
         super().__init__(f"baostock 错误 {code}: {msg}")
         self.code = code
+        self.msg = msg
 
     @property
     def is_session_error(self) -> bool:
         return self.code in self.SESSION_CODES
 
 
+class SourceUnavailable(BaostockError):
+    """重新登录若干次之后仍然取不到，调用方不用再重试。"""
+
+
 class SnapshotInvalid(ValueError):
     pass
+
+
+class _Socket(socket.socket):
+    def recv(self, *args):
+        data = super().recv(*args)
+        # 对方断开后 recv 一直返回空串，baostock 的读取循环不认这个，会空转下去。
+        if not data:
+            raise ConnectionError("数据源断开了连接")
+        return data
+
+
+def _connect(_self, api_key: str) -> None:
+    bs_context.default_socket = None
+    host = (bs_constants.BAOSTOCK_VIP_SERVER_IP if api_key.startswith("bs-")
+            else bs_constants.BAOSTOCK_SERVER_IP)
+    sock = _Socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.settimeout(LOGIN_QUIET_S)
+    try:
+        sock.connect((host, bs_constants.BAOSTOCK_SERVER_PORT))
+    except OSError as e:
+        sock.close()
+        raise BaostockError(_NETWORK_ERROR, f"连接失败（{e}）") from e
+    bs_context.default_socket = sock
+
+
+_library_send = socketutil.send_msg
+
+
+def _send(msg: str) -> str:
+    """baostock 收发失败时只返回 None，翻页时会被当成「已经读完」，半截数据就混过去了。"""
+    reply = _library_send(msg)
+    if reply is None or not reply.strip():
+        _close_socket()
+        raise BaostockError(_NETWORK_ERROR, "网络接收错误")
+    return reply
+
+
+# baostock 没有设超时的入口，只能换掉它建连接和收发的两个函数。
+socketutil.SocketUtil.connect = _connect
+socketutil.send_msg = _send
+
+
+def _close_socket() -> None:
+    sock = getattr(bs_context, "default_socket", None)
+    if sock is not None:
+        sock.close()
+        bs_context.default_socket = None
+
+
+def _allow_quiet(seconds: float) -> None:
+    sock = getattr(bs_context, "default_socket", None)
+    if sock is not None:
+        sock.settimeout(seconds)
 
 
 def _check(rs) -> None:
@@ -78,20 +150,64 @@ def _filter_scan_universe(all_df: pd.DataFrame, basic_df: pd.DataFrame,
 
 
 class BaostockProvider(DataProvider):
+    def __init__(self):
+        self._online = False
+        self._gave_up = False
+
     def __enter__(self):
-        _check(bs.login())
+        # 这一行与下面重连那一行，面板靠它们显示阶段（runner/progress.py），改字要两边一起改。
+        print("正在连接数据源…", flush=True)
+        self._ask(lambda: None)
         return self
 
     def __exit__(self, *exc):
-        bs.logout()
+        if self._online:
+            _allow_quiet(LOGIN_QUIET_S)
+            try:
+                bs.logout()
+            except BaostockError:
+                pass
+        self._drop()
         return False
+
+    def _login(self) -> None:
+        _check(bs.login())
+        self._online = True
+
+    def _drop(self) -> None:
+        # 不能用 bs.logout()：它会在这条已经不回应的连接上再等一次。
+        _close_socket()
+        self._online = False
+
+    def _ask[T](self, query: Callable[[], T], quiet_s: float | None = None) -> T:
+        """连接断了就重新登录再问一遍：超时的那条连接里可能还有没读完的旧回应，接着用会张冠李戴。"""
+        # 已经放弃过一次就只试一遍，免得后面每个请求都再等满全部重试。
+        waits = () if self._gave_up else RECONNECT_WAITS_S
+        for attempt in range(len(waits) + 1):
+            try:
+                if not self._online:
+                    self._login()
+                _allow_quiet(QUERY_QUIET_S if quiet_s is None else quiet_s)
+                answer = query()
+            except BaostockError as e:
+                if not e.is_session_error:
+                    raise
+                self._drop()
+                if attempt == len(waits):
+                    self._gave_up = True
+                    raise SourceUnavailable(e.code, e.msg) from e
+                print(f"与数据源的连接中断（{e.msg}），{waits[attempt]:.0f} 秒后重连"
+                      f"（第 {attempt + 1}/{len(waits)} 次）", flush=True)
+                time.sleep(waits[attempt])
+            else:
+                self._gave_up = False
+                return answer
 
     def get_daily_bars(self, symbol: str, start: date, end: date) -> pd.DataFrame:
         code = to_bs_code(symbol)
-        rs = bs.query_history_k_data_plus(
+        df = self._ask(lambda: _fetch(bs.query_history_k_data_plus(
             code, _K_FIELDS, start_date=str(start), end_date=str(end),
-            frequency="d", adjustflag="3")  # 3 = 不复权
-        df = _fetch(rs)
+            frequency="d", adjustflag="3")))  # 3 = 不复权
         if df.empty:
             return pd.DataFrame(columns=_EMPTY_COLS,
                                 index=pd.DatetimeIndex([], name="date"))
@@ -104,19 +220,17 @@ class BaostockProvider(DataProvider):
         df["adj_factor"] = self._adj_factor_series(code, end).reindex(df.index, method="ffill").fillna(1.0)
         return df[_EMPTY_COLS]
 
-    @staticmethod
-    def _adj_factor_series(code: str, end: date) -> pd.Series:
+    def _adj_factor_series(self, code: str, end: date) -> pd.Series:
         # 因子只在除权日有记录，必须从上市起取再 ffill；从查询区间起取会漏掉之前的累积值。
         # backAdjustFactor 本身就是累积值，不用再累乘。
-        rs = bs.query_adjust_factor(code=code, start_date="1990-01-01", end_date=str(end))
-        return _factors_to_series(_fetch(rs))
+        return _factors_to_series(self._ask(lambda: _fetch(
+            bs.query_adjust_factor(code=code, start_date="1990-01-01", end_date=str(end)))))
 
     def get_index_daily(self, index_code: str, start: date, end: date) -> pd.DataFrame:
         code = "sh." + index_code if index_code.startswith("0") else index_code
-        rs = bs.query_history_k_data_plus(
+        df = self._ask(lambda: _fetch(bs.query_history_k_data_plus(
             code, "date,close", start_date=str(start), end_date=str(end),
-            frequency="d", adjustflag="3")
-        df = _fetch(rs)
+            frequency="d", adjustflag="3")))
         if df.empty:
             raise ValueError(f"指数 {index_code} 在 {start}~{end} 无数据（检查代码前缀是否为 sh./sz.）")
         df["date"] = pd.to_datetime(df["date"])
@@ -125,20 +239,22 @@ class BaostockProvider(DataProvider):
         return df
 
     def get_all_symbols(self, as_of: date) -> pd.DataFrame:
-        all_df = _fetch(bs.query_all_stock(day=str(as_of)))
+        all_df = self._ask(lambda: _fetch(bs.query_all_stock(day=str(as_of))), BULK_QUIET_S)
         if all_df.empty:
             raise ValueError(f"query_all_stock({as_of}) 返回空：{as_of} 非交易日，"
                              "或当日清单尚未更新（约 17:30 后可用）")
-        basic_df = _fetch(bs.query_stock_basic())
+        basic_df = self._ask(lambda: _fetch(bs.query_stock_basic()), BULK_QUIET_S)
         return _filter_scan_universe(all_df, basic_df, as_of)
 
     def get_trade_calendar(self, start: date, end: date) -> list[date]:
-        rs = bs.query_trade_dates(start_date=str(start), end_date=str(end))
-        df = _fetch(rs)
+        df = self._ask(lambda: _fetch(
+            bs.query_trade_dates(start_date=str(start), end_date=str(end))))
         trading = df[df["is_trading_day"] == "1"]
         return [d.date() for d in pd.to_datetime(trading["calendar_date"])]
 
     def get_market_snapshot(self, day: date) -> pd.DataFrame:
+        # 这里只超时、不重连：run_market_breadth.py 自己会重新登录，两层都重试会乘起来。
+        _allow_quiet(BULK_QUIET_S)
         df = _fetch(bs.query_daily_history_k_AStock(date=str(day)))
         if df.empty:
             return pd.DataFrame(columns=SNAPSHOT_COLUMNS)

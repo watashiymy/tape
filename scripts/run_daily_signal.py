@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from quant import market
 from quant.config import load_settings
-from quant.data.baostock_provider import BaostockProvider
+from quant.data.baostock_provider import BaostockProvider, SourceUnavailable
 from quant.data.cache import BarCache
 from quant.data.service import DataService
 from quant.journal import pnl, store
@@ -79,6 +79,9 @@ def refresh_holdings(service: DataService, pool: Sequence[str], start: date) -> 
         try:
             service.get_bars(symbol, start)
             updated.append(symbol)
+        except SourceUnavailable as e:
+            print(f"[warn] {symbol}: 持仓行情没更新：{e}；数据源连不上，其余持仓不再试")
+            break
         except Exception as e:
             print(f"[warn] {symbol}: 持仓行情没更新：{type(e).__name__}: {e}")
     if updated:
