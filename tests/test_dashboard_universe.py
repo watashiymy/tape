@@ -482,7 +482,7 @@ def test_picking_a_symbol_and_adding_it_writes_the_config(tmp_path, fake_provide
     at = _at(tmp_path)
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
 
-    at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团")
+    at = at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团").run()
     at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
 
     assert not at.exception, at.exception
@@ -618,7 +618,7 @@ def test_the_add_box_reports_the_rollback_instead_of_crashing_the_page(tmp_path,
     before = path.read_bytes()
     at = _at(tmp_path)
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
-    at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团")
+    at = at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团").run()
     _break_the_write_check(monkeypatch)
 
     at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
@@ -673,7 +673,7 @@ def test_adding_from_the_search_box_leaves_settings_yaml_byte_identical(tmp_path
     at = _at(tmp_path)
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
 
-    at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团")
+    at = at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团").run()
     at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
 
     assert not at.exception, at.exception
