@@ -215,6 +215,7 @@ def test_status_line_shows_closed_with_the_data_date(tmp_path):
     status = _status(at)
     assert "已收盘" in status and _fixture_day().isoformat() in status
     assert "qd-pill-idle" in status
+    assert status.startswith('<div class="qd-section">指数行情'), "状态说的是指数行情，要写在它的小标题里"
 
 
 def test_unknown_state_shows_the_data_date_not_a_clock_time(tmp_path, monkeypatch):

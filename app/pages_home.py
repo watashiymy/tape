@@ -93,7 +93,7 @@ def _hint(cal: Calendar | None) -> date | None:
                                       live.STORE.last_trade_date, today=now.date())
 
 
-def _status(decision: Decision, snap: live.LiveSnapshot) -> None:
+def _status(decision: Decision, snap: live.LiveSnapshot) -> str:
     text = guide.HOME_STATE_TEXT[decision.state.value]
     q = snap.quotes
     m = snap.minutes.get("sh000001")
@@ -111,8 +111,8 @@ def _status(decision: Decision, snap: live.LiveSnapshot) -> None:
         text += f" · {q.ts:%H:%M:%S}"
     last_point = datetime.combine(m.trade_date, m.points[-1][0]) if has_points else None
     stale = session.is_stale(market.now(), decision.state, last_point, q.ts if q else None)
-    st.html(theme.status_line(text, running=session.is_live(decision.state),
-                              extra=guide.HOME_STALE if stale else ""))
+    return theme.status_line(text, running=session.is_live(decision.state),
+                             extra=guide.HOME_STALE if stale else "")
 
 
 def _fallback_note(block: live.Block) -> str:
@@ -126,8 +126,8 @@ def _fallback_note(block: live.Block) -> str:
     return guide.HOME_FALLBACK.format(stamp=stamp)
 
 
-def _index_cards(snap: live.LiveSnapshot) -> None:
-    st.html(theme.section(guide.HOME_INDEX_TITLE, help=guide.HOME_SECTION_HELP["index"]))
+def _index_cards(snap: live.LiveSnapshot, status: str) -> None:
+    st.html(theme.section(guide.HOME_INDEX_TITLE, status, help=guide.HOME_SECTION_HELP["index"]))
     if snap.quotes is None:
         st.caption(guide.HOME_UNAVAILABLE)
         return
@@ -206,8 +206,7 @@ def _render_live(expected_interval: int, expected_key: str) -> None:
             st.session_state[RERUN_GUARD] = True
             st.rerun()
     st.session_state.pop(RERUN_GUARD, None)
-    _status(decision, snap)
-    _index_cards(snap)
+    _index_cards(snap, _status(decision, snap))
     _turnover(snap)
     _breadth_and_thermo(snap, decision)
 

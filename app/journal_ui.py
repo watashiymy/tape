@@ -883,8 +883,9 @@ def matches_table(matches: Iterable) -> pd.DataFrame:
 def matches_columns() -> dict:
     money = ("成本", "卖出净额", "盈亏")
     columns = {name: st.column_config.TextColumn(name, width="small")
-               for name in ("卖出日", "代码", "名称", "建仓来源", "买入日",
-                            "买入记录号", "卖出记录号")}
+               for name in ("代码", "名称", "建仓来源", "买入记录号", "卖出记录号")}
+    for name in ("卖出日", "买入日"):
+        columns[name] = st.column_config.TextColumn(name, width=95)
     columns["股数"] = st.column_config.NumberColumn("股数", format="localized",
                                                    alignment="right")
     for name in money:

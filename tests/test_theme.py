@@ -611,9 +611,19 @@ def test_help_dot_css_rules():
 
 
 def test_stat_card_without_help_is_byte_identical():
-    want = ('<div class="qd-card"><div class="qd-card-label">涨停</div>'
-            f'<div class="qd-card-value" style="color: {theme.UP}">51</div></div>')
+    want = ('<div class="qd-card"><div class="qd-card-label">涨停</div><div class="qd-card-fit">'
+            f'<div class="qd-card-value" style="color: {theme.UP}">51</div></div></div>')
     assert theme.stat_card("涨停", "51", color=theme.UP) == want
+
+
+def test_card_value_shrinks_with_the_card_instead_of_running_into_the_next_one():
+    rules = dict(_css_rule_pairs())
+    assert "container-type: inline-size" in rules[".qd-card-fit"]
+    assert "container-type" not in rules[".qd-card"]
+    size = re.search(r"font-size: min\(1\.35rem, (\d+)cqi\)", rules[".qd-card-value"])
+    assert size, rules[".qd-card-value"]
+    chars = len("13316.97")
+    assert chars * 0.6 * int(size.group(1)) <= 100, "等宽字体一个字宽 0.6em，五位数的指数要放得下"
 
 
 def test_stat_card_help_dot_sits_inside_the_label():

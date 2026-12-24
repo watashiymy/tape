@@ -423,10 +423,14 @@ CSS = f"""@import url("{FONT_IMPORT}");
   color: var(--qd-muted);
   white-space: nowrap;
 }}
+/* 只包住数值：放到整张卡上的话，有的浏览器里「？」提示框会被旁边的卡盖住。 */
+.qd-card-fit {{
+  container-type: inline-size;
+}}
 .qd-card-value {{
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 1.35rem;
+  font-size: min(1.35rem, 20cqi);
   font-weight: 500;
   line-height: 1.2;
   color: var(--qd-text);
@@ -493,10 +497,9 @@ CSS = f"""@import url("{FONT_IMPORT}");
   color: var(--qd-muted);
 }}
 .qd-status {{
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 0.2rem 0 0.6rem;
 }}
 /* 字体、字距都要写明：圆点会放进不同字体的标题里，不写就会继承过来。 */
 .qd-help-dot {{
@@ -835,7 +838,8 @@ def stat_card(label: str, value: str, *, sub: str | tuple[str, ...] = "", color:
     if label or value:
         dot = help_dot(help, align=help_align) if (help and label) else ""
         parts.append(f'<div class="qd-card-label">{_esc(label)}{dot}</div>')
-        parts.append(f'<div class="qd-card-value"{"" if any(subs) else style}>{_esc(value)}</div>')
+        parts.append(f'<div class="qd-card-fit"><div class="qd-card-value"{"" if any(subs) else style}>'
+                     f'{_esc(value)}</div></div>')
     for s in subs:
         if s:
             parts.append(f'<div class="qd-card-sub"{style}>{_esc(s)}</div>')
@@ -850,7 +854,7 @@ def stat_card(label: str, value: str, *, sub: str | tuple[str, ...] = "", color:
 def status_line(text: str, *, running: bool, extra: str = "") -> str:
     kind = "running" if running else "idle"
     tail = pill(extra, "idle") if extra else ""
-    return f'<div class="qd-status">{pill(text, kind)}{tail}</div>'
+    return f'<span class="qd-status">{pill(text, kind)}{tail}</span>'
 
 
 def inject() -> None:

@@ -1437,6 +1437,11 @@ def test_the_weights_take_the_whole_row_until_there_is_a_curve(tmp_path):
     assert order[0] is weights, "那句话在持仓占比的下面"
 
 
+@pytest.mark.parametrize("name", ["卖出日", "买入日"])
+def test_the_dates_in_the_closed_trades_table_are_not_cut_off(name):
+    assert jui.matches_columns()[name]["width"] >= 95, "再窄一点，年月日就只剩前半截"
+
+
 def test_an_unmatched_sell_does_not_count_as_a_closed_trade(tmp_path):
     root = _root(tmp_path)
     _journal(root, _buy(), _sell(symbol="600036", name="招商银行"))
