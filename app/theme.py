@@ -130,6 +130,13 @@ CSS = f"""@import url("{FONT_IMPORT}");
   line-height: 1.25;
   color: var(--qd-text);
 }}
+.qd-metric-sub {{
+  font-family: var(--qd-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--qd-muted);
+}}
 .qd-num {{
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
@@ -615,14 +622,15 @@ def section(title: str, pill_html: str = "", *, help: str = "", help_align: str 
     return f'<div class="qd-section">{_esc(title)}{dot}{right}</div>'
 
 
-def metric(label: str, value: str, color: str | None = None) -> str:
+def metric(label: str, value: str, color: str | None = None, *, subs: tuple[str, ...] = ()) -> str:
     style = ""
     if color is not None:
         if color not in _INLINE_COLORS:
             raise ValueError(f"内联色值必须来自色板，收到 {color!r}")
         style = f' style="color: {color}"'
     return (f'<div class="qd-metric"><div class="qd-metric-label">{_esc(label)}</div>'
-            f'<div class="qd-metric-value"{style}>{_esc(value)}</div></div>')
+            f'<div class="qd-metric-value"{style}>{_esc(value)}</div>'
+            + "".join(f'<div class="qd-metric-sub">{_esc(s)}</div>' for s in subs) + "</div>")
 
 
 def flow(steps) -> str:

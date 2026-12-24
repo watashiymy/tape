@@ -259,8 +259,8 @@ def test_runs_overview_is_arrow_compatible_when_only_some_runs_have_a_snapshot(t
     at = _page(tmp_path, "回测报告")
     assert not at.exception, at.exception
     overview = at.get("dataframe")[0].value
-    assert set(overview["标的数"]) == {"2", fmt.MISSING}, overview["标的数"].tolist()
-    assert all(isinstance(v, str) for v in overview["标的数"])
+    assert set(overview["股票"]) == {"A 组 · 2 只", fmt.MISSING}, overview["股票"].tolist()
+    assert all(isinstance(v, str) for v in overview["股票"])
     pa.Table.from_pandas(overview)
 
 

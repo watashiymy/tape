@@ -340,7 +340,7 @@ def test_runs_overview_gets_a_short_help_line_above_it(tmp_path):
     at = _page(tmp_path, "回测报告")
     lines = [h for h in _htmls(at) if 'class="qd-help-line"' in h]
     assert lines == [theme.help_line(guide.TABLE_HELP_LABEL, guide.TABLE_HINTS["runs"])], lines
-    assert "不是「当时关着」" in guide.TABLE_HINTS["runs"] and "标的数" in guide.TABLE_HINTS["runs"]
+    assert "不是「当时关着」" in guide.TABLE_HINTS["runs"] and "组号相同" in guide.TABLE_HINTS["runs"]
     assert guide.TABLE_HINTS["runs"] not in _hint_texts(at)
 
 

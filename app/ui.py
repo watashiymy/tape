@@ -111,13 +111,16 @@ def page_head(page: str, *, help_center: bool = True) -> None:
 
 
 def metric_grid(metrics: dict, per_row: int = 4) -> None:
+    if versus := fmt.versus_text(metrics):
+        st.html(theme.notice(versus, help=guide.RUNS_BENCHMARK_HELP))
     items = list(fmt.METRIC_LABELS.items())
     for start in range(0, len(items), per_row):
         row = items[start:start + per_row]
         for col, (key, label) in zip(st.columns(per_row), row):
             value = metrics.get(key)
             col.html(theme.metric(label, fmt.fmt_metric(key, value),
-                                  fmt.metric_color(key, value)))
+                                  fmt.metric_color(key, value),
+                                  subs=fmt.benchmark_lines(metrics, key)))
 
 
 def data_table(df: pd.DataFrame, config: dict, empty_text: str, *,
@@ -130,7 +133,7 @@ def data_table(df: pd.DataFrame, config: dict, empty_text: str, *,
         st.html(theme.help_line(guide.TABLE_HELP_LABEL, help))
     data = fmt.direction_styler(df, color_columns) if color_columns else df
     st.dataframe(data, width="stretch", column_config=config, hide_index=True,
-                 height=height)
+                 height=height, placeholder=fmt.MISSING)
 
 
 # 表格自带的工具条浮出来时会高过表格顶边 2.65rem（42.4 像素，streamlit 1.61 量的），盖住正上方靠右的控件。
@@ -200,14 +203,24 @@ def list_runs() -> list[Path]:
                   key=_run_key, reverse=True)
 
 
-def run_symbols(run: Path) -> list[str]:
+def run_snapshot(run: Path) -> dict:
     try:
         snapshot = json.loads((run / "config_snapshot.json").read_text(encoding="utf-8"))
-        universe = [str(s) for s in snapshot.get("universe") or []]
-        if universe:
-            return sorted(universe)
     except (ValueError, OSError):
-        pass
+        return {}
+    return snapshot if isinstance(snapshot, dict) else {}
+
+
+def run_titles(runs: list[Path]) -> dict[Path, str]:
+    snapshots = {run: run_snapshot(run) for run in runs}
+    groups = fmt.pool_groups(snapshots[run] for run in reversed(runs))
+    return {run: fmt.run_title(run.name, snap, groups) for run, snap in snapshots.items()}
+
+
+def run_symbols(run: Path) -> list[str]:
+    universe = [str(s) for s in run_snapshot(run).get("universe") or []]
+    if universe:
+        return sorted(universe)
     # 早期的回测目录没有配置快照，只能从 kline_*.html 的文件名取代码。
     return sorted({p.stem.replace("kline_", "") for p in run.glob("kline_*.html")})
 
@@ -377,13 +390,16 @@ def _bar_idle(job_names: tuple[str, ...], was_busy: str) -> None:
     _bar(job_names)
 
 
-_OVERVIEW_COLUMNS = ("策略", "跑的时间", "标的数", "趋势过滤", "ATR止损",
-                     "总收益", "最大回撤", "夏普", "交易次数")
+# 参数那一列很宽，收益要排在它前面，否则 1024 宽下看不到收益。
+_OVERVIEW_COLUMNS = ("策略", "跑的时间", "股票", "总收益", "同期等权持有", "参数", "趋势过滤",
+                     "ATR止损", "最大回撤", "夏普", "交易次数")
 
 
 def runs_overview(runs: list[Path]) -> pd.DataFrame:
+    snapshots = {run: run_snapshot(run) for run in runs}
+    groups = fmt.pool_groups(snapshots[run] for run in reversed(runs))
     rows = []
-    for run in runs:
+    for run, snap in snapshots.items():
         row = dict.fromkeys(_OVERVIEW_COLUMNS, fmt.MISSING)
         m = RUN_STAMP.search(run.name)
         row["策略"] = strategy_label(run.name[:m.start()]) if m else run.name
@@ -396,18 +412,12 @@ def runs_overview(runs: list[Path]) -> pd.DataFrame:
                          ("夏普", "sharpe"), ("交易次数", "n_trades")):
             if key in metrics:
                 row[col] = fmt.fmt_metric(key, metrics[key])
-        try:
-            snap = json.loads((run / "config_snapshot.json").read_text(encoding="utf-8"))
-        except (ValueError, OSError):
-            snap = {}
-        if snap.get("universe"):
-            # 转成字符串：这一列还会有 —，数字与字符串混在一列里 Arrow 转不了。
-            row["标的数"] = str(len(snap["universe"]))
-        overlays = snap.get("overlays") or {}
-        for col, key in (("趋势过滤", "trend_filter"), ("ATR止损", "atr_stop")):
-            cfg = overlays.get(key)
-            # 早期快照没有 overlays 段：这两列留着 —，写成「关」就是替它编了一个设置。
-            if isinstance(cfg, dict) and "enabled" in cfg:
-                row[col] = "开" if cfg["enabled"] else "关"
+        hold = (metrics.get("benchmarks") or {}).get("hold")
+        if hold:
+            row["同期等权持有"] = fmt.fmt_metric("total_return", hold["total_return"])
+        row["股票"] = fmt.run_pool_text(snap, groups)
+        row["参数"] = fmt.run_params_text(run.name, snap)
+        row["趋势过滤"] = fmt.run_overlay_text(snap, "trend_filter")
+        row["ATR止损"] = fmt.run_overlay_text(snap, "atr_stop")
         rows.append(row)
     return pd.DataFrame(rows, columns=list(_OVERVIEW_COLUMNS))

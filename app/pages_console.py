@@ -79,7 +79,8 @@ def _result_metrics(dir_str: str) -> None:
     except (ValueError, OSError):
         st.warning("结果暂时读不出来，可能还在写入；稍后刷新试试。")
         return
-    st.caption(fmt.run_label(Path(dir_str).name))
+    run = ui.resolve(dir_str)
+    st.caption(ui.run_titles([*ui.list_runs(), run])[run])
     ui.metric_grid(metrics)
 
 
