@@ -56,6 +56,7 @@ CONSOLE_START: dict[str, str] = {"market_scan": "开始扫描", "daily_signal": 
 CONSOLE_TRIAL_LABEL = _f("试跑 {trial_limit} 只")
 CONSOLE_RESULT = "本次结果"
 CONSOLE_LOG = "运行日志"
+CONSOLE_AUTO_TITLE = "收盘后自动跑"
 
 
 @dataclass(frozen=True)
@@ -92,7 +93,7 @@ _WORKFLOW = _f("""1. **收盘之后**再跑。当日行情约 **{data_ready}** �
 3. 扫完在卡片的「{result}」里直接看信号表，或去「信号」页页尾看。**核对标题里的扫描日期**
    是不是你要的那天（停牌日、忘跑的日子最容易把上周的当成今天的）。
 4. 挑出想跟的票 → 在扫描表那一行点 **＋**（或去「信号池」页搜名字加）。改动立即生效。
-5. 此后**每个交易日**收盘后跑一次「信号跟踪」，买卖提示都从这里出。持仓的收盘价也在这时更新，
+5. 此后**每个交易日**收盘后跑一次「信号跟踪」（在「任务控制台」打开「收盘后自动跑」就不用每天点），买卖提示都从这里出。持仓的收盘价也在这时更新，
    跌破计划止损价的会列在首页最上面。
 6. 改了策略参数就跑一次「回测」，看这套参数在历史上是什么形状。
 
@@ -384,7 +385,6 @@ CONSOLE_START_HELP: dict[str, str] = {
 CONSOLE_PARAM_PLACEHOLDER: dict[tuple[str, str], str] = {
     ("market_scan", "limit"): "留空 = 全量",
 }
-CONSOLE_AUTO_TITLE = "收盘后自动跑"
 CONSOLE_AUTO_OFF = _f("每个交易日 {safe_time} 跑信号跟踪和全市场扫描，有事才发通知。"
                       "打开后会在这台电脑上装一个后台定时项，关掉就删除。")
 CONSOLE_AUTO_HELP = _f("""**收盘后自动跑**——到点替你点那两个开始按钮。

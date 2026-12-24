@@ -41,6 +41,10 @@ def test_the_time_on_the_page_is_the_time_in_the_schedule():
     assert guide.FACTS["safe_time"] == autorun.RUN_AT.strftime("%H:%M")
 
 
+def test_the_manual_names_the_switch_as_it_is_on_the_page():
+    assert f"「{guide.CONSOLE_AUTO_TITLE}」" in guide.section("workflow").body
+
+
 def test_only_the_two_after_close_jobs_run_and_the_signals_come_first():
     assert autorun.JOB_NAMES == ("daily_signal", "market_scan")
     assert set(autorun.JOB_NAMES) <= set(jobs.JOBS)
