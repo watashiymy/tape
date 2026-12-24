@@ -3,6 +3,7 @@ import importlib.util
 import pandas as pd
 import pytest
 import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
 from streamlit.testing.v1 import AppTest
 
 from quant.signal import scan_meta
@@ -68,6 +69,8 @@ def _load_signals_page(tmp_path, monkeypatch):
     monkeypatch.setattr(st, "dataframe",
                         lambda df, *a, **k: frames.append(getattr(df, "data", df)))
     monkeypatch.setattr(st, "html", lambda body, *a, **k: sections.append(str(body)))
+    monkeypatch.setattr(DeltaGenerator, "html",
+                        lambda self, body, *a, **k: sections.append(str(body)))
     spec = importlib.util.spec_from_file_location("dashboard_scan_scope", dashboard)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)

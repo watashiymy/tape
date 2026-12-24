@@ -392,9 +392,11 @@ def test_scan_table_gets_column_config_and_direction_colors(tmp_path, monkeypatc
         encoding="utf-8")
     (data, kwargs), = _captured_tables(tmp_path, "信号", monkeypatch)
     assert set(kwargs["column_config"]) == (
-        set(fmt.scan_column_config()) | {app_module("journal_ui").RECORD_COLUMN})
+        set(fmt.scan_column_config()) | {app_module("journal_ui").RECORD_COLUMN,
+                                         app_module("chart_link").COLUMN})
     data._compute()
-    assert dict(data.ctx[(0, 5)]) == {"color": fmt.DOWN}, "跌 -5.09% 应是绿的"
+    column = data.data.columns.get_loc("pct_chg")
+    assert dict(data.ctx[(0, column)]) == {"color": fmt.DOWN}, "跌 -5.09% 应是绿的"
     assert data.data["symbol"].tolist() == ["000020"], "前导零仍不许被吃掉"
 
 
@@ -406,8 +408,9 @@ def test_signal_table_gets_the_signal_column_config(tmp_path, monkeypatch):
         encoding="utf-8")
     (data, kwargs), = _captured_tables(tmp_path, "信号", monkeypatch)
     assert set(kwargs["column_config"]) == (
-        set(fmt.signal_column_config()) | {app_module("journal_ui").RECORD_COLUMN})
-    assert data["symbol"].tolist() == ["000333"]
+        set(fmt.signal_column_config()) | {app_module("journal_ui").RECORD_COLUMN,
+                                           app_module("chart_link").COLUMN})
+    assert data.data["symbol"].tolist() == ["000333"]
 
 
 def test_scan_block_title_is_a_serif_section_with_the_date(tmp_path):
