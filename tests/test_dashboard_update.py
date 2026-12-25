@@ -16,7 +16,7 @@ from quant.market.breadth import COLUMNS
 from quant.market.store import MarketStore
 from quant.runner import autorun, process
 from tests.conftest import (APP_DIR, PAGE_URL_PATHS, app_module, copy_app, element_path, goto_page,
-                            sits_on_the_right)
+                            path_to_element, sits_on_the_right)
 from tests.test_autorun import _hold
 from tests.test_dashboard_console import _fake_run
 
@@ -241,17 +241,28 @@ def test_every_page_offers_it_in_the_same_place(root):
         assert not at.exception, at.exception
         assert at.button("update_start").label == "更新 · 约 20 分钟", page
         assert "数据截至 09-17" in _status(at) and sits_on_the_right(at, "update_start"), page
-        assert _title_row(at, "update_start")[:3] == ["qd-head", "qd-head-status", "update_start"], page
+        assert _title_row(at, "update_start")[:4] == ["qd-head", "empty", "qd-head-status", "update_start"], page
 
 
 def test_what_replaces_a_clicked_button_never_shows_up_under_the_cursor(root, chain_elsewhere):
     _all(root, THU)
-    assert _title_row(_open(root), "update_start") == ["qd-head", "qd-head-status", "update_start", "page_link"]
+    assert _title_row(_open(root), "update_start") == ["qd-head", "empty", "qd-head-status", "update_start",
+                                                       "page_link"]
     chain_elsewhere(_runs(root), "market_scan")
     _fake_run(root, "market_scan", "running", log=HALFWAY)
     at = _open(root)
-    assert _title_row(at, "update_stop") == ["qd-head", "update_stop", "qd-head-status", "page_link"]
+    assert _title_row(at, "update_stop") == ["qd-head", "update_stop", "qd-head-status", "empty", "page_link"]
     assert "update_start" not in _keys(at)
+
+
+def test_the_help_link_keeps_its_place_when_there_is_no_button(root):
+    """一挪位，整页重跑时旧的还没撤，会闪出两个「帮助中心」。"""
+    _all(root, FRI)
+    at = _open(root)
+    link = next(e for e in at.get("page_link") if e.proto.label == "帮助中心")
+    row = path_to_element(at, link)[-1]
+    assert [i for i, e in row.children.items() if e is link] == [4], list(row.children.values())
+    assert not _keys(at) & {"update_start", "update_stop"}
 
 
 @pytest.mark.parametrize("page, idle, busy", [(HOME, 30.0, 2.0), (ENTRY, 5.0, 5.0)])
