@@ -27,6 +27,7 @@ SUBMIT_KEY = "journal_import_submit"
 
 # 不用「自主决策」：文件里看不出是照信号做的还是自己决定的，记成它就混进来源对比里了。
 DEFAULT_SOURCE = "other"
+SOURCE_WIDTH = 200
 
 STATUS_COLUMN = "状态"
 STATUS_LABELS = {importer.NEW: "会导入", importer.EXISTS: "已经有了"}
@@ -113,7 +114,7 @@ def _last_session(today: date) -> date:
 
 
 def _preview(found: importer.Preview) -> list[dict]:
-    st.html(theme.notice(summary(found), help=guide.JOURNAL_IMPORT_FOUND_HELP, plain=True))
+    st.html(theme.notice(summary(found), help=guide.JOURNAL_IMPORT_FOUND_HELP, plain=not found.broken))
     if broken := broken_rows(found.broken):
         st.html(theme.record_lines(broken))
     if careful := careful_rows(found.lines):
@@ -126,13 +127,11 @@ def _preview(found: importer.Preview) -> list[dict]:
         return []
     if found.estimated:
         st.html(theme.notice(guide.JOURNAL_IMPORT_ESTIMATED.format(names="和".join(found.estimated))))
-    _, rest = st.columns([26, 25], vertical_alignment="bottom")
-    source_column, action = rest.columns(2, vertical_alignment="bottom")
-    source = source_column.selectbox(
-        journal_ui.LOG_LABELS["source"], list(schema.SOURCES), format_func=journal_ui.SOURCE_LABELS.get,
-        index=list(schema.SOURCES).index(DEFAULT_SOURCE), key=SOURCE_KEY,
-        help=guide.JOURNAL_IMPORT_SOURCE_HELP)
-    with action.container(horizontal=True, horizontal_alignment="right"):
+    with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="bottom"):
+        source = st.selectbox(
+            journal_ui.LOG_LABELS["source"], list(schema.SOURCES), format_func=journal_ui.SOURCE_LABELS.get,
+            index=list(schema.SOURCES).index(DEFAULT_SOURCE), key=SOURCE_KEY,
+            help=guide.JOURNAL_IMPORT_SOURCE_HELP, width=SOURCE_WIDTH)
         clicked = st.button(guide.JOURNAL_IMPORT_DO.format(n=len(fresh)), key=SUBMIT_KEY, type="primary",
                             icon=":material/playlist_add:")
     return [{**record, "source": source} for record in fresh] if clicked else []

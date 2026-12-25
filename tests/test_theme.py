@@ -185,14 +185,26 @@ def test_dashboard_has_no_hardcoded_hex_colors():
     assert found == [], f"dashboard.py 里有裸写色值: {found}"
 
 
+# 唯一的例外：提示条原来的位置正好盖住右上角的「更新」，框架又不给位置选项。
+# 只许挪位置：框架哪天改了类名，最多是提示条回到老地方。
+TOAST = ".stToastContainer"
+
+
 def test_css_only_targets_our_own_qd_classes():
     selectors = [s.strip() for group in SELECTOR.findall(theme.CSS)
                  for s in group.split(",")]
     assert selectors, "CSS 里一条规则都没解析出来（正则或 CSS 排版有问题）"
     for sel in selectors:
         head = sel.split()[0]
-        assert head == ":root" or head.startswith(".qd-"), \
+        assert head in (":root", TOAST) or head.startswith(".qd-"), \
             f"选择器 {sel!r} 不是我们自己的 .qd-* 容器"
+
+
+def test_messages_that_pop_up_are_only_moved_out_of_the_corner():
+    rules = [body for head, body in _RULE.findall(theme.CSS) if TOAST in head]
+    assert len(rules) == 1 and theme.CSS.count(TOAST) == 1, rules
+    said = dict(line.strip().rstrip(";").split(": ") for line in rules[0].strip().splitlines())
+    assert said == {"top": "0.25rem", "right": "auto", "left": "50%", "transform": "translateX(-50%)"}
 
 
 def test_css_never_mentions_streamlit_internals():

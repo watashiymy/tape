@@ -100,6 +100,13 @@ CSS = f""":root {{
   gap: 0.2rem;
   white-space: nowrap;
 }}
+/* 提示条原来在右上角，正好盖住「更新」。框架不给位置选项，所以破例写它的类名。 */
+.stToastContainer {{
+  top: 0.25rem;
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}}
 .qd-section {{
   font-family: var(--qd-serif);
   font-size: 1.05rem;

@@ -8,7 +8,7 @@ from quant import market
 from quant.journal import importer, store
 from quant.market.store import MarketStore
 from tests import broker_files
-from tests.conftest import app_module, element_slot, goto_page, sits_on_the_right
+from tests.conftest import app_module, element_path, element_slot, goto_page, sits_on_the_right
 from tests.test_dashboard_journal import (PAGE, REPORT_PAGE, TODAY, _Browser, _answer, _ask_restore, _buy, _cache,
                                           _dialog, _dialog_text, _guide, _journal, _log_table_index, _page,
                                           _page_order, _pending_notes, _restore, _root, _sell, _toasts,
@@ -213,6 +213,8 @@ def test_what_cannot_be_read_or_is_not_a_trade_is_spelled_out(tmp_path):
     said = _said(at)
     assert "2 条读不懂" in said and "跳过 3 条不是成交的：银行转证券 2、利息归本 1。" in said, said
     assert "第 4、5 行：「00700」不是 A 股的 6 位代码" in said, "同一个原因的合成一行说"
+    assert '<div class="qd-notice">' in said, "有读不懂的，要人去看一眼，用警告色"
+    assert '<div class="qd-notice qd-notice-plain">' in _said(_choose(at, _csv(*BOTH_NEW))), "都读懂了，只是陈述"
 
 
 def test_rows_worth_a_second_look_are_listed_with_the_reason(tmp_path):
@@ -455,6 +457,8 @@ def test_the_import_button_is_on_the_right_after_the_source(tmp_path):
     _journal(root, _buy())
     at = _choose(_page(root), _csv(*BOTH_NEW))
     assert sits_on_the_right(at, _iui().SUBMIT_KEY)
+    assert "column" not in [getattr(e, "type", "") for e in element_path(at, _iui().SUBMIT_KEY)], \
+        "放进分栏里，窗口窄的时候两位数的「导入 12 条」会被切掉"
     order = _page_order(at)
     assert order.index(_iui().SOURCE_KEY) < order.index(_iui().SUBMIT_KEY)
 
