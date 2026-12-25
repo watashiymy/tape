@@ -11,7 +11,7 @@ import pandas as pd
 
 from quant.config import OverlaysCfg
 from quant.indicators import atr, ma, rolling_high, rolling_low
-from quant.report import palette
+from quant.report import fmt, palette
 from quant.signal.state import state_of
 from quant.strategy.base import Strategy
 from quant.strategy.donchian import Donchian
@@ -72,6 +72,16 @@ def price_text(price: float) -> str:
 
 def deal_text(day: date | str, shares: float, price: float) -> str:
     return f"{pd.Timestamp(day):%Y-%m-%d}　{shares:,.0f} 股 @ {price_text(price)}"
+
+
+def run_marks(trades: Iterable) -> list[Mark]:
+    """一次回测的成交：引擎给的 Trade，或者 trades.csv 的行。较早的回测没有记卖出原因。"""
+    out = []
+    for t in trades:
+        why = fmt.EXIT_LABELS.get(getattr(t, "exit_reason", None))
+        text = deal_text(t.date, t.shares, t.price) + (f"　{why}" if why else "")
+        out.append(Mark(pd.Timestamp(t.date), t.action, "run", text))
+    return out
 
 
 def strategy_view(df: pd.DataFrame, strategy: Strategy, overlays: OverlaysCfg) -> StrategyView:

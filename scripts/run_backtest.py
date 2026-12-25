@@ -17,7 +17,7 @@ from quant.config import OverlaysCfg, Settings, load_default_universe, load_sett
 from quant.data.baostock_provider import BaostockProvider
 from quant.data.cache import BarCache
 from quant.data.service import DataService
-from quant.report import kline
+from quant.report import kline, palette
 from quant.report.charts import equity_chart
 from quant.report.metrics import benchmark_metrics, compute_metrics, same_period
 from quant.runner import jobs
@@ -103,8 +103,7 @@ def _symbols_arg(text: str) -> tuple[str, ...]:
 def write_klines(run_dir: Path, trades: list[Trade], bars: dict[str, pd.DataFrame],
                  views: dict[str, kline.StrategyView]) -> None:
     for sym, view in views.items():
-        marks = [kline.Mark(t.date, t.action, "run", kline.deal_text(t.date, t.shares, t.price))
-                 for t in trades if t.symbol == sym]
+        marks = kline.run_marks(t for t in trades if t.symbol == sym)
         spec = kline.spec(bars[sym], key=sym, view=view, marks=marks)
         (run_dir / f"kline_{sym}.html").write_text(
             kline.page(spec, f"{sym} {view.label}", KLINE_ASSETS), encoding="utf-8")
@@ -125,7 +124,10 @@ def write_run_outputs(run_dir: Path, metrics: dict, result: BacktestResult,
         run_dir / "open_trades.csv", index=False)
     pd.DataFrame(result.skipped, columns=SKIPPED_COLUMNS).to_csv(
         run_dir / "skipped.csv", index=False)
-    equity_chart(result.equity, benchmarks).write_html(run_dir / "report.html")
+    # 网页默认四边各留 8 像素，嵌进面板会比上下的表格窄一圈。
+    page = equity_chart(result.equity, benchmarks).to_html().replace(
+        "<body>", f'<body style="margin:0; background:{palette.BACKGROUND}">', 1)
+    (run_dir / "report.html").write_text(page, encoding="utf-8")
     write_klines(run_dir, result.trades, bars, klines or {})
     # metrics.json 必须最后写：面板拿它当完成标记，先写的话，中断后的半截目录会被当成完整回测。
     (run_dir / "metrics.json").write_text(

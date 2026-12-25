@@ -79,12 +79,30 @@ def test_benchmark_nan_head_dropped_not_silently_blank():
     assert pd.Timestamp(b.x[0]) == eq.index[1]
 
 
-def test_equity_chart_hover_is_rounded_but_the_log_ticks_are_left_alone():
+def test_equity_chart_hover_is_rounded():
     fig = equity_chart(_eq([100.0, 110.0, 105.0]), {"HS300": _eq([200.0, 210.0, 190.0])})
     assert fig.layout.yaxis.hoverformat == ".3f" and fig.layout.yaxis3.hoverformat == ".1%"
-    # plotly 会照对数轴的 hoverformat 写刻度，所以这一幅的精度写在线上。
-    assert fig.layout.yaxis2.hoverformat is None
     assert [t.hovertemplate for t in fig.data if t.yaxis == "y2"] == ["%{y:.3f}"] * 2
+
+
+@pytest.mark.parametrize("low, high, ticks", [
+    (0.505, 1.06, ["0.6", "0.7", "0.8", "0.9", "1"]),
+    (0.98, 1.03, ["0.98", "0.99", "1", "1.01", "1.02", "1.03"]),
+    (0.9, 2.6, ["1", "1.5", "2", "2.5"]),
+    (0.8, 9.6, ["1", "1.5", "2", "3", "5", "7"]),
+    (0.7, 48.0, ["1", "2", "5", "10", "20"]),
+    (0.02, 1.0, ["0.02", "0.05", "0.1", "0.2", "0.5", "1"]),
+])
+def test_the_log_axis_has_enough_ticks_written_as_plain_numbers(low, high, ticks):
+    axis = equity_chart(_eq([1.0, 1.0, 1.0]), {"HS300": _eq([1.0, low, high])}).layout.yaxis2
+    assert list(axis.ticktext) == ticks
+    assert list(axis.tickvals) == [float(t) for t in ticks]
+
+
+@pytest.mark.parametrize("low, high", [(1.0, 1.0), (0.999, 1.001), (0.55, 1.6), (0.34, 1.0), (1.0, 3.0), (0.1, 95.0)])
+def test_the_log_axis_never_loses_its_starting_line(low, high):
+    ticks = charts._log_ticks(low, high)
+    assert 1 in ticks and len(ticks) <= 10 and all(low <= t <= high for t in ticks)
 
 
 @pytest.mark.parametrize("fig", [

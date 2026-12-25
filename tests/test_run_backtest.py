@@ -10,7 +10,7 @@ import pytest
 from quant.backtest.portfolio import BacktestResult, Trade
 from quant.config import load_settings
 from quant.data.pipeline import prepare_bars
-from quant.report.kline import StrategyView, deal_text
+from quant.report.kline import StrategyView, run_marks
 from tests.conftest import make_bars
 
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "run_backtest.py"
@@ -124,7 +124,7 @@ def test_metrics_json_is_written_last_as_completion_marker(tmp_path, monkeypatch
     def boom(self, *a, **k):
         raise KeyboardInterrupt
 
-    monkeypatch.setattr("plotly.graph_objects.Figure.write_html", boom, raising=True)
+    monkeypatch.setattr("plotly.graph_objects.Figure.to_html", boom, raising=True)
     with pytest.raises(KeyboardInterrupt):
         run_backtest.write_run_outputs(run_dir, {"total_return": 0.1}, result,
                                        bars, benchmarks, snapshot={})
@@ -144,6 +144,8 @@ def test_write_run_outputs_writes_full_set(tmp_path):
         == {"total_return": 0.1}
     assert json.loads((run_dir / "config_snapshot.json").read_text(encoding="utf-8")) \
         == {"capital": 5000000.0}
+    assert '<body style="margin:0' in (run_dir / "report.html").read_text(encoding="utf-8"), \
+        "嵌进面板的净值图会比上下的表格窄一圈"
 
 
 def test_single_stock_charts_are_saved_only_when_asked_for(tmp_path):
@@ -161,8 +163,8 @@ def test_single_stock_charts_are_saved_only_when_asked_for(tmp_path):
     [page] = on.glob("kline_*.html")
     html = page.read_text(encoding="utf-8")
     assert page.name == "kline_600519.html" and "600519 双均线交叉" in html
-    trade = result.trades[0]
-    assert deal_text(trade.date, trade.shares, trade.price) in html, "没有标出这次回测的成交"
+    [mark, *_] = run_marks(result.trades)
+    assert mark.text in html, "没有标出这次回测的成交"
 
 
 def test_config_snapshot_serializes_dates_and_costs(tmp_path):

@@ -2,6 +2,7 @@ import json
 import re
 from dataclasses import replace
 from datetime import timedelta
+from io import StringIO
 from pathlib import Path
 
 import numpy as np
@@ -248,6 +249,19 @@ def test_the_spec_is_plain_json_even_with_gaps_or_no_bars():
 def test_prices_keep_the_third_decimal_only_when_there_is_one():
     assert [kline.price_text(p) for p in (10.5, 20.125, 1526.75, 12.3456)] == ["10.50", "20.125", "1,526.75", "12.346"]
     assert kline.deal_text("2026-08-17", 1200, 10.5) == "2026-08-17　1,200 股 @ 10.50"
+
+
+def test_the_marks_of_a_backtest_say_why_it_sold():
+    head = "date,action,shares,price"
+    rows = "2026-08-17,buy,1200,10.5{0}\n2026-08-20,sell,1200,11{1}\n"
+    told = pd.read_csv(StringIO(f"{head},exit_reason\n" + rows.format(",", ",atr_stop")))
+    plain = [("2026-08-17", "buy", "2026-08-17　1,200 股 @ 10.50"), ("2026-08-20", "sell", "2026-08-20　1,200 股 @ 11.00")]
+    marks = kline.run_marks(told.itertuples())
+    assert {m.kind for m in marks} == {"run"}
+    assert [(f"{m.day:%Y-%m-%d}", m.side, m.text) for m in marks] == [
+        plain[0], (*plain[1][:2], plain[1][2] + "　ATR 止损")]
+    old = pd.read_csv(StringIO(f"{head}\n" + rows.format("", "")))
+    assert [(f"{m.day:%Y-%m-%d}", m.side, m.text) for m in kline.run_marks(old.itertuples())] == plain, "没记的不猜"
 
 
 def test_up_is_red_and_down_is_green():

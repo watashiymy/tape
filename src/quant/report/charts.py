@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import math
 import unicodedata
+from collections.abc import Sequence
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -29,6 +31,15 @@ def _apply_dark(fig: go.Figure) -> go.Figure:
 EQUITY_HEIGHT = 780
 
 
+def _log_ticks(low: float, high: float) -> list[float]:
+    """对数轴的刻度。让 plotly 自己标的话，涨跌不大时整根轴只有一个 1。"""
+    if high < 3 * low:
+        step = next((s for s in (0.01, 0.02, 0.05, 0.1, 0.2) if (high - low) / s <= 6), 0.5)
+        return [round(n * step, 2) for n in range(math.ceil(low / step), math.floor(high / step) + 1)]
+    parts = (1, 1.5, 2, 3, 5, 7) if high < 12 * low else (1, 2, 5)
+    return [t for t in (round(p * 10.0 ** e, 3) for e in range(-3, 5) for p in parts) if low <= t <= high]
+
+
 def equity_chart(equity: pd.Series, benchmarks: dict[str, pd.Series]) -> go.Figure:
     lines = [("策略", equity / equity.iloc[0], dict(width=2, color=palette.PRIMARY))]
     for color, (name, series) in zip((palette.NEUTRAL, palette.TEXT), benchmarks.items()):
@@ -47,10 +58,10 @@ def equity_chart(equity: pd.Series, benchmarks: dict[str, pd.Series]) -> go.Figu
                   row=1, col=1)
     if compare:
         for i, (name, y, style) in enumerate(lines):
-            # 这里不能用坐标轴的 hoverformat：对数轴的刻度也会照着它写，1 会变成 1.000。
             fig.add_trace(go.Scatter(x=y.index, y=y, name=name, line=style, legendgroup=name,
                                      showlegend=i > 0, hovertemplate="%{y:.3f}"), row=2, col=1)
-        fig.update_yaxes(type="log", dtick="D2", row=2, col=1)
+        ticks = _log_ticks(min(y.min() for _, y, _ in lines), max(y.max() for _, y, _ in lines))
+        fig.update_yaxes(type="log", tickvals=ticks, ticktext=[f"{t:g}" for t in ticks], row=2, col=1)
     dd = equity / equity.cummax() - 1
     fig.add_trace(go.Scatter(x=dd.index, y=dd, name="回撤", fill="tozeroy", showlegend=False,
                              line=dict(color=palette.DOWN)), row=len(titles), col=1)

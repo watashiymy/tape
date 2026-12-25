@@ -90,8 +90,8 @@ def draw(stock: Stock, view: kline.StrategyView, *, strategy: str = "", freq: st
          adjusted: bool = True, run_trades: pd.DataFrame | None = None, around: date | None = None,
          reserve: int = RESERVE, key: str = "kline", flip: Sequence[str] = ()) -> None:
     """strategy：只标这个策略报的信号，空着就全标。reserve、flip 见 kline_view.render。"""
-    marks = [*_run_marks(run_trades), *_signal_marks(stock.symbol, strategy),
-             *_own_marks(stock.records)]
+    marks = [*([] if run_trades is None else kline.run_marks(run_trades.itertuples())),
+             *_signal_marks(stock.symbol, strategy), *_own_marks(stock.records)]
     kline_view.render(kline.spec(stock.bars, key=stock.symbol, freq=freq, adjusted=adjusted,
                                  view=view, marks=marks, levels=_levels(stock), around=around),
                       reserve=reserve, key=key, flip=flip)
@@ -99,11 +99,10 @@ def draw(stock: Stock, view: kline.StrategyView, *, strategy: str = "", freq: st
 
 def quote(stock: Stock, names: dict[str, str]) -> str:
     close = last_close(stock.raw)
-    change = stock.bars["adj_close"].pct_change().iloc[-1]
     # 停牌的票，收盘价和涨跌是停牌前那一天的。
     asof = guide.KLINE_ASOF if close.day == close.updated else guide.KLINE_SUSPENDED
     return theme.quote(names.get(stock.symbol) or stock.symbol, stock.symbol,
-                       kline.price_text(close.price), fmt.fmt_pct(change), fmt.signed_color(change),
+                       kline.price_text(close.price), fmt.fmt_pct(close.change), fmt.signed_color(close.change),
                        theme.pill(asof.format(day=f"{close.updated:%Y-%m-%d}"), "idle"),
                        help=guide.KLINE_CHART_HELP)
 
@@ -162,13 +161,6 @@ def _own_marks(records: pd.DataFrame) -> list[kline.Mark]:
         if row["kind"] in journal_ui.TRADE_KINDS and day and (shares or 0) > 0 and (price or 0) > 0:
             out.append(kline.Mark(day, row["kind"], "own", kline.deal_text(day, shares, price)))
     return out
-
-
-def _run_marks(rows: pd.DataFrame | None) -> list[kline.Mark]:
-    if rows is None:
-        return []
-    return [kline.Mark(pd.Timestamp(r.date), r.action, "run", kline.deal_text(r.date, r.shares, r.price))
-            for r in rows.itertuples()]
 
 
 def _levels(stock: Stock) -> list[kline.Level]:
