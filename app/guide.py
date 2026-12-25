@@ -845,7 +845,8 @@ POOL_FETCH_FAILED = "清单没拉到（{why}）。暂时没法搜着加标的，
 POOL_REFRESH_FAILED = "清单没拉到（{why}）。下面仍用旧的那份。"
 
 JOURNAL_INTRO = (
-    "记你真实成交的每一笔，「持仓与盈亏」页按它们算。历史记录可以筛选、修改、删除、导出。\n\n"
+    "记你真实成交的每一笔，「持仓与盈亏」页按它们算。历史记录可以筛选、修改、删除、导出。"
+    "券商软件导出的成交记录，用「导入交割单」一次就能记进来。\n\n"
     "四种记录，少记一种，盈亏就会算错：\n\n"
     "- **买入、卖出**：填股数和成交价。卖出时先抵掉最早买的那几批。\n"
     "- **股数调整**：送股、转增、拆股之后股数变了。总成本不变，摊到每股上的成本变了。\n"
@@ -926,7 +927,7 @@ JOURNAL_EDIT_HINT = ("把表里的改动写进记录。金额与费用**不会**
                      "——它们是你实际付出的钱，只有你知道券商扣了多少。"
                      "保存前会先留一份上一版；什么都没改时不会写入。")
 
-JOURNAL_RESTORE_HELP = ("每次记一笔、保存修改或删除之前，会自动留一份上一版（只留一版），改错删错了用它换回："
+JOURNAL_RESTORE_HELP = ("每次记一笔、导入、保存修改或删除之前，会自动留一份上一版（只留一版），改错删错了用它换回："
                         "点了先列出哪几条会变，确认之后才换。换完不对，再点一次就换回来了。")
 JOURNAL_RESTORE_NONE = "还没有上一版备份：第一次保存之后才会有。"
 JOURNAL_RESTORE_TITLE = "恢复上一版"
@@ -975,7 +976,8 @@ JOURNAL_PNL_HINT = ("金额一律是**元**而非收益率：日志不记本金�
                     "跑一次「信号跟踪」就有了。")
 JOURNAL_UNPRICED = "{n} 只持仓无市价，未计入市值与浮动盈亏。"
 
-JOURNAL_EMPTY = "还没有任何记录——在上面「记一笔」填一笔，或在「信号」页点「记一笔」。"
+JOURNAL_EMPTY = ("还没有任何记录——在上面「记一笔」填一笔，或在「信号」页点「记一笔」。"
+                 "以前的成交可以用「导入交割单」一次记进来。")
 
 JOURNAL_SYMBOL_HELP = "填 6 位代码。填好后表单底部会带出名称与这一天的价格区间，用来核对成交价有没有打错。"
 JOURNAL_OTHER_SOURCE_HELP = "这笔持仓当初是怎么建的。"
@@ -984,6 +986,40 @@ JOURNAL_ADJUST_HELP = ("送股、转增、拆股填正数，缩股填负数。�
 JOURNAL_ADJUST_PLACEHOLDER = "100 或 -50"
 JOURNAL_DIVIDEND_HELP = ("税后实际到账的金额（元），只计入已实现收益、不动持仓。"
                          "之后另外被扣的红利税，在下面的历史记录表里填进这一笔的「佣金」。")
+JOURNAL_IMPORT_TITLE = "导入交割单"
+JOURNAL_IMPORT_PICK = "券商软件导出的文件"
+JOURNAL_IMPORT_HELP = (
+    "在券商软件里打开「交割单」「历史成交」或「当日成交」，导出成 Excel、CSV 或文本，拖到下面就行。\n\n"
+    "只读日期、时间、代码、名称、买卖、股数、价格和费用。姓名、账号、余额不读，文件本身也不保存。")
+JOURNAL_IMPORT_MISSING = "没认出{names}是哪一列，请指一下："
+JOURNAL_IMPORT_CHOOSE = "选一列"
+JOURNAL_IMPORT_NO_DATE = "文件里没有日期，整份都按这一天记："
+JOURNAL_IMPORT_NO_DATE_HELP = ("「当日成交」里都是同一天的，所以不写日期。"
+                               "要是里面不止一天的成交，换成「历史成交」或「交割单」再导一次。")
+JOURNAL_IMPORT_FRESH = "会导入 **{n}** 条"
+JOURNAL_IMPORT_NOTHING = "没有要导入的"
+JOURNAL_IMPORT_BOOKED = "{n} 条账本里已经有了"
+JOURNAL_IMPORT_BROKEN = "{n} 条读不懂"
+JOURNAL_IMPORT_SKIPPED = "另外跳过 {n} 条不是成交的：{what}。"
+JOURNAL_IMPORT_FOUND_HELP = (
+    "- **已经有了**：账本里有同一天、同一只、同方向，股数和成交价也一样的，不会再导一遍。"
+    "你把几笔合成一笔记过的，那天加起来一样也算。\n"
+    "- **读不懂**：不会导入，照写明的原因在上面自己记。\n"
+    "- **跳过的**：转账、利息、申购这些不是成交。补扣的红利税也在里面，"
+    "想算进盈亏，就填进那笔分红的「佣金」。")
+JOURNAL_IMPORT_ROW = "第 {rows} 行：{why}"
+JOURNAL_IMPORT_CAREFUL = "导入前先核对一下："
+JOURNAL_IMPORT_MORE = "还有 {n} 条没列出来"
+JOURNAL_IMPORT_ESTIMATED = "文件里没有{names}，是按系统的算法估的，和实际扣的会有出入。导入之后可以在表里改。"
+JOURNAL_IMPORT_SOURCE_HELP = (
+    "交割单里没写每一笔是照哪个策略做的，这里给整批选一个。"
+    "「其他」不会混进「自主决策」和各个策略的成绩里；导入之后还能在下面的表里逐条改。")
+JOURNAL_IMPORT_DO = "导入 {n} 条"
+JOURNAL_IMPORT_FILTER = "刚导入的"
+JOURNAL_IMPORT_DONE = "已导入 {n} 条，下面只列出了它们。导错了就点「恢复上一版」，整批一起撤回。"
+JOURNAL_IMPORT_ALREADY = "这些记录账本里已经有了，没有重复导入。"
+JOURNAL_IMPORT_UNSAVED = "还没有导入：下面的表里有 {n} 行改动没保存。先点「保存修改」，再点一次导入。"
+
 JOURNAL_PREFILLED = "已按「{source} / {day}」那条信号预填。"
 JOURNAL_PREFILL_DATE = "日期是信号日的下一个交易日。"
 JOURNAL_PREFILL_DATE_EARLY = "**最早 {day} 才能成交**，那天还没到，日期先空着。"

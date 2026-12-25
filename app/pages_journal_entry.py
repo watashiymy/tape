@@ -6,6 +6,7 @@ from datetime import date
 import streamlit as st
 
 import guide
+import import_ui
 import journal_ui
 import pool
 import theme
@@ -21,10 +22,13 @@ BOX_MORE_KEY = "journal_box_more"
 BOX_OTHER_KEY = "journal_box_other"
 BOX_FILTER_KEY = "journal_box_filter"
 
+RESTORE_LISTED = 12
+
 
 def page_journal_entry() -> None:
     ui.page_head("记账")
     journal_ui.show_flash()
+    landing = import_ui.settle()
     journal_ui.apply_pending_clear()
     deleting, restoring = journal_ui.pending_delete(), journal_ui.pending_restore()
     try:
@@ -35,14 +39,20 @@ def page_journal_entry() -> None:
         return
 
     if looked_up := journal_ui.take_link(st.query_params, trades):
+        import_ui.forget()
         st.toast(guide.JOURNAL_LOOKED_UP.format(symbol=looked_up))
     report = pnl.compute_pnl(trades)
     with st.container(border=True):
         entry, acted = _entry_section(report)
+    importing: list[dict] = []
     if entry is not None:
         acted = _other_records(*entry) or acted
+        importing = import_ui.section(trades, *entry)
     saved, edited = _log_section(trades)
-    if acted or saved:
+    if importing:
+        import_ui.save(importing, path=ui.JOURNAL_PATH,
+                       unsaved=journal_ui.pending_changes(*edited) if edited else 0)
+    if acted or saved or importing:
         # 等整页画完再重跑：按下按钮当场就 st.rerun() 的话，streamlit 1.61 会把下面还没画的控件当成已移除，
         # 筛选条件和表里没保存的改动都会丢。
         st.rerun()
@@ -50,6 +60,8 @@ def page_journal_entry() -> None:
         _confirm_delete(deleting, trades, edited)
     elif restoring:
         _confirm_restore(trades, edited)
+    if landing:
+        st.html(import_ui.LAND_ON_LOG, unsafe_allow_javascript=True)
 
 
 def _prefill_note(done: journal_ui.Prefilled, today: date) -> str:
@@ -253,14 +265,19 @@ def _log_section(trades) -> tuple[bool, tuple | None]:
         ui.toolbar_room()
     conditions = journal_ui.current_filter()
     filtered = export.filter_trades(trades, **conditions)
-    if summary := journal_ui.filter_summary(conditions):
+    summary = journal_ui.filter_summary(conditions)
+    just = import_ui.just_imported(trades)
+    if just.any() and not just.all():
+        filtered = filtered[import_ui.just_imported(filtered)].reset_index(drop=True)
+        summary = "；".join(part for part in (guide.JOURNAL_IMPORT_FILTER, summary) if part)
+    if summary:
         note, clear = st.columns([5, 1], vertical_alignment="center")
         note.caption(guide.JOURNAL_FILTERED.format(shown=len(filtered), total=len(trades),
                                                    summary=summary))
         with clear.container(horizontal=True, horizontal_alignment="right"):
             st.button(guide.JOURNAL_FILTER_CLEAR, key=journal_ui.FILTER_CLEAR_KEY,
                       type="tertiary", icon=":material/filter_alt_off:",
-                      on_click=journal_ui.clear_filters)
+                      on_click=_clear_filters)
     edited = None
     if not len(filtered):
         st.write(guide.JOURNAL_FILTER_NONE)
@@ -269,6 +286,11 @@ def _log_section(trades) -> tuple[bool, tuple | None]:
             ui.toolbar_room()
         edited = _editor(filtered)
     return _log_actions(filtered, edited), edited
+
+
+def _clear_filters() -> None:
+    journal_ui.clear_filters()
+    import_ui.forget()
 
 
 def _filters(trades) -> None:
@@ -389,7 +411,7 @@ def _restore_dialog(plan: journal_ui.RestorePlan | None, why: str, pending: int)
         st.write(guide.JOURNAL_RESTORE_ASK)
         for said, lines in changes:
             st.write(said.format(n=len(lines)))
-            st.html(theme.record_lines(lines))
+            st.html(theme.record_lines(import_ui.brief(lines, keep=RESTORE_LISTED)))
         if pending:
             st.write(guide.JOURNAL_RESTORE_LOSES.format(n=pending))
         st.caption(guide.JOURNAL_RESTORE_UNDO)

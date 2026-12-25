@@ -259,13 +259,16 @@ def _dups(keys: list[str]) -> set[str]:
 
 
 def next_trade_id(existing, now: datetime) -> str:
+    return next(new_trade_ids(existing, now))
+
+
+def new_trade_ids(existing, now: datetime) -> Iterator[str]:
     used = {str(t) for t in existing}
     prefix = now.strftime("%Y%m%d-%H%M%S")
     for seq in itertools.count(1):
         trade_id = f"{prefix}-{seq:03d}"
         if trade_id not in used:
-            return trade_id
-    raise AssertionError("unreachable")
+            yield trade_id
 
 
 def _coerce(df: pd.DataFrame) -> pd.DataFrame:

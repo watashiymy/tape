@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-excel = ["openpyxl>=3.1,<4"]  # 导出 Excel 才需要；dev 里也要有，测试会用到
+excel = ["openpyxl>=3.1,<4"]  # 导出 Excel、导入 .xlsx 才需要；dev 里也要有，测试会用到
 dev = ["pytest>=8,<10", "openpyxl>=3.1,<4"]
 
 [build-system]
