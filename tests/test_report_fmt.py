@@ -150,7 +150,7 @@ def test_scan_column_config_ratio_bar_max_covers_real_data():
 
 def test_trades_column_config_covers_trade_fields():
     cfg = fmt.trades_column_config()
-    names = {f.name for f in fields(Trade)}
+    names = {f.name for f in fields(Trade)} | {"name"}
     assert set(cfg) <= names, f"配置了不存在的列: {set(cfg) - names}"
     for col in ("symbol", "price", "pnl"):
         assert col in cfg
@@ -377,7 +377,22 @@ def test_signal_column_config_labels_every_column():
 
 
 def test_trades_pnl_column_is_wide_enough_for_a_negative_amount():
-    assert fmt.trades_column_config()["pnl"]["width"] == "medium"
+    assert fmt.trades_column_config()["pnl"]["width"] >= 120
+
+
+def test_trades_show_the_name_and_put_the_profit_before_shares_and_fees():
+    raw = pd.DataFrame([["600519", "buy", "2026-01-05", 1400.0, 100, 35.0, 0.0, None, None]],
+                       columns=["symbol", "action", "date", "price", "shares", "commission", "stamp",
+                                "pnl", "holding_days"])
+    shown = fmt.trades_display(raw, {"600519": "贵州茅台"})
+    assert list(shown.columns) == ["symbol", "name", "action", "date", "price", "pnl", "holding_days",
+                                   "shares", "commission", "stamp"]
+    assert (shown.loc[0, "name"], shown.loc[0, "action"]) == ("贵州茅台", "买入")
+    assert fmt.trades_display(raw, {}).loc[0, "name"] == fmt.MISSING
+    # 「看图」那一列另算 66：1024 宽时表格只有 563 像素，盈亏要整列看得见
+    config = fmt.trades_column_config()
+    assert 66 + sum(75 if config[c]["width"] == "small" else config[c]["width"]
+                    for c in shown.columns[:6]) <= 563
 
 
 _BT_SPEC = importlib.util.spec_from_file_location(
@@ -388,7 +403,7 @@ _BT_SPEC.loader.exec_module(run_backtest)
 
 def test_skipped_column_config_matches_the_skipped_csv():
     cfg = fmt.skipped_column_config()
-    assert set(cfg) == set(run_backtest.SKIPPED_COLUMNS)
+    assert set(cfg) == {*run_backtest.SKIPPED_COLUMNS, "name"}
     for name, col in cfg.items():
         assert col["label"], f"{name} 缺中文标签"
 

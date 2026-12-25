@@ -222,7 +222,7 @@ def test_trades_table_carries_the_column_config(tmp_path, monkeypatch):
     tables = _captured_tables(tmp_path, "回测报告", monkeypatch)
     data, kwargs = next((d, k) for d, k in tables if "symbol" in d.columns)
     assert kwargs["width"] == "stretch"
-    assert set(kwargs["column_config"]) == set(fmt.trades_column_config())
+    assert set(kwargs["column_config"]) == {*fmt.trades_column_config(), "K线"}
     assert data["symbol"].tolist() == ["000333"], "前导零仍不许被吃掉"
 
 

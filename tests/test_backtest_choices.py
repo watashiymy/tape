@@ -235,7 +235,7 @@ def test_same_stocks_share_a_group_whatever_their_order_or_source():
     other = {"universe": ["600036", "000333"], "pool_source": "pool"}
     groups = fmt.pool_groups([old, {}, other, new])
     assert [fmt.run_pool_text(s, groups) for s in (old, other, new, {})] == [
-        "A 组 · 2 只", "B 组 · 信号池 2 只", "A 组 · 自己填的 2 只", fmt.MISSING]
+        "A 组 · 2 只", "B 组 · 信号池 2 只", "A 组 · 指定的 2 只", fmt.MISSING]
     many = fmt.pool_groups([{"universe": [str(i)]} for i in range(28)])
     assert list(many.values())[25:] == ["Z 组", "AA 组", "AB 组"]
 

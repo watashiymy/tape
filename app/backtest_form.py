@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import streamlit as st
 
@@ -12,7 +13,7 @@ from quant.config import AtrStopCfg, Settings, TrendFilterCfg, load_default_univ
 from quant.data import symbols as listing
 from quant.report import fmt
 from quant.runner import jobs, process, view
-from quant.strategy import param_defaults, param_label, strategy_label
+from quant.strategy import REGISTRY, param_defaults, param_label, strategy_label
 from quant.universe import SYMBOL_RE
 
 _KEY = "bt_form"
@@ -108,10 +109,7 @@ def _form(settings: Settings, default_pool: tuple[str, ...]) -> None:
     if not errors:
         _check(lambda: jobs.build_argv("backtest", given), errors)
 
-    try:
-        disabled, notice = view.start_button_state(process.any_running(ui.RUNS_DIR), "backtest")
-    except RuntimeError:
-        disabled, notice = True, view.UNKNOWN_TEXT
+    disabled, notice = _start_state()
     with st.container(horizontal=True, horizontal_alignment="right"):
         st.button(guide.RUNS_FORM_RESET, key=_key("reset"), type="tertiary",
                   icon=":material/undo:", on_click=_reset, args=(initial,))
@@ -128,6 +126,43 @@ def _form(settings: Settings, default_pool: tuple[str, ...]) -> None:
     for line in (picked, notice):
         if line:
             st.caption(line)
+
+
+def _start_state() -> tuple[bool, str | None]:
+    try:
+        return view.start_button_state(process.any_running(ui.RUNS_DIR), "backtest")
+    except RuntimeError:
+        return True, view.UNKNOWN_TEXT
+
+
+def same_again(run: Path) -> dict | None:
+    """按那次回测存下的设置拼出启动参数；没有存、或者现在已经不支持的，返回 None。"""
+    snap, stamp = ui.run_snapshot(run), fmt.RUN_STAMP.search(run.name)
+    strategy = run.name[:stamp.start()] if stamp else ""
+    stocks = tuple(str(s) for s in snap.get("universe") or ())
+    if strategy not in REGISTRY or not stocks:
+        return None
+    try:
+        saved, overlays = snap.get("strategies") or {}, snap.get("overlays") or {}
+        given = {"strategy": strategy,
+                 "params": {**param_defaults(strategy), **(saved.get(strategy) or {})},
+                 # 更早的回测没有存这两项，那时还没有它们，等于关着。
+                 "trend_filter": TrendFilterCfg(**(overlays.get("trend_filter") or {})),
+                 "atr_stop": AtrStopCfg(**(overlays.get("atr_stop") or {}))}
+        if set(stocks) == set(load_default_universe(ui.CONFIG_PATH)):
+            given["default_pool"] = True
+        elif set(stocks) != set(load_settings(ui.CONFIG_PATH).universe):
+            given["symbols"] = stocks
+        jobs.build_argv("backtest", given)
+    except (*pool.CONFIG_ERRORS, TypeError, ValueError):
+        return None
+    return given
+
+
+def again_button(given: dict | None) -> bool:
+    return st.button(guide.RUNS_AGAIN, key=_key("again"), icon=":material/replay:",
+                     disabled=given is None or _start_state()[0],
+                     help=guide.RUNS_AGAIN_HELP if given else guide.RUNS_AGAIN_CANNOT)
 
 
 def _plain(message: str) -> str:

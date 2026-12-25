@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 import backtest_form
+import chart_link
 import guide
 import theme
 import ui
@@ -25,7 +26,12 @@ def page_backtest() -> None:
         ui.data_table(ui.runs_overview(runs), {}, "无", help=guide.TABLE_HINTS["runs"],
                       height="content" if len(runs) <= 15 else ui.SCAN_TABLE_HEIGHT)
     titles = ui.run_titles(runs)
-    run = st.selectbox("选择回测", runs, format_func=titles.__getitem__)
+    with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="bottom"):
+        run = st.selectbox("选择回测", runs, format_func=titles.__getitem__)
+        given = backtest_form.same_again(run)
+        clicked = backtest_form.again_button(given)
+    if clicked:
+        ui.start_job("backtest", given)
     try:
         metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
         trades = pd.read_csv(run / "trades.csv", dtype={"symbol": str})
@@ -40,16 +46,21 @@ def page_backtest() -> None:
     _setup_lines(run, runs, metrics)
     ui.metric_grid(metrics)
     if not has_benchmarks:
-        st.caption(guide.RUNS_NO_BENCHMARKS)
+        st.caption(guide.RUNS_NO_BENCHMARKS + (guide.RUNS_NO_BENCHMARKS_AGAIN if given else ""))
     # 不能换成 st.html：它默认忽略 JavaScript，plotly 报告会是一片空白。
     # 较早的回测存下的那张图是 600 高，照新图的高度留就会空出一截。
     st.iframe(run / "report.html", height=charts.EQUITY_HEIGHT + 20 if has_benchmarks else 650)
     st.html(theme.section("交易明细", help=guide.TABLE_HINTS["trades"]))
-    ui.data_table(fmt.map_action_labels(trades), fmt.trades_column_config(),
+    names = ui.symbol_names()
+    shown = fmt.trades_display(trades, names)
+    ui.data_table(chart_link.table(shown),
+                  {**fmt.trades_column_config(),
+                   chart_link.COLUMN: chart_link.column(tuple(shown["symbol"]), chart_link.TRADES_CLICK_KEY,
+                                                        days=tuple(shown.get("date", ())), run=run.name)},
                   "本次回测没有任何成交")
     if skipped is not None:
         st.html(theme.section("被跳过的订单", help=guide.TABLE_HINTS["skipped"]))
-        ui.data_table(skipped, fmt.skipped_column_config(), "无被跳过的订单")
+        ui.data_table(fmt.with_names(skipped, names), fmt.skipped_column_config(), "无被跳过的订单")
 
 
 def _setup_lines(run: Path, runs: list[Path], metrics: dict) -> None:

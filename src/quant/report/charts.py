@@ -138,12 +138,22 @@ def _cat(day) -> str:
     return pd.Timestamp(day).strftime("%Y-%m-%d")
 
 
-def _window(bars: pd.DataFrame, span: str) -> pd.DataFrame:
+def _window(bars: pd.DataFrame, span: str, around=None) -> pd.DataFrame:
     """切数据，不是只设 x 轴范围：plotly 的 y 轴不会跟着重算，K 线会挤在一小段里。"""
     if span not in KLINE_SPANS:
         raise ValueError(f"未知的显示范围 {span!r}，只能是 {list(KLINE_SPANS)}")
     n = KLINE_SPANS[span][1]
-    return bars if n is None or len(bars) <= n else bars.iloc[-n:]
+    if n is None or len(bars) <= n:
+        return bars
+    end = len(bars)
+    if around is not None:
+        end = min(end, max(n, int(bars.index.searchsorted(pd.Timestamp(around))) + n // 2))
+    return bars.iloc[end - n:end]
+
+
+def in_latest_window(df: pd.DataFrame, day, *, freq: str = "D", span: str = "all") -> bool:
+    bars = resample_bars(df, freq)
+    return not len(bars) or _bar_for(bars.index, day) >= _window(bars, span).index[0]
 
 
 def _cn_amount(x: float) -> str:
@@ -322,13 +332,13 @@ def _volume_trace(bars: pd.DataFrame) -> go.Bar:
 def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
                 freq: str = "D", span: str = "all", lines: Sequence[PriceLine] = (),
                 signals: Sequence[SignalMark] = (), own: Sequence[Trade] = (),
-                levels: Sequence[PriceLevel] = (), volume: bool = False,
+                levels: Sequence[PriceLevel] = (), around=None, volume: bool = False,
                 show_title: bool = True) -> go.Figure:
-    """用原始价，不用复权价：图上看到的就是真实价位。"""
+    """用原始价，不用复权价：图上看到的就是真实价位。给了 around，窗口就停在那一天前后，不是最近一段。"""
     full = resample_bars(df, freq)
     # 在全部 bar 上算好再切窗口：窗口里第一根的涨跌是对它前一根的。
     hover = pd.Series(_bar_hover_text(full), index=full.index) if len(full) else pd.Series(dtype=str)
-    bars = _window(full, span)
+    bars = _window(full, span, around)
     fig = go.Figure(go.Candlestick(
         x=[_cat(d) for d in bars.index], open=bars["open"], high=bars["high"],
         low=bars["low"], close=bars["close"], name=title, showlegend=show_title,
@@ -344,12 +354,12 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
                                                     shape=line.shape, width=1.3),
             hovertemplate=f"{line.name} %{{y:.2f}}<extra></extra>"))
     if len(bars):
-        first = bars.index[0]
-        # 要在全部 bar 上找，再留下窗口里的：直接在窗口里找，更早的成交会全堆到第一根上。
+        first, last = bars.index[0], bars.index[-1]
+        # 要在全部 bar 上找，再留下窗口里的：直接在窗口里找，窗口外的成交会全堆到头尾两根上。
         placed = [(x, t) for t in trades
-                  if (x := _bar_for(full.index, t.date)) >= first]
+                  if first <= (x := _bar_for(full.index, t.date)) <= last]
         flagged = [(x, s) for s in signals if s.day <= full.index[-1]
-                   and (x := _bar_for(full.index, s.day)) >= first]
+                   and first <= (x := _bar_for(full.index, s.day)) <= last]
         for action in ("buy", "sell"):
             if picked := [(x, t) for x, t in placed if t.action == action]:
                 fig.add_trace(_marker_trace(bars, picked, action=action))
@@ -357,7 +367,7 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
             if picked := [(x, s) for x, s in flagged if s.action == action]:
                 fig.add_trace(_signal_trace(bars, picked, action=action))
         mine = [(x, t) for t in own if df.index[0] <= t.date <= df.index[-1]
-                and (x := _bar_for(full.index, t.date)) >= first]
+                and first <= (x := _bar_for(full.index, t.date)) <= last]
         for action in ("buy", "sell"):
             if picked := [(x, t) for x, t in mine if t.action == action]:
                 taken = {x: _MARKER_PAD for x, t in placed if t.action == action}
@@ -373,13 +383,13 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
         hoverlabel=dict(align="left"),
         legend=dict(orientation="h", x=1, xanchor="right", y=1.0, yanchor="bottom"),
         # 这三项不变时，页面重跑会保留使用者缩放到的位置。
-        uirevision=f"{title}:{freq}:{span}",
+        uirevision=f"{title}:{freq}:{span}" + (f":{around}" if around else ""),
     )
     if show_title:
         fig.update_layout(title=dict(text=title, x=0, xanchor="left"))
     else:
         fig.update_layout(legend=dict(x=0, xanchor="left"), margin=dict(t=60, b=30, l=50, r=20))
-    if len(bars):
+    if len(bars) and last == full.index[-1]:
         _add_levels(fig, bars, levels)
     if volume and "volume" in bars.columns:
         fig.add_trace(_volume_trace(bars))

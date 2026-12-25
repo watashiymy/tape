@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
@@ -26,11 +27,11 @@ from quant.strategy import build_strategies, strategy_label
 
 SYMBOL_KEY = "kline_symbol"
 ASKED_KEY = "kline_symbol_asked"
-RUN_KEY = "kline_run"
 FREQ_KEY = "kline_freq"
 SPAN_KEY = "kline_span"
 PREV_KEY = "kline_prev"
 NEXT_KEY = "kline_next"
+LATEST_KEY = "kline_latest"
 ADD_KEY = "kline_add"
 RECORD_KEY = "kline_record"
 
@@ -77,6 +78,14 @@ def page_kline() -> None:
                               theme.pill(guide.KLINE_ASOF.format(day=f"{updated:%Y-%m-%d}"), "idle"),
                               help=guide.KLINE_CHART_HELP, help_wide=True))
         _flipper(sym, symbols, names)
+    day = _far_day(df, freq, span)
+    if day:
+        # 单独占一行，不和翻页按钮挤在一起：窄窗口里会把它们挤到下一行，点掉之后又跳回来。
+        note, action = st.columns([4, 1], vertical_alignment="center")
+        note.html(theme.notice(guide.KLINE_AROUND.format(day=day)))
+        with action.container(horizontal=True, horizontal_alignment="right"):
+            st.button(guide.KLINE_LATEST, key=LATEST_KEY, type="tertiary",
+                      icon=":material/last_page:", on_click=_forget_day)
     # 回测的四张小卡片排在翻页按钮下面：只有回测过的票才有，排在上面的话翻着翻着按钮会挪位置。
     trades = _run_trades(run, sym) if run else []
     records = _records(sym)
@@ -86,8 +95,19 @@ def page_kline() -> None:
         st.html(theme.fact_row("", _holding_facts(position, stop, last_close(raw).price)))
     fig = charts.kline_chart(df, trades, sym, freq=freq, span=span, lines=_lines(df),
                              signals=_signal_marks(sym), own=_own_trades(records),
-                             levels=_holding_levels(position, stop), volume=True, show_title=False)
+                             levels=_holding_levels(position, stop), around=day, volume=True,
+                             show_title=False)
     kline_view.render(fig, config=charts.KLINE_CONFIG, bg=palette.SURFACE)
+
+
+def _far_day(df: pd.DataFrame, freq: str, span: str) -> date | None:
+    """从某一笔成交点过来时，图要停在哪一天；最近这一段里就看得到的，不用停。"""
+    day = schema.parse_date(st.query_params.get(chart_link.DAY_PARAM))
+    return None if day is None or charts.in_latest_window(df, day, freq=freq, span=span) else day
+
+
+def _forget_day() -> None:
+    st.query_params.pop(chart_link.DAY_PARAM, None)
 
 
 def _row_ending_right():
@@ -191,6 +211,7 @@ def _pick_symbol(symbols: list[str], names: dict[str, str]) -> str | None:
                        placeholder=guide.KLINE_PICK_PLACEHOLDER, persist_state="session")
     if sym is not None and sym != asked:
         st.query_params[chart_link.SYMBOL_PARAM] = asked = sym
+        _forget_day()
     st.session_state[ASKED_KEY] = asked
     return sym
 
@@ -208,7 +229,7 @@ def _pick_run(sym: str) -> Path | None:
     # 标题要拿全部回测一起算：只算用到这只票的，组号会和「回测报告」页对不上。
     titles = {r.name: title for r, title in ui.run_titles(every).items()}
     runs = {r.name: r for r in every if sym in ui.run_symbols(r)}
-    picked = st.selectbox("叠加回测买卖点", list(runs), index=None, key=RUN_KEY,
+    picked = st.selectbox("叠加回测买卖点", list(runs), index=None, key=chart_link.RUN_KEY,
                           format_func=titles.__getitem__, disabled=not runs,
                           placeholder=guide.KLINE_RUN_NONE if runs else guide.KLINE_RUN_ABSENT,
                           help=guide.KLINE_RUN_HELP, persist_state="session")

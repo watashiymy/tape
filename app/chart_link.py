@@ -1,4 +1,5 @@
-"""「看图」：从别的页跳到「个股K线」并选好那只票。约定是网址参数 symbol = 6 位代码。
+"""「看图」：从别的页跳到「个股K线」并选好那只票。约定是网址参数 symbol = 6 位代码，
+再带上 day = 日期时，图停在那一天前后。
 
 表格里用 table() 加 column()；页面上的链接用
 st.page_link(ui.page_ref("kline"), query_params={chart_link.SYMBOL_PARAM: 代码})。
@@ -11,7 +12,8 @@ from dataclasses import dataclass, field
 import pandas as pd
 import streamlit as st
 
-SYMBOL_PARAM = "symbol"
+SYMBOL_PARAM, DAY_PARAM = "symbol", "day"
+RUN_KEY = "kline_run"
 
 COLUMN = "K线"
 LABEL = "看图"
@@ -21,10 +23,12 @@ SCAN_CLICK_KEY = "scan_chart_click"
 SIGNAL_CLICK_KEY = "signal_chart_click"
 HISTORY_CLICK_KEY = "history_chart_click"
 POSITIONS_CLICK_KEY = "positions_chart_click"
+TRADES_CLICK_KEY = "trades_chart_click"
 JUMP_KEY = "chart_jump"
 LIST_KEY = "chart_list"
 LIST_NAMES = {SCAN_CLICK_KEY: "全市场扫描", SIGNAL_CLICK_KEY: "最新信号",
-              HISTORY_CLICK_KEY: "历史信号", POSITIONS_CLICK_KEY: "当前持仓"}
+              HISTORY_CLICK_KEY: "历史信号", POSITIONS_CLICK_KEY: "当前持仓",
+              TRADES_CLICK_KEY: "回测成交"}
 
 
 @dataclass(frozen=True)
@@ -42,20 +46,28 @@ def table(df: pd.DataFrame, after: str = "") -> pd.DataFrame:
     return out
 
 
-def column(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping] = ()):
-    """symbols 和 prefills 必须与这一轮画出来的表逐行对应：点击只带行号，对不上就会打开另一只票。"""
+def column(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping] = (), *,
+           days: Sequence[str] = (), run: str = ""):
+    """symbols、prefills、days 必须与这一轮画出来的表逐行对应：点击只带行号，对不上就会打开另一只票。
+
+    run 是一次回测的目录名，过去之后图上叠的就是它的买卖点。
+    """
     return st.column_config.ButtonColumn(
-        COLUMN, on_click=_on_click, args=(tuple(str(s) for s in symbols), click_key, tuple(prefills)),
+        COLUMN, on_click=_on_click,
+        args=(tuple(str(s) for s in symbols), click_key, tuple(prefills), tuple(str(d) for d in days), run),
         key=click_key, help=HELP, width=66)
 
 
-def _on_click(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping]) -> None:
+def _on_click(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping],
+              days: Sequence[str] = (), run: str = "") -> None:
     click = st.session_state.get(click_key)
     if click is None:
         return
     row = int(click["row"])
     if 0 <= row < len(symbols):
-        st.session_state[JUMP_KEY] = symbols[row]
+        st.session_state[JUMP_KEY] = {SYMBOL_PARAM: symbols[row]} | ({DAY_PARAM: days[row]} if days else {})
+        if run:
+            st.session_state[RUN_KEY] = run
         # 同一只票有几行时，点的那一行说了算，别的票取第一行。
         by_symbol = {str(p["symbol"]): p for p in (*reversed(prefills), *prefills[row:row + 1])}
         st.session_state[LIST_KEY] = Clicked(LIST_NAMES[click_key], tuple(dict.fromkeys(symbols)), by_symbol)
@@ -66,6 +78,6 @@ def clicked() -> Clicked:
 
 
 def jump_if_requested(page) -> None:
-    symbol = st.session_state.pop(JUMP_KEY, None)
-    if symbol is not None:
-        st.switch_page(page, query_params={SYMBOL_PARAM: symbol})
+    asked = st.session_state.pop(JUMP_KEY, None)
+    if asked is not None:
+        st.switch_page(page, query_params=asked)

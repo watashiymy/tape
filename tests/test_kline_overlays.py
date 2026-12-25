@@ -176,3 +176,34 @@ def test_a_level_far_from_the_visible_prices_does_not_squash_the_candles():
     fig = charts.kline_chart(df, [], "x", levels=[PriceLevel("近", near, palette.TEXT),
                                                   PriceLevel("远", far, palette.TEXT)])
     assert [shape.name for shape in fig.layout.shapes] == ["近"]
+
+
+def _dates(fig) -> list[str]:
+    return list(fig.data[0].x)
+
+
+def test_the_chart_can_stop_around_an_old_day():
+    df = _bars(400)
+    day = df.index[150]
+    fig = charts.kline_chart(df, [Trade("600519", "buy", df.index[k], 20.0, 100, 5.0) for k in (20, 150, 380)],
+                             "600519", span="120", around=day, levels=[PriceLevel("成本", 20.0, palette.PRIMARY)])
+    shown = _dates(fig)
+    assert len(shown) == 120 and shown[60] == f"{day:%Y-%m-%d}", "那一天要在正中间"
+    assert list(_marks(fig, "回测买入").x) == [f"{day:%Y-%m-%d}"], "窗口外的成交堆到了头尾两根上"
+    assert not fig.layout.shapes, "现在的成本价不该画在几百天前的价格上"
+    assert fig.layout.uirevision != charts.kline_chart(df, [], "600519", span="120").layout.uirevision
+
+
+@pytest.mark.parametrize("at, first, last", [(3, 0, 119), (399, 280, 399)], ids=["靠近开头", "最后一天"])
+def test_the_window_around_a_day_stays_full_at_both_ends(at, first, last):
+    df = _bars(400)
+    shown = _dates(charts.kline_chart(df, [], "600519", span="120", around=df.index[at]))
+    assert (shown[0], shown[-1], len(shown)) == (f"{df.index[first]:%Y-%m-%d}", f"{df.index[last]:%Y-%m-%d}", 120)
+
+
+def test_whether_a_day_is_already_in_the_latest_window():
+    df = _bars(400)
+    assert charts.in_latest_window(df, df.index[280], span="120")
+    assert not charts.in_latest_window(df, df.index[279], span="120")
+    assert charts.in_latest_window(df, df.index[0], span="all")
+    assert charts.in_latest_window(df, df.index[0], freq="W", span="120"), "周 K 上 120 根够看到那一天"

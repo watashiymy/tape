@@ -163,10 +163,10 @@ def test_different_stocks_are_visibly_different_runs(tmp_path):
     _run_dir(tmp_path, "ma_cross_20260903_100000", universe=("000333", "600519"), pool_source="pool", **base)
     at = _open(tmp_path)
     options = next(s for s in at.selectbox if s.label == "选择回测").options
-    assert ["A 组 · 信号池 2 只" in options[0], "B 组 · 自己填的 2 只" in options[1],
+    assert ["A 组 · 信号池 2 只" in options[0], "B 组 · 指定的 2 只" in options[1],
             "A 组 · 2 只" in options[2]] == [True] * 3, options
     assert all("短均线 20、长均线 60" in o for o in options)
-    assert at.get("dataframe")[0].value["股票"].tolist() == ["A 组 · 信号池 2 只", "B 组 · 自己填的 2 只", "A 组 · 2 只"]
+    assert at.get("dataframe")[0].value["股票"].tolist() == ["A 组 · 信号池 2 只", "B 组 · 指定的 2 只", "A 组 · 2 只"]
 
 
 def test_new_runs_show_benchmarks_and_old_ones_say_they_have_none(tmp_path):
@@ -196,3 +196,54 @@ def test_the_overfitting_warning_lives_in_the_help_dot(tmp_path):
     at = _open(tmp_path)
     assert "结果会偏好" in _blob(at)
     assert not any("结果会偏好" in c.value for c in at.caption)
+
+
+SAVED = {"strategies": {"ma_cross": {"fast": 10, "slow": 30}, "tsmom": {"lookback": 250}},
+         "overlays": {"trend_filter": {"enabled": False, "n": 200}, "atr_stop": {"enabled": True, "n": 14, "k": 2.5}}}
+AGAIN = [*HEAD, "--strategy", "ma_cross", "--params", "fast=10,slow=30", "--trend-filter", "off", "--atr-stop", "14,2.5"]
+
+
+def _default_pool() -> tuple[str, ...]:
+    from quant.config import load_default_universe
+    return load_default_universe(ROOT / "config" / "settings.yaml")
+
+
+@pytest.mark.parametrize("stocks, extra", [
+    (lambda: ("600036", "000333"), []),
+    (lambda: ("600519", "000333"), ["--symbols", "600519,000333"]),
+    (lambda: tuple(reversed(_default_pool())), ["--default-pool"]),
+], ids=["就是现在的信号池", "池子已经换过", "默认池子"])
+def test_an_old_run_can_be_repeated_with_its_own_settings(tmp_path, started, stocks, extra):
+    _run_dir(tmp_path, "ma_cross_20260901_100000", universe=stocks(), **SAVED)
+    at = _open(tmp_path)
+    assert sits_on_the_right(at, "bt_form_again")
+    assert any("重跑这次" in c.value for c in at.caption), "没有基准的旧回测要说清怎么补上"
+    at.button("bt_form_again").click().run()
+    assert not at.exception and started == [[*AGAIN, *extra]]
+
+
+def test_a_run_older_than_the_overlays_is_repeated_with_them_off(tmp_path, started):
+    _run_dir(tmp_path, "tsmom_20260901_100000", universe=("600036", "000333"),
+             strategies={"tsmom": {"lookback": 120}})
+    _open(tmp_path).button("bt_form_again").click().run()
+    assert started == [[*HEAD, "--strategy", "tsmom", "--params", "lookback=120",
+                        "--trend-filter", "off", "--atr-stop", "off"]]
+
+
+@pytest.mark.parametrize("name, snapshot", [
+    ("ma_cross_20260901_100000", {}),
+    ("gone_20260901_100000", {"universe": ("600519",), **SAVED}),
+    ("ma_cross_20260901_100000", {"universe": ("300750",), **SAVED}),
+    ("ma_cross_20260901_100000", {"universe": ("600519",), "overlays": {"trend_filter": {"days": 5}}}),
+], ids=["没存设置", "策略已经没有了", "有不支持的股票", "读不懂的设置"])
+def test_a_run_that_cannot_be_repeated_says_why_and_never_starts(tmp_path, started, name, snapshot):
+    _run_dir(tmp_path, name, **snapshot)
+    button = _open(tmp_path).button("bt_form_again")
+    assert button.disabled and "没法照样重跑" in button.proto.help
+    assert started == []
+
+
+def test_a_run_cannot_be_repeated_while_something_is_running(tmp_path, started, monkeypatch):
+    _run_dir(tmp_path, "ma_cross_20260901_100000", universe=("600036", "000333"), **SAVED)
+    monkeypatch.setattr(process, "any_running", lambda runs_dir: "market_scan")
+    assert _open(tmp_path).button("bt_form_again").disabled

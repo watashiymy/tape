@@ -104,7 +104,7 @@ def run_stamp_label(stamp: str) -> str:
     return f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]} {stamp[9:11]}:{stamp[11:13]}"
 
 
-POOL_SOURCES = {"pool": "信号池", "default": "默认池子", "custom": "自己填的"}
+POOL_SOURCES = {"pool": "信号池", "default": "默认池子", "custom": "指定的"}
 
 
 def run_params_text(name: str, snapshot: dict) -> str:
@@ -294,8 +294,9 @@ def signal_column_config() -> dict:
 
 def skipped_column_config() -> dict:
     return {
-        "date": column_config.TextColumn("日期", width="small"),
+        "date": column_config.TextColumn("日期", width=95),
         "symbol": column_config.TextColumn("代码", width="small"),
+        "name": column_config.TextColumn("名称", width="small"),
         "reason": column_config.TextColumn(
             "原因", width="medium",
             help="涨跌停无法成交、资金不足、停牌等；引擎的约束都记在这里。"),
@@ -341,12 +342,21 @@ def symbol_label(symbol: str, name=None) -> str:
     return f"{symbol} {text}"
 
 
+def trades_display(trades: pd.DataFrame, names) -> pd.DataFrame:
+    out = map_action_labels(with_names(trades, names))
+    # 盈亏排在股数和费用前面：1024 宽下放不下全部的列，最右边几列要横着滚才看得到。
+    first = [c for c in ("symbol", "name", "action", "date", "price", "pnl", "holding_days")
+             if c in out.columns]
+    return out[[*first, *(c for c in out.columns if c not in first)]]
+
+
 def trades_column_config() -> dict:
     return {
-        "symbol": column_config.TextColumn("代码", width="small"),
-        "action": column_config.TextColumn("方向", width="small"),
-        "date": column_config.TextColumn("日期", width="small"),
-        "price": column_config.NumberColumn("成交价", format="%.3f", alignment="right"),
+        "symbol": column_config.TextColumn("代码", width=66),
+        "name": column_config.TextColumn("名称", width="small"),
+        "action": column_config.TextColumn("方向", width=52),
+        "date": column_config.TextColumn("日期", width=95),
+        "price": column_config.NumberColumn("成交价", format="%.3f", alignment="right", width=80),
         "shares": column_config.NumberColumn("股数", format="localized",
                                              alignment="right"),
         "commission": column_config.NumberColumn("佣金", format="%.2f",
@@ -355,7 +365,7 @@ def trades_column_config() -> dict:
                                             help="A 股只在卖出时收，买入行恒为 0。"),
         # width 不能省：默认列宽装不下 -58,419.224，表格从左边裁字，亏损会显示成 8,419.224。
         "pnl": column_config.NumberColumn(
-            "盈亏", format="localized", alignment="right", width="medium",
+            "盈亏", format="localized", alignment="right", width=120,
             help="平仓那一笔才有盈亏；买入行与仍持仓的标的是空值。"),
         "holding_days": column_config.NumberColumn("持仓天数", format="%d",
                                                    alignment="right"),

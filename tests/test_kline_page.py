@@ -329,6 +329,72 @@ def test_the_flip_buttons_stay_put_when_a_backtested_stock_comes_up(tmp_path):
     assert pager < cards, "四张小卡片排在翻页按钮上面，翻到没回测过的票时按钮会挪位置"
 
 
+def _long_bars(root: Path, *symbols: str) -> pd.DatetimeIndex:
+    days = pd.bdate_range("2023-01-02", periods=600)
+    df = make_bars([{"date": d, "open": 10.0, "high": 20.0, "low": 9.5, "close": 10 + i * 0.01,
+                     "volume": 1_000_000, "amount": 1e7} for i, d in enumerate(days)])
+    cache = root / "data" / "cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    for s in symbols:
+        df.to_parquet(cache / f"{s}.parquet")
+    return days
+
+
+def _stopped(at: AppTest) -> str:
+    return "".join(b for e in at.main.get("html") if "图停在" in (b := e.proto.body) and "qd-notice" in b)
+
+
+def test_a_backtest_trade_opens_the_chart_around_that_day_with_that_run(tmp_path):
+    _config(tmp_path, universe=("600519", "000333"))
+    days = _long_bars(tmp_path, "600519", "000333")
+    old, recent = f"{days[100]:%Y-%m-%d}", f"{days[-5]:%Y-%m-%d}"
+    for name in ("ma_cross_20260817_121152", "ma_cross_20260818_121152"):
+        _run(tmp_path, name, "600519")
+    path = tmp_path / "output" / "ma_cross_20260818_121152"
+    (path / "config_snapshot.json").write_text(json.dumps({"universe": ["600519", "000333"]}), encoding="utf-8")
+    (path / "trades.csv").write_text(
+        "symbol,action,date,price,shares,commission,stamp,pnl,holding_days\n"
+        f"600519,buy,{old},10.0,100,5.0,0.0,,\n000333,buy,{recent},10.0,100,5.0,0.0,,\n", encoding="utf-8")
+
+    at = goto_page(click_row_button(_open(tmp_path, "回测报告"), "K线", 0, "看图", dataframe=1), PAGE)
+    assert not at.exception, at.exception
+    assert _picked(at) == "600519" and at.query_params["day"] in (old, [old])
+    assert at.selectbox(key="kline_run").value == "ma_cross_20260818_121152", "叠的要是那一次回测"
+    assert f"停在 {old} 前后" in _stopped(at) and _spec(at)["data"][0]["x"][60] == old
+    assert _pager(at) == "1 / 2"
+
+    assert sits_on_the_right(at, "kline_latest")
+    at = _press(at, "kline_latest")
+    assert not _stopped(at) and "day" not in at.query_params and _picked(at) == "600519"
+    assert _spec(at)["data"][0]["x"][-1] == f"{days[-1]:%Y-%m-%d}"
+
+
+def test_the_flip_buttons_do_not_move_when_the_chart_stops_at_an_old_day(tmp_path):
+    _config(tmp_path, universe=("600519", "000333"))
+    days = _long_bars(tmp_path, "600519", "000333")
+    at = _open(tmp_path, symbol="600519", day=f"{days[100]:%Y-%m-%d}")
+    order = [e.proto.body for e in at.main.get("html")]
+    assert next(i for i, b in enumerate(order) if "qd-pager" in b[:30]) < next(
+        i for i, b in enumerate(order) if "qd-notice" in b[:30])
+
+
+def test_moving_on_to_another_stock_leaves_the_old_day_behind(tmp_path):
+    _config(tmp_path, universe=("600519", "000333"))
+    days = _long_bars(tmp_path, "600519", "000333")
+    at = _open(tmp_path, symbol="600519", day=f"{days[100]:%Y-%m-%d}")
+    assert _stopped(at)
+    at = _press(at, "kline_next")
+    assert _picked(at) == "000333" and not _stopped(at) and "day" not in at.query_params
+
+
+@pytest.mark.parametrize("day", ["", "昨天", "2099-01-01", "recent"])
+def test_a_day_that_needs_no_stop_shows_the_latest_bars(tmp_path, day):
+    _config(tmp_path)
+    days = _long_bars(tmp_path, "600519")
+    at = _open(tmp_path, symbol="600519", day=f"{days[-5]:%Y-%m-%d}" if day == "recent" else day)
+    assert not _stopped(at) and _spec(at)["data"][0]["x"][-1] == f"{days[-1]:%Y-%m-%d}"
+
+
 def test_the_buttons_on_this_page_sit_on_the_right(tmp_path):
     _config(tmp_path, universe=("600519", "000333"))
     _bars(tmp_path, "600519", "000333")
