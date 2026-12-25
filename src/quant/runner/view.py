@@ -51,12 +51,12 @@ def human_eta(seconds: float | None) -> str:
     if not seconds or seconds < 0:
         return ""
     if round(seconds) < 60:
-        return "~1分钟内"
+        return "不到 1 分钟"
     minutes = round(seconds / 60)
     if minutes < 60:
-        return f"~{minutes}分钟"
+        return f"约 {minutes} 分钟"
     hours, minutes = divmod(minutes, 60)
-    return f"~{hours}小时{minutes}分钟"
+    return f"约 {hours} 小时 {minutes} 分钟"
 
 
 def progress_ratio(p: Progress) -> float | None:
@@ -84,7 +84,7 @@ def progress_lines(p: Progress, elapsed_s: float | None = None, *,
         detail.append(f"已用 {human_duration(elapsed_s)}")
     eta = human_eta(p.eta_s) if status == RUNNING else ""
     if eta:
-        detail.append(f"预计剩余 {eta}")
+        detail.append(f"预计剩余{eta}")
     detail += [f"{k} {v}" for k, v in p.extras.items() if k != ERROR]
     return "，".join(head), "，".join(detail)
 

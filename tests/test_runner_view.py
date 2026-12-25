@@ -77,9 +77,9 @@ def test_human_duration(seconds, text):
     (None, ""),
     (0, ""),
     (-5, ""),
-    (30, "~1分钟内"),
-    (452.4, "~8分钟"),
-    (3905, "~1小时5分钟"),
+    (30, "不到 1 分钟"),
+    (452.4, "约 8 分钟"),
+    (3905, "约 1 小时 5 分钟"),
 ])
 def test_human_eta(seconds, text):
     assert view.human_eta(seconds) == text
@@ -109,7 +109,7 @@ def test_progress_lines_split_headline_from_detail():
     head, detail = view.progress_lines(parse_market_scan(running), elapsed_s=900,
                                        status="running")
     assert head == "扫描中，1800/3010（60%）"
-    assert detail == "已用 15分0秒，预计剩余 ~8分钟，信号 58 条，失败 0 只"
+    assert detail == "已用 15分0秒，预计剩余约 8 分钟，信号 58 条，失败 0 只"
 
 
 def test_progress_lines_detail_is_empty_when_nothing_to_say():
@@ -137,7 +137,7 @@ def test_caption_of_running_scan_uses_real_log():
     running = "\n".join(SCAN_LOG.splitlines()[:20])
     caption = _joined(parse_market_scan(running), elapsed_s=900, status="running")
     # 剩余 673 / 1800 × 1210 ≈ 452 秒；已用的 900 秒是墙钟时间，不是日志里的 673 秒。
-    assert caption == "扫描中，1800/3010（60%），已用 15分0秒，预计剩余 ~8分钟，信号 58 条，失败 0 只"
+    assert caption == "扫描中，1800/3010（60%），已用 15分0秒，预计剩余约 8 分钟，信号 58 条，失败 0 只"
 
 
 def test_caption_without_progress_falls_back_to_phase_and_elapsed():
