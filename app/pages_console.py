@@ -80,7 +80,8 @@ def _result_metrics(dir_str: str) -> None:
         st.warning("结果暂时读不出来，可能还在写入；稍后刷新试试。")
         return
     run = ui.resolve(dir_str)
-    st.caption(ui.run_titles([*ui.list_runs(), run])[run])
+    runs = ui.list_runs()
+    st.caption(ui.run_titles(runs if run in runs else [run, *runs])[run])
     ui.metric_grid(metrics)
 
 

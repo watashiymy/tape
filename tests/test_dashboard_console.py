@@ -394,6 +394,24 @@ def test_finished_backtest_shows_metrics_of_every_strategy(tmp_path):
     assert at.metric == [], "指标卡已改成 .qd-metric，不该再有 st.metric"
 
 
+def test_finished_backtest_names_its_stocks_like_the_report_page_does(tmp_path):
+    for name, stock in (("ma_cross_20260825_100000", "000333"), ("ma_cross_20260826_112606", "600519"),
+                        ("donchian_20260826_112606", "600519")):
+        run = tmp_path / "output" / name
+        run.mkdir(parents=True)
+        for file, text in (("metrics.json", '{"n_trades": 1}'), ("report.html", ""),
+                           ("trades.csv", "symbol,action,date,price,shares,commission,stamp,pnl,holding_days\n"),
+                           ("config_snapshot.json", json.dumps({"universe": [stock]}))):
+            (run / file).write_text(text, encoding="utf-8")
+    _fake_run(tmp_path, "backtest", "success", exit_code=0, log=BACKTEST_LOG)
+    at = _console(tmp_path)
+    assert not at.exception, at.exception
+    shown = [c.value for c in at.caption if " 组 · " in c.value]
+    assert len(shown) == 2 and all("B 组" in s for s in shown), shown
+    at = goto_page(at, "回测报告")
+    assert set(shown) <= set(next(s for s in at.selectbox if s.label == "选择回测").options)
+
+
 def test_missing_result_file_warns_instead_of_crashing(tmp_path):
     _fake_run(tmp_path, "market_scan", "success", exit_code=0, log=SCAN_LOG)
     at = _console(tmp_path)
