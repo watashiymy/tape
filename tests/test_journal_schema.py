@@ -153,6 +153,12 @@ def test_odd_lot_rule_does_not_apply_to_sell():
     assert codes(schema.validate_trade(_sell(shares=150.0), today=TODAY)) == set()
 
 
+def test_without_a_local_listing_nothing_is_said_about_the_symbol():
+    issues = schema.validate_trade(_buy(symbol="000333"), today=TODAY,
+                                   context=schema.Context(names={}))
+    assert schema.SYMBOL_UNKNOWN not in codes(issues), "本地还没有清单，说不出它在不在里面"
+
+
 def test_symbol_not_in_listing_warns_but_never_blocks():
     ctx = schema.Context(names={"600519": "贵州茅台"})
 

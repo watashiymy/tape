@@ -448,6 +448,12 @@ BAR_START_HELP: dict[str, str] = {
                    "只想跑其中一个，去「任务控制台」；想换参数或换股票，去「回测报告」页。"),
 }
 
+
+
+def bar_failed(job: str, when: str, why: str) -> str:
+    return f"「{job}」上次没跑成{f'（{when}）' if when else ''}：{why}"
+
+
 PIPELINE_MANUAL_HELP = (
     "**这一步没有按钮，因为它不是脚本能替你做的事。**\n\n"
     "扫描只报「技术条件今天满足了」，不报「这只票值得买」。中间这一步是你自己"
@@ -756,6 +762,7 @@ RUNS_BENCHMARK_HELP = (
     + _f("- **沪深300**：价格指数，不含成分股的分红，每年天然少算 {csi300_drag}，只当大致参考。\n\n")
     + "两个参照都没有扣交易费用。")
 RUNS_NO_BENCHMARKS = "这次回测较早，没有存下同期基准的数字。"
+METRIC_HELP = {"sharpe": _f("按无风险利率为 0 算。实际约 {rf_real}，所以这里的数偏高。")}
 RUNS_NO_BENCHMARKS_AGAIN = "点上面的「重跑这次」，新的结果里就有。"
 RUNS_AGAIN = "重跑这次"
 RUNS_AGAIN_HELP = ("用这次的策略、参数和股票再跑一次，算到最新的行情。起始日期、资金和费用按现在的配置。"

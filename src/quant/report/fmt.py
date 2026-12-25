@@ -22,7 +22,7 @@ RATIO_BAR_MAX = 6.0
 # 键要与 metrics.compute_metrics 的输出一致；顺序就是页面上指标卡的排列顺序。
 METRIC_LABELS = {
     "total_return": "总收益率", "cagr": "年化收益率", "max_drawdown": "最大回撤",
-    "sharpe": "夏普比率（无风险利率按 0）", "n_trades": "交易次数", "win_rate": "胜率",
+    "sharpe": "夏普比率", "n_trades": "交易次数", "win_rate": "胜率",
     "profit_factor": "盈亏比", "avg_holding_days": "平均持仓天数",
 }
 PERCENT_METRICS = ("total_return", "cagr", "max_drawdown", "win_rate")

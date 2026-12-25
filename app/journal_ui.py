@@ -160,9 +160,10 @@ def prefills(signals: pd.DataFrame, names: Mapping[str, str] | None = None
         symbol = str(row.get("symbol") or "").strip()
         strategy = str(row.get("strategy") or "").strip()
         action = str(row.get("action") or "buy").strip().lower()
+        name = next((n for n in (row.get("name"), lookup.get(symbol)) if not schema.is_blank(n)), "")
         out.append({
             "symbol": symbol,
-            "name": str(row.get("name") or lookup.get(symbol) or "").strip(),
+            "name": str(name).strip(),
             "date": schema.parse_date(row.get("date")),
             "kind": "sell" if action == "sell" else "buy",
             "source": strategy if strategy in schema.SOURCES else "other",

@@ -191,8 +191,6 @@ def test_metric_labels_cover_exactly_the_metrics_json_keys():
 def test_metric_labels_are_chinese_and_ordered_return_first():
     assert list(fmt.METRIC_LABELS)[0] == "total_return"
     assert fmt.METRIC_LABELS["total_return"] == "总收益率"
-    assert "无风险利率" in fmt.METRIC_LABELS["sharpe"], \
-        "夏普的「无风险利率按 0」口径必须写在标签里（2026-09-05 起用中文说，不写 rf=0）"
 
 
 @pytest.mark.parametrize("key, value, text", [
@@ -479,7 +477,7 @@ def test_for_display_maps_strategy_keys_and_actions_together():
 
 
 def test_sharpe_label_and_action_help_speak_chinese():
-    assert fmt.METRIC_LABELS["sharpe"] == "夏普比率（无风险利率按 0）"
+    assert fmt.METRIC_LABELS["sharpe"] == "夏普比率"
     cfg = fmt.signal_column_config()["action"]
     help_text = cfg["help"] if isinstance(cfg, dict) else cfg.help
     assert "买入" in help_text and "卖出" in help_text

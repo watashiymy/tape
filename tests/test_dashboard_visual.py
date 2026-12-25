@@ -1,6 +1,7 @@
 import ast
 import json
 import os
+import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -165,6 +166,10 @@ def test_every_metric_is_rendered_as_our_own_card(tmp_path):
     for key, label in fmt.METRIC_LABELS.items():
         assert f'class="qd-metric-label">{label}<' in blob, f"缺 {label} 卡"
     assert blob.count('class="qd-metric-value"') == 8, "八项指标应各出一张卡"
+    sharpe = next(h for h in re.findall(r'<div class="qd-metric-label">.*?</div>', blob, re.S)
+                  if "夏普比率" in h)
+    assert "无风险利率为 0" in sharpe and "qd-help-end" in sharpe, \
+        f"夏普按无风险利率 0 算，要在它的「？」里说；它在最右一列，提示框要往左展开: {sharpe}"
     assert at.metric == [], "指标卡已改成 .qd-metric，不该再有 st.metric"
 
 
@@ -299,6 +304,19 @@ def test_kline_page_summarises_trades_of_this_symbol(tmp_path):
     assert '>成交笔数</div><div class="qd-metric-value">2<' in blob, blob
     assert f'>已平仓盈亏</div><div class="qd-metric-value" style="color: {fmt.UP}">195' \
         in blob, f"盈亏为正应上红: {blob}"
+
+
+def test_the_profit_card_on_the_kline_page_is_wider_than_the_counts(tmp_path):
+    _run_dir(tmp_path, trades="600519,buy,2016-04-05,10.0,100,5.0,0.0,,\n", klines=("600519",))
+    _cache_bars(tmp_path, "600519")
+    at = _page(tmp_path, "个股K线")
+    at = at.selectbox(key="kline_run").select_index(0).run()
+    assert not at.exception, at.exception
+    cards = {label: c.proto.weight for c in at.get("column") for b in _bodies_under(c)
+             for label in ("成交笔数", "买入笔数", "卖出笔数", "已平仓盈亏") if f">{label}</div>" in b}
+    assert len(cards) == 4, cards
+    # 1024 宽的窗口里四栏等宽的话，每栏只放得下七个字，盈亏常有八九个。
+    assert cards["已平仓盈亏"] >= 1.5 * max(v for k, v in cards.items() if k != "已平仓盈亏") - 1e-6, cards
 
 
 def test_kline_summary_of_an_open_position_shows_no_fake_zero(tmp_path):

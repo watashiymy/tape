@@ -118,9 +118,11 @@ def metric_grid(metrics: dict, per_row: int = 4) -> None:
         row = items[start:start + per_row]
         for col, (key, label) in zip(st.columns(per_row), row):
             value = metrics.get(key)
+            # 有「？」的在最右一列：提示框要往左展开，往右会伸出页面。
             col.html(theme.metric(label, fmt.fmt_metric(key, value),
                                   fmt.metric_color(key, value),
-                                  subs=fmt.benchmark_lines(metrics, key)))
+                                  subs=fmt.benchmark_lines(metrics, key),
+                                  help=guide.METRIC_HELP.get(key, ""), help_align="end"))
 
 
 def data_table(df: pd.DataFrame, config: dict, empty_text: str, *,
@@ -344,6 +346,9 @@ def _bar(job_names: tuple[str, ...]) -> str | None:
             state = states[name]
             if state is not None and state.status == process.RUNNING:
                 _bar_running(name, state)
+            elif state is not None and (found := view.failure_of(state)):
+                st.html(theme.notice(guide.bar_failed(
+                    jobs.JOBS[name].label, view.started_text(state, date.today()), found.text)))
         if busy is not None and busy not in job_names:
             st.caption(view.start_button_state(busy, job_names[0])[1])
         follow = view.bar_follow_up(busy, [s.status if s is not None else None

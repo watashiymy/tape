@@ -137,7 +137,7 @@ def _check_symbol(value, *, ctx: Context) -> list[Issue]:
         return [Issue(MISSING, "symbol", "缺少标的代码：不知道是哪只票的记录没有意义")]
     if len(symbol) != 6 or not symbol.isdigit():
         return [Issue(SYMBOL_FORMAT, "symbol", f"代码「{symbol}」不是 6 位数字，请确认没打错")]
-    if ctx.names is not None and symbol not in ctx.names:
+    if ctx.names and symbol not in ctx.names:  # 空的表示本地还没有清单，没法核对
         return [Issue(SYMBOL_UNKNOWN, "symbol", f"{symbol} 不在全市场清单里（新股或已退市？）")]
     return []
 

@@ -326,6 +326,13 @@ def test_metric_without_color_has_no_inline_style():
     assert "style=" not in html
 
 
+def test_metric_carries_its_explanation_in_the_dot_after_the_label():
+    html = theme.metric("夏普比率", "0.96", help="按无风险利率为 0 算。", help_align="end")
+    label = html.split('class="qd-metric-value"')[0]
+    assert "夏普比率" in label and "按无风险利率为 0 算" in label and "qd-help-end" in label
+    assert "qd-help-dot" not in theme.metric("胜率", "28.73%")
+
+
 def test_metric_escapes_label_and_value():
     html = theme.metric("<b>l</b>", "<b>v</b>")
     assert "<b>" not in html

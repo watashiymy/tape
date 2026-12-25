@@ -384,6 +384,16 @@ def test_recording_a_trade_writes_one_row_with_computed_costs(tmp_path):
     assert row["trade_id"], "落盘的行必须带 store 发的主键"
 
 
+def test_a_first_trade_before_any_scan_is_not_called_unlisted(tmp_path):
+    root = _root(tmp_path)
+    _cache(root)
+    at = _fill_entry(_page(root))
+    at = at.button(key=jui.SUBMIT_KEY).click().run()
+    assert not at.exception, at.exception
+    assert len(store.load_trades(_trades_path(root))) == 1
+    assert "清单" not in _texts(at) and "请复核" not in _texts(at), _texts(at)
+
+
 def test_a_recorded_sell_gets_the_stamp_tax_of_its_trade_date(tmp_path):
     root = _root(tmp_path)
     _journal(root, _buy())
@@ -960,6 +970,14 @@ def test_prefills_map_action_and_strategy_onto_the_journal_fields():
                       "date": date(2026, 8, 24), "kind": "buy", "source": "ma_cross"}
     assert got[1]["kind"] == "sell" and got[1]["source"] == "donchian"
     assert got[1]["name"] == "", "查不到名称就留空，不许编一个"
+
+
+def test_prefills_do_not_take_an_empty_name_cell_for_a_name():
+    df = pd.DataFrame({"date": ["2026-08-24"] * 2, "symbol": ["000333", "600519"],
+                       "name": [float("nan"), None], "strategy": ["ma_cross"] * 2})
+    assert [p["name"] for p in jui.prefills(df)] == ["", ""]
+    assert jui.prefills(df, {"000333": "美的集团"})[0]["name"] == "美的集团"
+    assert jui.prefills(df, {"000333": float("nan")})[0]["name"] == ""
 
 
 def test_prefills_of_an_unknown_strategy_fall_back_to_other():

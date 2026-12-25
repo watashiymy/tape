@@ -262,6 +262,32 @@ def test_control_bar_offers_the_log_after_a_failed_run(tmp_path):
     assert any("上次的日志" in label for label in _main_links(at)), _main_links(at)
 
 
+def _bar_notices(at: AppTest) -> list[str]:
+    return [h for h in _htmls(at) if 'class="qd-notice"' in h and "上次没跑成" in h]
+
+
+@pytest.mark.parametrize("page", READONLY_PAGES)
+def test_control_bar_says_why_the_last_run_failed(page, tmp_path):
+    job = PAGE_JOBS[page][-1]
+    _fake_run(tmp_path, job, "failed", exit_code=1,
+              log="Traceback (most recent call last):\nModuleNotFoundError: No module named 'baostock'\n")
+    at = _page(tmp_path, page)
+    assert not at.exception, at.exception
+    said = _bar_notices(at)
+    assert len(said) == 1, said
+    started = view.started_text(process.read_state(job, tmp_path / "output" / "runs"),
+                                datetime.now().date())
+    assert f"「{jobs.JOBS[job].label}」上次没跑成（{started}）：缺少运行组件 baostock" in said[0], said
+
+
+@pytest.mark.parametrize("status, code", [("success", 0), ("stopped", -15)])
+def test_control_bar_gives_no_reason_when_nothing_went_wrong(tmp_path, status, code):
+    _fake_run(tmp_path, "daily_signal", status, exit_code=code, log="login success!\n")
+    at = _page(tmp_path, "信号")
+    assert not at.exception, at.exception
+    assert _bar_notices(at) == []
+
+
 def test_control_bar_start_passes_only_whitelisted_default_argv(tmp_path, monkeypatch):
     started: list[tuple] = []
     monkeypatch.setattr(process, "start", lambda *a, **k: started.append(a))

@@ -984,8 +984,10 @@ def test_a_run_that_failed_on_an_earlier_day_keeps_its_reason_but_folds_the_log(
     notices = [h for h in _card_html(at, "backtest") if "qd-notice" in h]
     assert len(notices) == 1 and "ValueError: boom" in notices[0], notices
     assert _log_tails(at) == []
-    logs = _expanders(at, _guide().CONSOLE_LOG)
+    assert "「完整日志」" in notices[0], "前提：原因里让人去看「完整日志」"
+    logs = _expanders(at, "完整日志")
     assert len(logs) == 1 and logs[0].proto.expanded is False
+    assert _expanders(at, _guide().CONSOLE_LOG) == []
 
 
 def test_a_run_stopped_today_says_when_it_started_and_keeps_its_progress(tmp_path):

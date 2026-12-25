@@ -226,7 +226,9 @@ def _card_body(job: jobs.Job) -> str | None:
     with panel:
         _run_panel(job, state, log, prog)
     if log and _folded(state):
-        with st.expander(guide.CONSOLE_LOG, type="compact"):
+        # 失败原因里让人去看「完整日志」，名字要对得上。
+        failed = state.status == process.FAILED
+        with st.expander(guide.CONSOLE_FULL_LOG if failed else guide.CONSOLE_LOG, type="compact"):
             _log_full(log)
     if state.status == process.SUCCESS and prog.outputs:
         with st.expander(guide.CONSOLE_RESULT, type="compact",

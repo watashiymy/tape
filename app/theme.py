@@ -639,13 +639,15 @@ def pager(at: int, total: int) -> str:
     return f'<div class="qd-pager">{at} / {total}</div>'
 
 
-def metric(label: str, value: str, color: str | None = None, *, subs: tuple[str, ...] = ()) -> str:
+def metric(label: str, value: str, color: str | None = None, *, subs: tuple[str, ...] = (),
+           help: str = "", help_align: str = "start") -> str:
     style = ""
     if color is not None:
         if color not in _INLINE_COLORS:
             raise ValueError(f"内联色值必须来自色板，收到 {color!r}")
         style = f' style="color: {color}"'
-    return (f'<div class="qd-metric"><div class="qd-metric-label">{_esc(label)}</div>'
+    dot = help_dot(help, align=help_align)
+    return (f'<div class="qd-metric"><div class="qd-metric-label">{_esc(label)}{dot}</div>'
             f'<div class="qd-metric-value"{style}>{_esc(value)}</div>'
             + "".join(f'<div class="qd-metric-sub">{_esc(s)}</div>' for s in subs) + "</div>")
 

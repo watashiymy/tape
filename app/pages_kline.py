@@ -255,7 +255,7 @@ def _symbol_summary(rows: pd.DataFrame) -> None:
              ("买入笔数", str(s["n_buy"]), None),
              ("卖出笔数", str(s["n_sell"]), None),
              ("已平仓盈亏", fmt.fmt_amount(s["pnl"]), fmt.signed_color(s["pnl"])))
-    for col, (label, value, color) in zip(st.columns(len(cards)), cards):
+    for col, (label, value, color) in zip(st.columns([2, 2, 2, 3]), cards):  # 盈亏有七八位数
         col.html(theme.metric(label, value, color))
 
 
