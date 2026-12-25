@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+from datetime import date
+
 import streamlit as st
 
 import guide
 import pool
 import theme
 import ui
+from quant.data.symbols import is_fresh, load_symbols
+from quant.runner import process, view
 
 
 def page_universe() -> None:
@@ -49,31 +53,25 @@ def _pool_columns(symbols: tuple[str, ...]) -> dict:
 
 def _add_block(symbols: tuple[str, ...]) -> None:
     st.html(theme.section("添加标的"))
-    if not st.session_state.get(pool.LOAD_FLAG):
-        with st.container(horizontal=True, horizontal_alignment="right"):
-            load = st.button("加载可选标的清单", key=pool.LOAD_BUTTON_KEY,
-                             icon=":material/download:", help=guide.POOL_LOAD_HINT)
-        if load:
-            st.session_state[pool.LOAD_FLAG] = True
-            st.rerun()
-        return
     try:
-        listing, as_of = pool.scan_pool(str(ui.SYMBOLS_PATH))
-    except pool.FETCH_ERRORS as e:
-        st.warning(f"拉不到候选清单（{type(e).__name__}: {e}）。"
-                   "「加入」需要这份清单核对标的是否在扫描范围内，暂不可用；"
-                   "上面的表格与 − 移除照常可用。")
-        with st.container(horizontal=True, horizontal_alignment="right"):
-            retry = st.button("重试", key=pool.RETRY_BUTTON_KEY, icon=":material/refresh:")
-        if retry:
-            pool.scan_pool.clear()
-            st.rerun()
+        local = load_symbols(ui.SYMBOLS_PATH)
+    except RuntimeError:  # 文件坏了：页面上方 ui.symbol_names() 已经说过原因，重拉一份就好
+        local = None
+    if local is None:
+        _fetch_row("", guide.POOL_LOAD, ":material/download:", guide.POOL_LOAD_HINT,
+                   guide.POOL_FETCH_FAILED)
         return
+    listing, as_of = local
     choices = [o for o in pool.options(listing) if pool.symbol_of(o) not in set(symbols)]
+    said = guide.POOL_AS_OF.format(day=as_of, n=len(choices))
+    if is_fresh(as_of, date.today()):
+        st.caption(said)
+    else:
+        _fetch_row(said, guide.POOL_REFRESH, ":material/refresh:", guide.POOL_REFRESH_HELP,
+                   guide.POOL_REFRESH_FAILED)
     if not choices:
         st.write("候选清单里的标的都已在信号池中。")
         return
-    st.caption(guide.POOL_AS_OF.format(day=as_of, n=len(choices)))
     with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="bottom"):
         picked = st.selectbox(
             "搜索代码或名称", choices, index=None, key=pool.PICK_KEY,
@@ -82,6 +80,30 @@ def _add_block(symbols: tuple[str, ...]) -> None:
                         disabled=picked is None)
     if add:
         _do_add(picked, listing)
+
+
+def _fetch_row(said: str, label: str, icon: str, tip: str, failed: str) -> None:
+    try:
+        busy = process.any_running(ui.RUNS_DIR)
+    except RuntimeError:
+        busy = None
+    # 数据源同一时间只认一个登录：任务在跑时去拉清单，会把正在跑的那个挤掉。
+    disabled, notice = view.start_button_state(busy, "")
+    with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
+        if said:
+            st.caption(said)
+        fetch = st.button(label, key=pool.LOAD_BUTTON_KEY, icon=icon, disabled=disabled,
+                          help=notice or tip)
+    if not fetch:
+        return
+    try:
+        with st.spinner(guide.POOL_FETCHING, show_time=True):
+            listing, as_of = pool.fetch_listing(ui.SYMBOLS_PATH)
+    except pool.FETCH_ERRORS as e:
+        st.html(theme.notice(failed.format(why=f"{type(e).__name__}: {e}")))
+        return
+    pool.flash("ok", guide.POOL_FETCHED.format(day=as_of, n=len(listing)))
+    st.rerun()
 
 
 def _do_add(option: str, listing) -> None:

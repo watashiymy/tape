@@ -12,7 +12,7 @@ from quant.config import load_settings, local_universe_path, universe_source
 from quant.config_edit import write_local_universe
 from quant.data.cache import BarCache
 from quant.data.pipeline import LastClose, last_close
-from quant.data.symbols import is_fresh, load_symbols
+from quant.data.symbols import save_symbols
 from quant.report import fmt
 from quant.universe import add_symbol, remove_symbol, validate_symbol
 
@@ -26,15 +26,10 @@ REMOVE_CLICK_KEY = "universe_remove_click"
 ADD_CLICK_KEY = "scan_add_click"
 
 LOAD_BUTTON_KEY = "universe_load_pool"
-RETRY_BUTTON_KEY = "universe_retry_pool"
 ADD_BUTTON_KEY = "universe_add"
 PICK_KEY = "universe_pick"
-LOAD_FLAG = "universe_pool_loaded"
 
 FLASH_KEY = "universe_flash"
-
-POOL_TTL_S = 6 * 3600
-POOL_SPINNER = "正在准备全市场标的清单（本地已有近期清单则瞬时，否则联网拉取较慢）…"
 
 CONFIG_ERRORS = (OSError, ValueError, KeyError, TypeError, yaml.YAMLError)
 # RuntimeError 表示写完复核没通过、已经回滚。读配置时不接它：那只会是程序错误，不该当成配置问题。
@@ -74,30 +69,27 @@ def remove(symbol: str, *, config_path: str | Path) -> str:
     return f"已移除 {symbol}，信号池现有 {len(wanted)} 只"
 
 
-@st.cache_data(ttl=POOL_TTL_S, show_spinner=POOL_SPINNER)
-def scan_pool(symbols_path: str) -> tuple[pd.DataFrame, str]:
+def fetch_listing(symbols_path: str | Path) -> tuple[pd.DataFrame, date]:
+    """联网拉一份可选标的的清单，存到本地。"""
     # 经模块取类：在顶部 from … import BaostockProvider 会把它绑死，测试换不掉，会真去联网登录。
     from quant.data import baostock_provider
-
-    local = load_symbols(symbols_path)
-    if local is not None:
-        listing, as_of = local
-        if is_fresh(as_of, date.today()):
-            return listing, as_of.isoformat()
 
     with baostock_provider.BaostockProvider() as provider:
         today = date.today()
         calendar = provider.get_trade_calendar(today - timedelta(days=21), today)
         if not calendar:
-            raise RuntimeError("近三周无交易日？交易日历异常，无法确定清单基准日")
+            raise RuntimeError("近三周没有交易日，交易日历不对")
         reasons: list[str] = []
         # 当日清单约 17:30 之后才有，盘中会抛 ValueError，所以再试前一个交易日。
         for as_of in list(reversed(calendar))[:2]:
             try:
-                return provider.get_all_symbols(as_of), as_of.isoformat()
+                listing = provider.get_all_symbols(as_of)
             except ValueError as e:
                 reasons.append(f"{as_of}: {e}")
-        raise RuntimeError("最近两个交易日的全市场清单都拉不到 —— " + "；".join(reasons))
+                continue
+            save_symbols(listing, as_of, symbols_path)
+            return listing, as_of
+    raise RuntimeError("最近两个交易日的清单都拉不到：" + "；".join(reasons))
 
 
 def options(df: pd.DataFrame) -> list[str]:

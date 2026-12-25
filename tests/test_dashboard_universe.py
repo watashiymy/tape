@@ -1,15 +1,17 @@
 import importlib.util
+import json
+import os
 import sys
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 import pytest
-import streamlit as st
 import yaml
 from streamlit.testing.v1 import AppTest
 
 from quant.config import load_settings
+from quant.data.symbols import load_symbols, save_symbols
 from tests.conftest import (app_module, click_row_button, copy_app, element_path, goto_page,
                             make_bars, sits_on_the_right)
 
@@ -30,13 +32,6 @@ def _load_pool():
 
 
 pool = _load_pool()
-
-
-@pytest.fixture(autouse=True)
-def _clear_pool_cache():
-    st.cache_data.clear()
-    yield
-    st.cache_data.clear()
 
 
 def _config(tmp_path: Path, universe=("600519", "000333", "601318")) -> Path:
@@ -87,6 +82,22 @@ def fake_provider(monkeypatch):
     FakeProvider.fail_with = None
     monkeypatch.setattr(baostock_provider, "BaostockProvider", FakeProvider)
     return FakeProvider
+
+
+def _listing_path(tmp_path: Path) -> Path:
+    return tmp_path / "data" / "symbols.parquet"
+
+
+def _save_listing(tmp_path: Path, *, days_old: int = 0,
+                  rows=(("600519", "贵州茅台"), ("000333", "美的集团"))) -> date:
+    as_of = date.today() - timedelta(days=days_old)
+    save_symbols(pd.DataFrame(list(rows), columns=["symbol", "name"]), as_of,
+                 _listing_path(tmp_path))
+    return as_of
+
+
+def _notices(at: AppTest) -> str:
+    return "\n".join(e.proto.body for e in at.get("html") if 'class="qd-notice"' in e.proto.body)
 
 
 def _at(tmp_path: Path, page: str = PAGE) -> AppTest:
@@ -236,19 +247,7 @@ def test_scan_table_marks_symbols_that_are_already_in_the_pool():
     assert list(table[pool.ADD_COLUMN]) == [pool.ADD_LABEL, pool.IN_POOL_LABEL]
 
 
-def _missing(tmp_path: Path) -> str:
-    """不能传真实路径：跑过一次真扫描后本地就有清单，联网那条分支再也测不到。"""
-    return str(tmp_path / "data" / "symbols.parquet")
-
-
-def test_the_scan_pool_is_cached_with_a_ttl():
-    assert hasattr(pool.scan_pool, "clear"), "扫描池清单没走 st.cache_data"
-    assert pool.scan_pool._info.ttl == pool.POOL_TTL_S
-    assert 0 < pool.POOL_TTL_S <= 24 * 3600, "TTL 不合理：太长会一直用过期清单"
-
-
-def test_the_scan_pool_falls_back_to_the_previous_trading_day(fake_provider,
-                                                             monkeypatch, tmp_path):
+def test_fetching_falls_back_to_the_previous_trading_day(fake_provider, monkeypatch, tmp_path):
     calls: list[date] = []
 
     def get_all_symbols(self, as_of):
@@ -259,46 +258,25 @@ def test_the_scan_pool_falls_back_to_the_previous_trading_day(fake_provider,
 
     # 必须走 monkeypatch：fake_provider 是类，直接赋值会一直留到后面的测试里。
     monkeypatch.setattr(fake_provider, "get_all_symbols", get_all_symbols)
-    df, as_of = pool.scan_pool(_missing(tmp_path))
+    df, as_of = pool.fetch_listing(_listing_path(tmp_path))
 
     assert calls == [date(2026, 8, 27), date(2026, 8, 26)], calls
-    assert as_of == "2026-08-26", as_of
+    assert as_of == date(2026, 8, 26), as_of
     assert list(df["symbol"]) == ["600519"]
+    saved, saved_as_of = load_symbols(_listing_path(tmp_path))
+    assert list(saved["symbol"]) == ["600519"] and saved_as_of == as_of
 
 
-def test_a_fresh_local_listing_is_used_instead_of_going_online(fake_provider, tmp_path):
-    from quant.data.symbols import save_symbols
-    path = tmp_path / "data" / "symbols.parquet"
-    save_symbols(pd.DataFrame([("600519", "贵州茅台"), ("000333", "美的集团")],
-                              columns=["symbol", "name"]), date.today(), path)
+def test_a_fetch_that_fails_leaves_the_old_listing_alone(fake_provider, tmp_path):
+    _save_listing(tmp_path, days_old=30)
+    before = _listing_path(tmp_path).read_bytes()
+    fake_provider.fail_with = ValueError("返回空")
 
-    df, as_of = pool.scan_pool(str(path))
+    with pytest.raises(RuntimeError, match="最近两个交易日"):
+        pool.fetch_listing(_listing_path(tmp_path))
 
-    assert fake_provider.calls == 0, "本地清单新鲜却仍然联网拉了 2-4 分钟"
-    assert list(df["symbol"]) == ["600519", "000333"]
-    assert as_of == date.today().isoformat()
-
-
-def test_a_stale_local_listing_still_goes_online(fake_provider, tmp_path):
-    from quant.data.symbols import save_symbols
-    path = tmp_path / "data" / "symbols.parquet"
-    stale = date.fromordinal(date.today().toordinal() - 8)
-    save_symbols(pd.DataFrame([("600519", "贵州茅台")], columns=["symbol", "name"]),
-                 stale, path)
-
-    df, _as_of = pool.scan_pool(str(path))
-
-    assert fake_provider.calls == 1
-    assert list(df["symbol"]) == [s for s, _ in FakeProvider.pool_rows]
-
-
-def test_no_local_listing_falls_back_to_the_network_exactly_like_before(fake_provider,
-                                                                       tmp_path):
-    df, as_of = pool.scan_pool(_missing(tmp_path))
-
-    assert fake_provider.calls == 1
-    assert list(df["symbol"]) == [s for s, _ in FakeProvider.pool_rows]
-    assert as_of == "2026-08-27"
+    assert fake_provider.calls == 2
+    assert _listing_path(tmp_path).read_bytes() == before
 
 
 def test_the_universe_page_lists_the_pool_with_a_remove_button(tmp_path):
@@ -392,6 +370,91 @@ def test_the_add_box_only_fetches_the_pool_when_asked(tmp_path, fake_provider):
     labels = at.selectbox(key=pool.PICK_KEY).options
     assert "000333 美的集团" in labels, labels
     assert "600519 贵州茅台" not in labels, "已在池中的标的不该再出现在候选里"
+    assert any("2026-08-27" in t.value for t in at.get("toast")), [t.value for t in at.get("toast")]
+
+
+def test_a_fetched_listing_is_kept_for_the_next_visit(tmp_path, fake_provider):
+    _config(tmp_path, ("600519",))
+    _at(tmp_path).button(key=pool.LOAD_BUTTON_KEY).click().run()
+
+    at = _at(tmp_path)
+
+    assert not at.exception, at.exception
+    assert "000333 美的集团" in at.selectbox(key=pool.PICK_KEY).options, "换个窗口打开又要等 2–4 分钟"
+    assert fake_provider.calls == 1
+
+
+def test_a_local_listing_can_be_searched_right_away(tmp_path, fake_provider):
+    _config(tmp_path, ("600519",))
+    as_of = _save_listing(tmp_path)
+
+    at = _at(tmp_path)
+
+    assert not at.exception, at.exception
+    assert at.selectbox(key=pool.PICK_KEY).options == ["000333 美的集团"]
+    assert app_module("guide").POOL_AS_OF.format(day=as_of, n=1) in [c.value for c in at.main.caption]
+    assert pool.LOAD_BUTTON_KEY not in [b.key for b in at.button], "清单是新的，没什么要更新的"
+    assert fake_provider.calls == 0
+
+
+def test_a_listing_older_than_a_week_still_works_and_offers_an_update(tmp_path, fake_provider):
+    path = _config(tmp_path, ("600519",))
+    as_of = _save_listing(tmp_path, days_old=40)
+
+    at = _at(tmp_path)
+
+    assert not at.exception, at.exception
+    guide = app_module("guide")
+    assert guide.POOL_AS_OF.format(day=as_of, n=1) in [c.value for c in at.main.caption]
+    update = at.button(key=pool.LOAD_BUTTON_KEY)
+    assert (update.label, update.proto.icon) == ("更新清单", ":material/refresh:")
+    assert update.proto.help == guide.POOL_REFRESH_HELP
+    assert sits_on_the_right(at, pool.LOAD_BUTTON_KEY)
+    assert fake_provider.calls == 0, "没点「更新清单」就联网了"
+
+    at = at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团").run()
+    at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
+    assert load_settings(path).universe == ("600519", "000333"), "旧清单里的票加不进去"
+
+    at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
+    assert not at.exception, at.exception
+    assert fake_provider.calls == 1
+    assert "600036 招商银行" in at.selectbox(key=pool.PICK_KEY).options
+    assert load_symbols(_listing_path(tmp_path))[1] == date(2026, 8, 27)
+
+
+def test_an_update_that_fails_says_why_and_keeps_the_old_listing(tmp_path, fake_provider):
+    _config(tmp_path, ("600519",))
+    _save_listing(tmp_path, days_old=40)
+    fake_provider.fail_with = OSError("baostock login failed: 网络不可达")
+
+    at = _at(tmp_path).button(key=pool.LOAD_BUTTON_KEY).click().run()
+
+    assert not at.exception, at.exception
+    said = _notices(at)
+    assert "网络不可达" in said and "仍用旧的" in said, said
+    assert at.selectbox(key=pool.PICK_KEY).options == ["000333 美的集团"]
+
+
+@pytest.mark.parametrize("days_old", [None, 40])
+def test_the_listing_is_not_fetched_while_a_job_is_running(tmp_path, fake_provider, days_old):
+    _config(tmp_path, ("600519",))
+    if days_old is not None:
+        _save_listing(tmp_path, days_old=days_old)
+    runs = tmp_path / "output" / "runs"
+    (runs / "logs").mkdir(parents=True)
+    log = runs / "logs" / "market_scan_x.log"
+    log.write_text("login success!\n", encoding="utf-8")
+    (runs / "market_scan.json").write_text(json.dumps({
+        "script": "market_scan", "run_id": "market_scan_x", "pid": os.getpid(),
+        "argv": [sys.executable, "-u", "scripts/run_market_scan.py"], "log_path": str(log),
+        "started_at": datetime.now().isoformat(timespec="seconds"), "status": "running",
+        "exit_code": None, "finished_at": None}), encoding="utf-8")
+
+    button = _at(tmp_path).button(key=pool.LOAD_BUTTON_KEY)
+
+    assert button.disabled is True, "数据源只认一个登录，这时候拉清单会把扫描挤掉"
+    assert "全市场扫描" in button.proto.help and "正在运行" in button.proto.help, button.proto.help
 
 
 def test_the_load_button_says_how_long_it_may_take_on_hover(tmp_path, fake_provider):
@@ -431,40 +494,27 @@ def test_the_candidate_list_says_how_fresh_it_is_in_plain_sight(tmp_path, fake_p
     assert "不再列出" not in _texts(at)
 
 
-def test_the_add_box_uses_the_local_listing_instead_of_waiting_2_to_4_minutes(
-        tmp_path, fake_provider):
-    from quant.data.symbols import save_symbols
-    _config(tmp_path, ("600519",))
-    save_symbols(pd.DataFrame([("600519", "贵州茅台"), ("000333", "美的集团")],
-                              columns=["symbol", "name"]),
-                 date.today(), tmp_path / "data" / "symbols.parquet")
-    at = _at(tmp_path)
-
-    at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
-
-    assert not at.exception, at.exception
-    assert fake_provider.calls == 0, "本地已有新鲜清单却还是联网拉了"
-    assert "000333 美的集团" in at.selectbox(key=pool.PICK_KEY).options
-
-
 def test_a_corrupt_local_listing_is_named_instead_of_silently_refetching(tmp_path,
                                                                         fake_provider):
-    from quant.data.symbols import save_symbols
     _config(tmp_path, ("600519",))
-    path = tmp_path / "data" / "symbols.parquet"
-    save_symbols(pd.DataFrame([("600519", "贵州茅台")], columns=["symbol", "name"]),
-                 date.today(), path)
+    _save_listing(tmp_path)
+    path = _listing_path(tmp_path)
     path.write_bytes(path.read_bytes()[:20])
-    at = _at(tmp_path)
 
-    at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
+    at = _at(tmp_path)
 
     assert not at.exception, at.exception
     assert "symbols.parquet" in _texts(at), _texts(at)
     assert fake_provider.calls == 0
 
+    at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
 
-def test_the_scan_pool_is_not_refetched_on_every_interaction(tmp_path, fake_provider):
+    assert not at.exception, at.exception
+    assert "symbols.parquet" not in _texts(at), "重拉一份之后，坏文件应该已经换掉了"
+    assert "000333 美的集团" in at.selectbox(key=pool.PICK_KEY).options
+
+
+def test_the_listing_is_not_refetched_on_every_interaction(tmp_path, fake_provider):
     _config(tmp_path, ("600519",))
     at = _at(tmp_path)
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
@@ -473,7 +523,7 @@ def test_the_scan_pool_is_not_refetched_on_every_interaction(tmp_path, fake_prov
     at.run()
     at.run()
 
-    assert fake_provider.calls == 1, "扫描池清单被反复重拉"
+    assert fake_provider.calls == 1, "清单被反复重拉"
 
 
 def test_picking_a_symbol_and_adding_it_writes_the_config(tmp_path, fake_provider):
@@ -502,14 +552,16 @@ def test_the_page_degrades_to_read_only_when_the_pool_cannot_be_fetched(tmp_path
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
 
     assert not at.exception, at.exception
-    text = _texts(at)
-    assert "网络不可达" in text, f"没把真实原因说出来: {text}"
+    said = _notices(at)
+    assert "网络不可达" in said, f"没把真实原因说出来: {said}"
     assert pool.PICK_KEY not in [s.key for s in at.selectbox], \
         "拉不到清单时不该渲染候选下拉框（一个空下拉框等于假装还能选）"
     assert list(_table(at)["代码"]) == ["600519", "000333"], "表格该照常显示"
-    retry = at.button(key=pool.RETRY_BUTTON_KEY)
-    assert (retry.label, retry.proto.icon) == ("重试", ":material/refresh:")
-    assert sits_on_the_right(at, pool.RETRY_BUTTON_KEY)
+
+    fake_provider.fail_with = None
+    at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
+    assert "601318 中国平安" in at.selectbox(key=pool.PICK_KEY).options, "再点一次应该能重试"
+    assert _notices(at) == ""
 
 
 def _scan_csv(tmp_path: Path, rows: str) -> Path:
