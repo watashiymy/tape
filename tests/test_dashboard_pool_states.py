@@ -146,7 +146,7 @@ def test_stocks_without_a_full_history_show_a_dash_and_are_named_once(tmp_path):
     assert list(table[MA]) == ["持有 · 09-22 起"] + [fmt.MISSING] * 3
     assert list(table[MOM]) == ["持有 · 09-23 起"] + [fmt.MISSING] * 3
     assert list(table["最新价"]) == ["10.00", "10.00", "10.00", fmt.MISSING], "有行情的，价格照常显示"
-    assert "还没有状态：000333、601318、600036。跑一次「信号跟踪」就有了。" in _captions(at)
+    assert "还没有状态：000333、601318、600036。点右上角的「更新」就有了。" in _captions(at)
     assert "状态算到 2026-09-24" in _heading(at)
 
 
@@ -248,7 +248,7 @@ def test_broken_strategy_settings_leave_the_pool_editable(tmp_path, strategies):
     assert list(_table(at).columns) == [pool.ACTION_COLUMN, "代码", "名称", "最新价", "价格日期"]
     [warning] = [w.value for w in at.main.warning]
     assert "读不到策略参数" in warning
-    assert "还没有状态" not in _captions(at), "问题在设置，不在行情，跑一次「信号跟踪」也没有用"
+    assert "还没有状态" not in _captions(at), "问题在设置，不在行情，更新了也没有用"
     click_row_button(at, pool.ACTION_COLUMN, 1, pool.REMOVE_LABEL)
     assert load_settings(path).universe == ("600519",)
 

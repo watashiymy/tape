@@ -91,7 +91,7 @@ def _pool_columns(symbols: tuple[str, ...], table: pd.DataFrame, strategies: Ite
                  "还没有行情的标的显示 —。"),
         "价格日期": st.column_config.TextColumn(
             "价格日期",
-            help="「最新价」是哪天的收盘价。跑一次「信号跟踪」就会更新。"),
+            help="「最新价」是哪天的收盘价。点右上角的「更新」补上。"),
     }
 
 
