@@ -12,6 +12,7 @@ import pandas as pd
 from quant.config import OverlaysCfg
 from quant.indicators import atr, ma, rolling_high, rolling_low
 from quant.report import palette
+from quant.signal.state import state_of
 from quant.strategy.base import Strategy
 from quant.strategy.donchian import Donchian
 from quant.strategy.ma_cross import MaCross
@@ -64,12 +65,6 @@ class Level:
     since: date | None = None  # 从这天画到最右边，不给就从头画
 
 
-@dataclass(frozen=True)
-class State:
-    holding: bool
-    since: date | None = None
-
-
 def price_text(price: float) -> str:
     text = f"{price:,.3f}"
     return text[:-1] if text.endswith("0") else text
@@ -115,14 +110,6 @@ def _atr_stop(df: pd.DataFrame, strategy: Strategy, overlays: OverlaysCfg) -> pd
     inside = held | (before & base)
     peak = df["adj_close"].where(inside).groupby(entered).cummax()
     return (peak - k * atr(df, n)).where(inside)
-
-
-def state(view: StrategyView) -> State | None:
-    if view.held is None or view.held.empty:
-        return None
-    held = view.held
-    turned = held.index[held.ne(held.shift(1, fill_value=held.iloc[0]))]
-    return State(bool(held.iloc[-1]), turned[-1].date() if len(turned) else None)
 
 
 def resample(df: pd.DataFrame, freq: str) -> pd.DataFrame:
@@ -206,9 +193,9 @@ def spec(df: pd.DataFrame, *, key: str, freq: str = "D", adjusted: bool = True,
 
 
 def _state_text(view: StrategyView) -> str:
-    now = state(view)
-    if now is None:
+    if view.held is None or view.held.empty:
         return ""
+    now = state_of(view.label, view.held)
     since = f"，{now.since:%Y-%m-%d} 起" if now.since else ""
     return f"{view.label}{'持有' if now.holding else '空仓'}{since}"
 

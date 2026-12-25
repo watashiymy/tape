@@ -27,14 +27,14 @@ def states(bars: pd.DataFrame, strategies: Sequence[Strategy], *,
     """
     if bars.empty:
         return ()
-    days = bars.index
-    out = []
-    for strat in strategies:
-        pos = target_positions(bars, strat, overlays).to_numpy()
-        flips = days[1:][pos[1:] != pos[:-1]]
-        out.append(State(strat.name, bool(pos[-1]), flips[-1].date() if len(flips) else None,
-                         days[-1].date()))
-    return tuple(out)
+    return tuple(state_of(strat.name, target_positions(bars, strat, overlays)) for strat in strategies)
+
+
+def state_of(strategy: str, positions: pd.Series) -> State:
+    """positions 是每天收盘后该不该持有（0/1），不能是空的。"""
+    days, pos = positions.index, positions.to_numpy()
+    flips = days[1:][pos[1:] != pos[:-1]]
+    return State(strategy, bool(pos[-1]), flips[-1].date() if len(flips) else None, days[-1].date())
 
 
 def tracked_bars(raw: pd.DataFrame | None, covered_start: str | None, start: date) -> pd.DataFrame:
