@@ -182,7 +182,7 @@ def test_empty_pieces_have_their_own_words_and_a_way_forward(tmp_path):
     rows = _rows(at)
     assert _text(rows["持仓"]) == "持仓 还没有交易记录" and _links(at)["去记账"] == "journal"
     assert _text(rows["信号跟踪"]) == f"信号跟踪 没有新信号 {_today()}"
-    assert _text(rows["全市场扫描"]) == "全市场扫描 还没有结果" and _links(at)["去运行"] == "signals"
+    assert _text(rows["全市场扫描"]) == "全市场扫描 还没有结果" and _links(at)["去运行"] == "console"
 
 
 def test_everything_sold_is_not_the_same_as_never_traded(tmp_path):
@@ -224,7 +224,7 @@ def test_the_ledger_is_read_once_per_page_not_on_every_refresh(tmp_path, monkeyp
     at = _open(tmp_path)
     import pages_home
     assert _rows(at) and len(calls) == 1, calls
-    for name in ("_render_live", "_live_30", "_live_60", "_job_live", "_job_idle"):
+    for name in ("_render_live", "_live_30", "_live_60"):
         assert "mine_ui" not in getattr(pages_home, name).__code__.co_names, name
 
 

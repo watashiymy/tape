@@ -16,7 +16,8 @@ FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SCAN_LOG = (FIXTURES / "market_scan_sample.log").read_text(encoding="utf-8")
 BACKTEST_LOG = (FIXTURES / "backtest_sample.log").read_text(encoding="utf-8")
 CONSOLE = "任务控制台"
-CONSOLE_JOBS = ("market_scan", "daily_signal", "backtest")
+CONSOLE_JOBS = ("market_scan", "daily_signal", "market_breadth", "backtest")
+WITH_OPTIONS = tuple(name for name in CONSOLE_JOBS if jobs.JOBS[name].params)
 
 
 def _htmls(at: AppTest) -> list[str]:
@@ -40,7 +41,8 @@ def _card_metas(at: AppTest) -> list[str]:
 def _card_block(at: AppTest, name: str):
     best = None
     for block in _descend(at.main):
-        if getattr(block, "children", None) and {f"start_{name}", f"rerun_{name}"} <= _keys_under(block):
+        if (getattr(block, "type", "") == "flex_container" and block.proto.flex_container.border
+                and f"start_{name}" in _keys_under(block)):
             best = block  # 自外向里展开，最后一个符合的才是最里层，不能一找到就返回
     assert best is not None, f"找不到 {name} 的卡片"
     return best
@@ -159,7 +161,8 @@ def test_the_first_run_hint_stays_quiet_when_the_state_file_is_corrupt(tmp_path)
     assert _guide_links(at) == []
 
 
-def test_three_cards_render(tmp_path):
+def test_every_job_has_a_card(tmp_path):
+    assert set(CONSOLE_JOBS) == set(jobs.JOBS)
     at = _console(tmp_path)
     assert not at.exception, at.exception
     text = " ".join(_card_titles(at))
@@ -170,11 +173,6 @@ def test_three_cards_render(tmp_path):
         assert at.button(f"start_{name}"), name
 
 
-def test_exactly_one_job_lives_elsewhere(tmp_path):
-    _console(tmp_path)
-    assert len(app_module("pages_console")._ELSEWHERE) == 1
-
-
 def test_empty_state_when_nothing_ever_ran(tmp_path):
     at = _console(tmp_path)
     assert not at.exception
@@ -182,10 +180,12 @@ def test_empty_state_when_nothing_ever_ran(tmp_path):
     for name in CONSOLE_JOBS:
         assert at.button(f"start_{name}").disabled is False, name
         assert f"stop_{name}" not in keys, f"{name} 空闲着却有停止按钮"
+    for name in WITH_OPTIONS:
         assert at.button(f"rerun_{name}").disabled is True, name
     metas = _card_metas(at)
     assert len(metas) == len(CONSOLE_JOBS), metas
-    assert all(steps.UNKNOWN in m for m in metas), metas
+    assert all(steps.UNKNOWN in _card_meta(at, name) for name in WITH_OPTIONS), metas
+    assert _guide().FACTS["breadth_first_run"] in _card_meta(at, "market_breadth"), "点之前要看得到要多久"
     titles = _card_titles(at)
     assert len(titles) == len(CONSOLE_JOBS), titles
     for head in titles:
@@ -657,7 +657,6 @@ def test_a_corrupt_scan_meta_does_not_take_the_whole_page_down(tmp_path):
     assert not at.exception, at.exception
     for name in CONSOLE_JOBS:
         assert at.button(f"start_{name}"), f"{name} 的开始按钮不见了"
-        assert at.button(f"rerun_{name}"), f"{name} 的重跑按钮不见了"
     warnings = [w.value for w in at.main.warning]
     assert any("损坏" in w for w in warnings), f"没有如实说文件坏了：{warnings}"
 
@@ -673,7 +672,7 @@ def test_the_rerun_hint_is_plain_sight_text_naming_the_parameters(tmp_path):
     captions = [c.value for c in at.main.caption]
     assert any("沿用上次参数" in c and "2026-09-01" in c for c in captions), \
         f"页面上没写清要重跑哪一天：{captions}"
-    assert sum("没有可沿用的参数" in c for c in captions) == len(CONSOLE_JOBS) - 1, captions
+    assert sum("没有可沿用的参数" in c for c in captions) == len(WITH_OPTIONS) - 1, captions
     assert not at.button("rerun_market_scan").help, "同一句话已经写在按钮上方，悬停里不放第二遍"
 
 
@@ -687,8 +686,8 @@ def test_each_card_has_exactly_one_primary_button_with_its_own_label(tmp_path):
         assert btn.proto.type == "primary", f"{name} 的开始不是主按钮"
         assert btn.proto.icon == ":material/play_arrow:", btn.proto.icon
     primary = [b.key for b in at.button if b.proto.type == "primary"]
-    assert sorted(primary) == sorted(f"start_{n}" for n in CONSOLE_JOBS), \
-        f"主按钮只该是三个开始: {primary}"
+    assert sorted(primary) == sorted(["update_start", *(f"start_{n}" for n in CONSOLE_JOBS)]), \
+        f"主按钮只该是右上角的「更新」和每张卡片的开始: {primary}"
 
 
 def test_only_the_scan_card_offers_a_trial_run(tmp_path):
@@ -733,13 +732,14 @@ def test_trial_button_obeys_the_global_mutex(tmp_path):
 def test_params_and_rerun_live_in_a_collapsed_options_expander(tmp_path):
     at = _console(tmp_path)
     options = _expanders(at, _guide().CONSOLE_OPTIONS)
-    assert len(options) == len(CONSOLE_JOBS), [e.label for e in at.expander]
+    assert len(options) == len(WITH_OPTIONS), "没有参数的任务，折叠区里只会剩一个和「开始」一样的重跑"
     assert all(e.proto.expanded is False for e in options), "更多选项默认该是收起的"
     inside = set().union(*(_keys_under(e) for e in options))
     widgets = {f"{job.name}_{p.name}" for name in CONSOLE_JOBS
                for job in [jobs.JOBS[name]] for p in job.params if p.on_console}
     assert widgets <= inside, f"有参数控件露在折叠区外面: {sorted(widgets - inside)}"
-    assert {f"rerun_{n}" for n in CONSOLE_JOBS} <= inside, sorted(inside)
+    assert {b.key for b in at.button if b.key.startswith("rerun_")} == {f"rerun_{n}" for n in WITH_OPTIONS}
+    assert {f"rerun_{n}" for n in WITH_OPTIONS} <= inside, sorted(inside)
     assert not {f"start_{n}" for n in CONSOLE_JOBS} & inside, "主按钮不该被藏进折叠区"
 
 
@@ -812,7 +812,8 @@ def test_the_start_button_says_what_it_will_run_on_hover(tmp_path, name):
     tip = at.button(f"start_{name}").proto.help
     assert tip == guide.CONSOLE_START_HELP[name] and len(tip) > 20, tip
     facts = {"market_scan": ("scan_minutes", "scan_cold", "data_ready"),
-             "daily_signal": ("data_ready",), "backtest": ("backtest_seconds",)}[name]
+             "daily_signal": ("data_ready",), "backtest": ("backtest_seconds",),
+             "market_breadth": ("breadth_first_run",)}[name]
     for key in facts:
         assert guide.FACTS[key] in tip, f"{name} 主按钮的悬停说明里缺 {key}: {tip}"
 
@@ -1186,11 +1187,11 @@ def test_a_failed_backtest_points_at_the_report_page_not_at_scanning(tmp_path):
     assert "回测报告" in notes[0] and "第 1 只" not in notes[0] and "「信号」页" not in notes[0], notes[0]
 
 
-def test_the_first_time_callout_survives_a_run_of_the_home_page_job(tmp_path):
+def test_the_first_time_callout_survives_a_run_of_the_closing_data_job(tmp_path):
     _fake_run(tmp_path, "market_breadth", "success", exit_code=0, log="")
     at = _console(tmp_path)
     assert not at.exception, at.exception
-    assert len(_callouts(at)) == 1, "只跑过首页的任务，控制台的首次引导就不见了"
+    assert len(_callouts(at)) == 1, "只补过收盘数据，还没试跑过扫描，首次引导不该不见"
 
 
 def _backtest_meta(at: AppTest) -> str:

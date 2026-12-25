@@ -320,6 +320,28 @@ def offline_market(request, monkeypatch):
     live.STORE.reset()
 
 
+@pytest.fixture
+def chain_elsewhere():
+    """假装另一个进程里有一串任务在跑，跑到了第几件由参数定；测试结束时松开。"""
+    from quant.runner import process
+    turns = []
+
+    def begin(runs_dir: Path, job: str = "market_scan", step: int = 2, total: int = 3,
+              pid: int = 999999) -> process.Turn:
+        turn = process.take_turn(runs_dir)
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(process.os, "getpid", lambda: pid)
+            turn.mark(job, step, total)
+        turns.append(turn)
+        return turn
+    yield begin
+    for turn in turns:
+        try:
+            turn.close()
+        except OSError:
+            pass
+
+
 _FAKE_LAUNCHCTL = """#!/bin/sh
 here="$(dirname "$0")"
 echo "$@" >> "$here/calls"

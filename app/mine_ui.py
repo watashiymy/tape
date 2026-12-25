@@ -61,14 +61,7 @@ def section(ledger: Ledger | None, calendar: Calendar | None) -> None:
 
 
 def lag_pill(late: lag.Lag, wrap: str = "{lag}") -> str:
-    if late.bars is None:
-        if not late.days:
-            return ""
-        text = guide.HOME_LAG_DAYS if late.old else guide.HOME_LAG_UNSURE
-        text = text.format(n=late.days)
-    elif late.old:
-        text = (guide.HOME_LAG_AT_LEAST if late.at_least else guide.HOME_LAG_BARS).format(n=late.bars)
-    else:
+    if not (text := ui.lag_text(late)):
         return ""
     text = wrap.format(lag=text)
     return theme.stale_pill(text) if late.old else theme.pill(text, "idle")
@@ -122,7 +115,7 @@ def _signals_row(path, ledger: Ledger | None, calendar: Calendar | None) -> Row:
     title = guide.HOME_MINE_SIGNALS
     if path is None:
         return Row(title, [("", guide.HOME_MINE_NO_RESULT, None)],
-                   ("signals", guide.HOME_MINE_RUN_LINK, ":material/notifications:"))
+                   ("console", guide.HOME_MINE_RUN_LINK, ":material/play_circle:"))
     link = ("signals", guide.HOME_MINE_SIGNALS_LINK, ":material/notifications:")
     try:
         found = latest.read_signals(path)
@@ -150,7 +143,7 @@ def _scan_row(path, calendar: Calendar | None) -> Row:
     title = guide.HOME_MINE_SCAN
     if path is None:
         return Row(title, [("", guide.HOME_MINE_NO_RESULT, None)],
-                   ("signals", guide.HOME_MINE_RUN_LINK, ":material/radar:"))
+                   ("console", guide.HOME_MINE_RUN_LINK, ":material/play_circle:"))
     link = ("signals", guide.HOME_MINE_SCAN_LINK, ":material/radar:")
     try:
         found = latest.read_scan(path)

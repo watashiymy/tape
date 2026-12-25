@@ -258,7 +258,7 @@ JOBS: dict[str, Job] = {
         ),
         parser=progress.parse_backtest, result_kind="backtest_run", check=check_backtest),
     "market_breadth": Job(
-        name="market_breadth", label="更新收盘数据",
+        name="market_breadth", label="收盘数据",
         script=str(SCRIPTS / "run_market_breadth.py"),
         params=(),
         parser=progress.parse_market_breadth, result_kind="market_breadth"),

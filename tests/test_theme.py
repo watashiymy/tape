@@ -311,16 +311,28 @@ def test_the_mark_of_old_data_is_in_the_warning_color():
     assert rule.count(palette.WARN) == 2, rule
 
 
-def test_page_head_is_the_title_with_a_help_dot_and_a_pill():
-    p = theme.pill("空闲", "idle")
-    html = theme.page_head("回测报告", p, help="看历史检验结果")
+def test_page_head_is_the_title_with_a_help_dot():
     dot = theme.help_dot("看历史检验结果", wide=True)
-    assert html == (f'<div class="qd-head"><span class="qd-title">回测报告{dot}</span>'
-                    f'<span class="qd-head-right">{p}</span></div>')
+    assert theme.page_head("回测报告", help="看历史检验结果") == (
+        f'<div class="qd-head"><span class="qd-title">回测报告{dot}</span></div>')
+
+
+def test_head_status_is_a_pill_then_a_tip_that_opens_to_the_left():
+    p = theme.pill("空闲", "idle")
+    assert theme.head_status(p, help="说明") == (
+        f'<div class="qd-head-status">{p}{theme.help_dot("说明", align="end", wide=True)}</div>')
+
+
+def test_progress_pill_draws_the_ratio_as_a_line_under_the_words():
+    html = theme.progress_pill("扫描 60%", 0.6)
+    assert "qd-pill-running" in html and 'style="background-size: 60% 2px"' in html, html
+    assert ">扫描 60%</span>" in html
+    assert "style=" not in theme.progress_pill("信号跟踪", None), "没有总量的任务不画进度线"
+    assert "&lt;b&gt;" in theme.progress_pill("<b>", None)
 
 
 def test_page_head_has_no_always_visible_subtitle():
-    html = theme.page_head("回测报告", theme.pill("空闲", "idle"), help="看历史检验结果")
+    html = theme.page_head("回测报告", help="看历史检验结果")
     assert "qd-sub" not in html and ".qd-sub" not in theme.CSS
     outside_tip = html.replace(theme.help_dot("看历史检验结果", wide=True), "")
     assert "看历史检验结果" not in outside_tip
@@ -329,13 +341,7 @@ def test_page_head_has_no_always_visible_subtitle():
 def test_page_head_without_help_has_no_dot():
     assert theme.page_head("回测报告") == (
         '<div class="qd-head"><span class="qd-title">回测报告</span></div>')
-    assert "qd-help-dot" not in theme.page_head("回测报告", theme.pill("空闲", "idle"), help="  ")
-
-
-def test_page_head_without_a_pill_still_renders():
-    html = theme.page_head("回测报告", help="看历史检验结果")
-    assert "qd-pill" not in html and "qd-head-right" not in html
-    assert "回测报告" in html
+    assert "qd-help-dot" not in theme.page_head("回测报告", help="  ")
 
 
 def test_page_head_escapes_title_and_help():
@@ -408,7 +414,8 @@ def test_compare_table_has_one_cell_per_head_and_escapes_every_part():
 
 
 def test_html_builders_never_emit_streamlit_internals():
-    blobs = [theme.pill("x", "idle"), theme.page_head("a", "b"), theme.section("c"),
+    blobs = [theme.pill("x", "idle"), theme.page_head("a", help="b"), theme.section("c"),
+             theme.head_status(theme.progress_pill("x", 0.5), help="y"), theme.head_line(),
              theme.metric("d", "e"), theme.help_dot("f")]
     for html in blobs:
         for banned in ("st-emotion", "data-testid", "emotion-cache"):
@@ -737,15 +744,15 @@ def test_section_help_dot_follows_the_title_before_the_pill():
     assert html == f'<div class="qd-section">信号跟踪{dot}<span class="qd-section-pill">{p}</span></div>'
 
 
-def test_page_head_keeps_title_and_pill_on_one_line():
+def test_page_head_keeps_title_and_status_on_one_line():
     heads = [h for h, _ in _css_rule_pairs()]
-    for sel in (".qd-head", ".qd-title", ".qd-head-right"):
+    for sel in (".qd-head", ".qd-title", ".qd-head-status", ".qd-head-line"):
         assert heads.count(sel) == 1, sel
     assert ".qd-sub" not in heads
     rules = _css_rules()
     assert "flex-wrap" not in rules[".qd-head"], rules[".qd-head"]
     assert "white-space: nowrap" in rules[".qd-title"] and "flex-shrink: 0" in rules[".qd-title"]
-    assert "white-space: nowrap" in rules[".qd-head-right"] and "flex-shrink: 0" in rules[".qd-head-right"]
+    assert "white-space: nowrap" in rules[".qd-head-status"], rules[".qd-head-status"]
 
 
 def test_job_strip_is_title_then_pill_then_the_latest_result():

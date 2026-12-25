@@ -14,9 +14,8 @@ from quant import market
 from quant.market import breadth, live, session, sources, trend, turnover
 from quant.market.session import Calendar, Decision, State, TradeDay
 from quant.market.store import MarketStore
-from quant.market.trend import ButtonState as B
 from quant.report import charts, fmt, minicharts
-from quant.runner import process, progress
+from quant.runner import process
 
 
 def _store() -> MarketStore:
@@ -230,7 +229,7 @@ def _page_interval() -> int:
 
 
 def _job_key() -> str:
-    """跨过收盘数据就绪时刻时会变：按钮区不在行情 fragment 里，靠它触发整页重跑才会刷新。"""
+    """跨过收盘数据就绪时刻时会变：「落后几个交易日」不在行情 fragment 里，靠它触发整页重跑才会刷新。"""
     return "ready" if market.breadth_ready(market.now()) else "early"
 
 
@@ -320,6 +319,7 @@ def _trend_cards(ms: MarketStore) -> None:
     table = ms.load_breadth()
     if table is None or table.empty:
         st.html(theme.section(guide.HOME_TREND_TITLE))
+        st.write(guide.HOME_TREND_NEVER)
         return
     asof = pd.Timestamp(table["date"].iloc[-1]).date()
     have, cal, gaps = set(ms.snapshot_dates()), ms.load_calendar(), ms.permanent_gaps()
@@ -365,94 +365,6 @@ def _shortfall_note(n: int, asof: date, cal: Calendar | None, have: set[date], g
     return guide.HOME_TREND_SHORT.format(n=s.count)
 
 
-def _job_area(ms: MarketStore) -> None:
-    state, busy, broken, message = None, None, False, ""
-    try:
-        state = process.read_state("market_breadth", ui.RUNS_DIR)
-        busy = process.any_running(ui.RUNS_DIR)
-    except RuntimeError as e:
-        broken, message = True, str(e)
-    running = state is not None and state.status == process.RUNNING
-    now = market.now()
-    data = dict(snapshot_dates=ms.snapshot_dates(), calendar=ms.load_calendar(),
-                permanent=ms.permanent_gaps(), now=now, ready=market.BREADTH_READY,
-                window=market.WINDOW_TRADING_DAYS)
-    bstate = trend.button_state(
-        state_broken=broken, running=running,
-        busy_other=bool(busy) and busy != "market_breadth",
-        last_failed=state is not None and state.status == process.FAILED, **data)
-    if bstate is B.BROKEN:
-        st.error(message)
-        return
-    if bstate is B.RUNNING:
-        # 运行中也把停下之后会出现的开始按钮画在这一行最右端（点不了）。不占住这个位置的话，
-        # 任务一停它就落到停止按钮原来的地方，顺手再点一下又起了一趟。
-        idle = trend.button_state(state_broken=False, running=False, busy_other=False,
-                                  last_failed=False, **data)
-        prog = progress.parse_market_breadth(process.read_log(state))
-        detail = ui.running_row(state, prog, stop_key="home_breadth_stop",
-                                trailing=lambda: _start_button(idle, disabled=True))
-        if detail:
-            st.caption(detail)
-        return
-    if bstate is B.BUSY_OTHER:
-        st.caption(guide.HOME_TREND_BUSY)
-        return
-    if bstate in (B.FAILED_START, B.FAILED_UPDATE):
-        log = process.read_log(state)
-        st.caption(progress.parse_market_breadth(log).extras.get("错误") or guide.HOME_JOB_FAILED)
-        with st.expander(guide.HOME_LOG_TITLE):
-            st.code(log or guide.HOME_LOG_EMPTY, language="text", height=ui.LOG_BOX_HEIGHT)
-    if bstate is B.NOT_READY:
-        st.caption(guide.HOME_TREND_NOT_READY.format(day=fmt.cn_month_day(now)))
-        return
-    if _start_row(bstate):
-        ui.start_job("market_breadth", {})
-
-
-def _start_row(bstate: B) -> bool:
-    if _start_label(bstate) is None:
-        return False
-    with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
-        if bstate is B.NEVER:
-            st.caption(guide.HOME_TREND_NEVER)
-        return _start_button(bstate)
-
-
-def _start_label(bstate: B) -> tuple[str, str] | None:
-    if bstate in (B.NEVER, B.FAILED_START):
-        return guide.HOME_BTN_START, "home_breadth_start"
-    if bstate in (B.UPDATE, B.FAILED_UPDATE):
-        return guide.HOME_BTN_UPDATE, "home_breadth_update"
-    return None
-
-
-def _start_button(bstate: B, *, disabled: bool = False) -> bool:
-    found = _start_label(bstate)
-    if found is None:
-        return False
-    label, key = found
-    return st.button(label, key=key, icon=":material/play_arrow:", disabled=disabled,
-                     help=guide.JOB_HELP["market_breadth"])
-
-
-@st.fragment(run_every=ui.AUTO_REFRESH_S)
-def _job_live(was_busy: str) -> None:
-    ms = _store()
-    _job_area(ms)
-    try:
-        busy = process.any_running(ui.RUNS_DIR) or ""
-    except RuntimeError:
-        busy = was_busy
-    if busy != was_busy:
-        st.rerun()
-
-
-@st.fragment
-def _job_idle(was_busy: str) -> None:
-    _job_area(_store())
-
-
 def page_home() -> None:
     ui.page_head("市场概览")
     _first_run_hint()
@@ -461,10 +373,4 @@ def page_home() -> None:
     mine_ui.section(ledger, _calendar())
     key = _job_key()
     (_live_30 if _page_interval() == session.LIVE_INTERVAL_S else _live_60)(key)
-    ms = _store()
-    _trend_cards(ms)
-    try:
-        busy = process.any_running(ui.RUNS_DIR) or ""
-    except RuntimeError:
-        busy = ""
-    (_job_live if busy else _job_idle)(busy)
+    _trend_cards(_store())

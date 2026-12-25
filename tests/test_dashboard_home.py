@@ -1,8 +1,6 @@
 import dataclasses
 import json
-import os
 import re
-import sys
 from datetime import datetime, time, timedelta
 
 import pytest
@@ -13,9 +11,8 @@ from streamlit.testing.v1 import AppTest
 from quant import market
 from quant.market import live, session, sources
 from quant.market.sources import FetchError
-from quant.runner import jobs, process
-from tests.conftest import (FIXTURES_MARKET, app_module, copy_app, element_path, element_slot,
-                            fixture_http_get, path_to_element, sits_on_the_right)
+from quant.runner import process
+from tests.conftest import FIXTURES_MARKET, app_module, copy_app, fixture_http_get
 
 HOME = "市场概览"
 TENCENT_QUOTES, SINA_QUOTES = "qt.gtimg.cn/q=", "hq.sinajs.cn"
@@ -488,88 +485,23 @@ def test_bucket_note_follows_the_datas_day_before_the_open(tmp_path, monkeypatch
     assert "区间按涨跌幅绝对值划分" in tip and "收盘封住" in tip, tip
 
 
-def _fake_run(root, status, log="", exit_code=None, job="market_breadth"):
-    runs = root / "output" / "runs"
-    (runs / "logs").mkdir(parents=True, exist_ok=True)
-    lp = runs / "logs" / f"{job}_x.log"
-    lp.write_text(log, encoding="utf-8")
-    (runs / f"{job}.json").write_text(json.dumps({
-        "script": job, "run_id": "x", "pid": os.getpid(),
-        "argv": [sys.executable, "-u", jobs.JOBS[job].script], "log_path": str(lp),
-        "started_at": "2026-09-24T19:00:00", "status": status, "exit_code": exit_code,
-        "finished_at": None if status == "running" else "2026-09-24T19:05:00"}), encoding="utf-8")
-
-
 def _keys(at) -> set[str]:
     return {b.key for b in at.button}
 
 
-def test_never_prepared_shows_the_explanation_and_a_start_button(tmp_path):
-    at = _home(tmp_path)
-    assert "home_breadth_start" in _keys(at), "从没准备过 → 「开始准备」"
-    assert any("第一次准备需要" in c.value for c in at.caption)
-
-
-def test_the_prepare_button_sits_right_of_the_sentence_about_the_wait(tmp_path):
+def test_without_any_closing_data_the_trend_block_says_what_to_click_and_how_long_it_takes(tmp_path):
     at = _home(tmp_path)
     g = app_module("guide")
-    said, button = element_path(at, "home_breadth_start")[-1].children.values()
-    assert getattr(said, "type", "") == "caption" and said.value == g.HOME_TREND_NEVER
-    assert button.key == "home_breadth_start"
-    assert sits_on_the_right(at, "home_breadth_start")
-    # 按比例分的窄栏在窄屏上会把按钮挤成两行，所以外面不许有分栏。
-    assert not [n for n in element_path(at, "home_breadth_start") if getattr(n, "type", "") == "column"]
+    said = [m.value for m in at.markdown if "收盘数据" in m.value]
+    assert said == [g.HOME_TREND_NEVER], said
+    assert "右上角的「更新」" in said[0] and g.FACTS["breadth_first_run"] in said[0]
 
 
-def test_stop_never_turns_into_start_under_the_cursor_on_the_home_page(tmp_path):
-    log = "待补 310 天\n[57/310] 2026-06-30 5220 行 用时 18.4s\n"
-    _fake_run(tmp_path, "running", log=log)
+def test_the_home_page_starts_nothing_by_itself(tmp_path):
+    _breadth_fixture(tmp_path, 3)
     at = _home(tmp_path)
     assert not at.exception, at.exception
-    # 这一区在页面最底下：任务一停页面变短、内容整体下移，把停止和开始上下错开也防不住误点，
-    # 只能放在同一行，开始按钮始终排在最后。
-    row = element_path(at, "home_breadth_stop")[-1]
-    assert [getattr(e, "key", None) or getattr(e, "type", "") for e in row.children.values()] == \
-        ["progress", "home_breadth_stop", "home_breadth_start"], "一行：进度、停止、开始（点不了）"
-    assert at.button(key="home_breadth_start").disabled, "运行中开始按钮留在原位、点不了"
-    assert not at.button(key="home_breadth_stop").disabled
-    for key in ("home_breadth_stop", "home_breadth_start"):
-        assert sits_on_the_right(at, key), key
-    row_while_running = element_slot(at, "home_breadth_start")[:-1]
-
-    _fake_run(tmp_path, "stopped", log=log, exit_code=-15)
-    at = _home(tmp_path)
-    assert not at.exception, at.exception
-    assert "home_breadth_stop" not in _keys(at)
-    assert not at.button(key="home_breadth_start").disabled
-    assert element_slot(at, "home_breadth_start")[:-1] == row_while_running, \
-        "任务停下前后，开始按钮所在的那一行不许换位置"
-    after = element_path(at, "home_breadth_start")[-1]
-    assert list(after.children.values())[-1].key == "home_breadth_start", "开始按钮仍是那一行的最后一个"
-
-
-def test_a_running_update_keeps_the_update_button_in_place(tmp_path):
-    _breadth_fixture(tmp_path, 70)
-    _fake_run(tmp_path, "running", log="待补 3 天\n[1/3] 2026-09-22 5220 行 用时 18.4s\n")
-    at = _home(tmp_path)
-    assert not at.exception, at.exception
-    assert {"home_breadth_stop", "home_breadth_update"} <= _keys(at) and "home_breadth_start" not in _keys(at)
-    assert at.button(key="home_breadth_update").disabled
-    row = element_path(at, "home_breadth_stop")[-1]
-    assert list(row.children.values())[-1].key == "home_breadth_update"
-
-
-def test_a_failed_start_on_the_home_page_is_reported_outside_the_button_row(tmp_path, monkeypatch):
-    def refuse(*args, **kwargs):
-        raise RuntimeError("另一个任务抢先了")
-    monkeypatch.setattr(process, "start", refuse)
-    at = _home(tmp_path)
-    at = at.button(key="home_breadth_start").click().run()
-    assert not at.exception, at.exception
-    errors = [e for e in at.error if "启动失败" in e.value]
-    assert len(errors) == 1, [e.value for e in at.error]
-    row = element_path(at, "home_breadth_start")[-1]
-    assert not [n for n in path_to_element(at, errors[0]) if n is row], "报错落在了按钮那一行里"
+    assert _keys(at) == {"update_start"}, "收盘数据只从右上角的「更新」和控制台补"
 
 
 def test_the_home_page_keeps_its_notes_in_help_dots_not_in_plain_sight(tmp_path):
@@ -595,24 +527,6 @@ def test_the_distribution_dot_is_gone_when_there_is_no_chart_to_explain(tmp_path
     assert _section_tip(at, app_module("guide").HOME_DIST_TITLE) == ""
 
 
-def test_running_shows_progress_and_stop(tmp_path):
-    _fake_run(tmp_path, "running", log="待补 310 天\n[57/310] 2026-06-30 5220 行 用时 18.4s\n")
-    at = _home(tmp_path)
-    assert {"home_breadth_stop", "home_breadth_start"} <= _keys(at)
-    assert at.button(key="home_breadth_start").disabled and not at.button(key="home_breadth_stop").disabled
-    bars = [e.proto.text for e in at.get("progress")]
-    assert any("57/310" in t for t in bars), bars
-    assert any("已用" in c for c in _captions(at)), _captions(at)
-
-
-def test_failed_first_run_shows_the_error_and_still_offers_start(tmp_path):
-    _fake_run(tmp_path, "failed", log="待补 3 天\n补数失败：交易日历不完整（日历为空）\n", exit_code=2)
-    at = _home(tmp_path)
-    assert "home_breadth_start" in _keys(at)
-    texts = [c.value for c in at.caption] + [e.value for e in at.error]
-    assert any("交易日历不完整" in t for t in texts)
-
-
 def test_up_to_date_shows_only_the_date_in_the_title(tmp_path):
     from quant.market.store import MarketStore
     import pandas as pd
@@ -625,7 +539,6 @@ def test_up_to_date_shows_only_the_date_in_the_title(tmp_path):
     ms.save_breadth(pd.DataFrame({"date": [day], "above20": [1], "n20": [2], "above60": [0], "n60": [0],
                                   "above200": [0], "n200": [0], "new_high": [0], "new_low": [0], "n_hl": [0]}))
     at = _home(tmp_path)
-    assert not ({"home_breadth_start", "home_breadth_update"} & _keys(at))
     body = " ".join(_htmls(at)) + " ".join(c.value for c in at.caption)
     # 状态条一次，趋势宽度标题旁一次
     assert body.count(day.isoformat()) == 2, body
@@ -678,25 +591,6 @@ def _breadth_fixture(tmp_path, k, *, skip=(), permanent=()):
     return ms, [d for d in days if d not in skip]
 
 
-def test_missing_days_older_than_the_window_do_not_block_up_to_date(tmp_path, monkeypatch):
-    import pandas as pd
-    monkeypatch.setattr(market, "WINDOW_TRADING_DAYS", 3)
-    ms = _market_store(tmp_path)
-    day = _fixture_day()
-    window_days = _weekdays_until(day - timedelta(days=1), 10)
-    cal_days = list(pd.date_range(window_days[0] - timedelta(days=10), day + timedelta(days=30)).date)
-    ms.save_calendar(cal_days, [*window_days, cal_days[-1]])
-    for d in window_days[-3:]:
-        ms.save_snapshot(d, pd.DataFrame({"code": ["sh.600000"], "close": [1.0], "preclose": [1.0],
-                                           "tradestatus": [1], "isST": [0]}))
-    ms.save_breadth(pd.DataFrame({"date": [window_days[-1]], "above20": [1], "n20": [1], "above60": [0],
-                                  "n60": [0], "above200": [0], "n200": [0], "new_high": [0], "new_low": [0],
-                                  "n_hl": [0]}))
-    at = _home(tmp_path)
-    assert not at.exception, at.exception
-    assert not ({"home_breadth_start", "home_breadth_update"} & _keys(at))
-
-
 def test_trend_cards_date_and_shortfall_come_from_days_with_data(tmp_path):
     k = 22
     _, days = _breadth_fixture(tmp_path, k)
@@ -712,7 +606,6 @@ def test_trend_cards_date_and_shortfall_come_from_days_with_data(tmp_path):
     assert _card_value(card60) == "—"
     assert f"还差约 {60 - k} 天的收盘数据" in card60, card60
     assert f"还差约 {250 - k} 天的收盘数据" in _card(at, "52 周新高 / 新低")
-    assert "home_breadth_update" in _keys(at)
 
 
 def test_trend_card_names_the_permanent_gap_inside_its_lookback(tmp_path):
@@ -772,58 +665,6 @@ def test_a_breadth_table_with_wrong_columns_degrades_only_that_block(tmp_path):
     assert any(h.startswith('<div class="qd-card">') for h in _htmls(at)), "其余板块照常"
     assert at.get("plotly_chart") == [], "表读不出就没有图表"
     assert "home_trend_span" not in {r.key for r in at.radio}
-
-
-def test_another_job_running_polls_the_button_area_every_two_seconds(tmp_path, monkeypatch):
-    intervals = _auto_rerun_spy(monkeypatch)
-    _fake_run(tmp_path, "running", log="开始扫描\n", job="market_scan")
-    at = _home(tmp_path)
-    assert not at.exception, at.exception
-    assert app_module("guide").HOME_TREND_BUSY in _captions(at)
-    assert not ({"home_breadth_start", "home_breadth_update", "home_breadth_stop"} & _keys(at))
-    assert 2 in intervals, intervals
-
-
-def test_before_ready_time_on_a_trading_day_says_when_to_update(tmp_path, monkeypatch):
-    _breadth_fixture(tmp_path, 3)
-    day = _fixture_day()
-    _freeze(monkeypatch, datetime.combine(day, time(16, 0)))
-    at = _home(tmp_path)
-    assert not at.exception, at.exception
-    want = app_module("guide").HOME_TREND_NOT_READY.format(day=f"{day.month} 月 {day.day} 日")
-    assert want in _captions(at), _captions(at)
-    assert not ({"home_breadth_start", "home_breadth_update"} & _keys(at))
-
-
-def test_a_missing_trading_day_offers_update(tmp_path):
-    _breadth_fixture(tmp_path, 3)
-    at = _home(tmp_path)
-    assert not at.exception, at.exception
-    assert "home_breadth_update" in _keys(at) and "home_breadth_start" not in _keys(at)
-
-
-def test_failed_update_shows_the_error_and_offers_update(tmp_path):
-    import pandas as pd
-    _market_store(tmp_path).save_snapshot(
-        _fixture_day() - timedelta(days=1),
-        pd.DataFrame({"code": ["sh.600000"], "close": [1.0], "preclose": [1.0], "tradestatus": [1], "isST": [0]}))
-    _fake_run(tmp_path, "failed", exit_code=1,
-              log="待补 1 天\n[1/1] 2026-09-03 跳过：重试后仍为 0 行\n"
-                  "补数失败：2026-09-03 拿不到数据（已记录，再失败一次将不再重试）\n")
-    at = _home(tmp_path)
-    assert not at.exception, at.exception
-    assert "home_breadth_update" in _keys(at) and "home_breadth_start" not in _keys(at)
-    assert any("2026-09-03 拿不到数据" in c for c in _captions(at)), _captions(at)
-
-
-def test_a_broken_state_file_shows_an_error_and_no_buttons(tmp_path):
-    runs = tmp_path / "output" / "runs"
-    runs.mkdir(parents=True, exist_ok=True)
-    (runs / "market_breadth.json").write_text("{", encoding="utf-8")
-    at = _home(tmp_path)
-    assert not at.exception, at.exception
-    assert [e.value for e in at.error], "状态文件损坏要报错"
-    assert not ({"home_breadth_start", "home_breadth_update", "home_breadth_stop"} & _keys(at))
 
 
 THERMO_HELP = {"涨停": "limit_up", "跌停": "limit_down", "炸板率": "zb_rate", "最高连板": "max_lbc"}
@@ -892,19 +733,3 @@ def test_index_cards_put_change_and_percent_on_two_lines(tmp_path):
         assert " · " not in card, card
 
 
-def test_the_start_button_carries_the_job_help(tmp_path):
-    at = _home(tmp_path)
-    assert at.button(key="home_breadth_start").help == app_module("guide").JOB_HELP["market_breadth"]
-
-
-def test_the_start_button_is_words_plus_a_material_icon(tmp_path):
-    at = _home(tmp_path)
-    btn = at.button(key="home_breadth_start")
-    assert (btn.label, btn.proto.icon) == (app_module("guide").HOME_BTN_START,
-                                           ":material/play_arrow:")
-
-
-def test_the_update_button_carries_the_job_help(tmp_path):
-    _breadth_fixture(tmp_path, 22)
-    at = _home(tmp_path)
-    assert at.button(key="home_breadth_update").help == app_module("guide").JOB_HELP["market_breadth"]

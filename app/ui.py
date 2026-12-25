@@ -11,11 +11,14 @@ import streamlit as st
 
 import guide
 import theme
+import update_ui
+from quant import market
 from quant.data import symbols
 from quant.journal import store
+from quant.market import lag
 from quant.market.store import MarketStore
 from quant.report import fmt
-from quant.runner import jobs, process, steps, view
+from quant.runner import autorun, jobs, process, steps, view
 from quant.signal import scan_meta
 
 # 别处一律写 ui.OUTPUT 这种形式：from ui import 会绑死 import 那一刻的值，bind 改不到。
@@ -95,18 +98,8 @@ SIGNAL_COLOR_COLUMNS = ("action",)
 
 
 def page_head(page: str, *, help_center: bool = True) -> None:
-    try:
-        text, kind = view.busy_pill(process.any_running(RUNS_DIR))
-    except RuntimeError:
-        text, kind = view.UNKNOWN_TEXT, view.PILL_IDLE
-    head = theme.page_head(page, theme.pill(text, kind), help=PAGE_INTRO[page])
-    if not help_center:
-        st.html(head)
-        return
-    left, right = st.columns([4, 1], vertical_alignment="top", gap="small")
-    left.html(head)
-    with right.container(horizontal=True, horizontal_alignment="right"):
-        st.page_link(page_ref("guide"), label=guide.HELP_CENTER_LABEL, icon=":material/help:")
+    update_ui.head(ROOT, page, PAGE_INTRO[page], console=page_ref("console"),
+                   manual=page_ref("guide") if help_center else None)
 
 
 def metric_grid(metrics: dict, per_row: int = 4) -> None:
@@ -281,17 +274,30 @@ def rerun_job(job_name: str, state: process.RunState) -> None:
     start_job(job_name, params)
 
 
-def step_status(job_name: str) -> steps.StepStatus | None:
-    if job_name == "market_scan":
-        return steps.scan_status(OUTPUT / "scan", date.today())
-    if job_name == "daily_signal":
-        return steps.signal_status(OUTPUT / "signals", date.today())
+def lag_text(late: lag.Lag) -> str:
+    """数据是最近一个应该有的交易日的，返回空串。"""
+    if late.bars is None:
+        text = guide.HOME_LAG_DAYS if late.old else guide.HOME_LAG_UNSURE
+        return text.format(n=late.days) if late.days else ""
+    if not late.old:
+        return ""
+    return (guide.HOME_LAG_AT_LEAST if late.at_least else guide.HOME_LAG_BARS).format(n=late.bars)
+
+
+def step_text(job_name: str) -> str:
+    now, calendar = market.now(), market_store().load_calendar()
     if job_name == "backtest":
-        return steps.backtest_status([fmt.run_label(p.name) for p in list_runs()])
-    return None
+        return steps.backtest_status([fmt.run_label(p.name) for p in list_runs()]).text
+    if job_name == "market_breadth":
+        return steps.closes_status(autorun.closes(ROOT, autorun.target_day(now, calendar))).text
+    status = (steps.scan_status(OUTPUT / "scan") if job_name == "market_scan"
+              else steps.signal_status(OUTPUT / "signals"))
+    late = "" if status.day is None else lag_text(
+        lag.measure(status.day, now, calendar, market.BREADTH_READY))
+    return f"{status.text}——{late}" if late else status.text
 
 
-def running_row(state: process.RunState, prog, *, stop_key: str, trailing=None) -> str:
+def running_row(state: process.RunState, prog, *, stop_key: str) -> str:
     note = view.no_progress_note(state)
     if note:
         prog = replace(prog, eta_s=None)
@@ -304,8 +310,6 @@ def running_row(state: process.RunState, prog, *, stop_key: str, trailing=None) 
             st.status(head, state="running")
         clicked = st.button(guide.CONSOLE_STOP, key=stop_key, icon=":material/stop:",
                             help=guide.stop_help(state.script))
-        if trailing is not None:
-            trailing()
     if clicked:
         stop_job(state)
     # 要排在进度行下面：放上面的话，它一冒出来就把停止按钮顶下去。
@@ -315,7 +319,7 @@ def running_row(state: process.RunState, prog, *, stop_key: str, trailing=None) 
 
 
 # 状态文件读不出来时用它，不能用 None：None 是「全空闲」，会被当成跑完了，报错与整页重跑来回打转。
-BUSY_UNKNOWN = "\x00unknown"
+BUSY_UNKNOWN = update_ui.UNKNOWN
 
 
 def busy_changed(busy: str | None, was_busy: str) -> bool:
@@ -359,8 +363,7 @@ def _bar_row(name: str, state: process.RunState | None, busy: str | None) -> Non
     disabled, _notice = view.start_button_state(busy, name)
     status_text = ""
     try:
-        if (status := step_status(name)) is not None:
-            status_text = status.text
+        status_text = step_text(name)
     except RuntimeError as e:
         st.warning(str(e))
     text, action = st.columns([3, 1], vertical_alignment="center")

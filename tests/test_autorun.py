@@ -10,7 +10,9 @@ import pytest
 
 from quant.config import Costs, StampTaxRule
 from quant.journal import schema, store
+from quant.market.breadth import COLUMNS
 from quant.market.session import Calendar
+from quant.market.store import MarketStore
 from quant.runner import autorun, jobs, process
 from tests.conftest import make_bars
 from tests.test_guide import guide
@@ -45,8 +47,8 @@ def test_the_manual_names_the_switch_as_it_is_on_the_page():
     assert f"「{guide.CONSOLE_AUTO_TITLE}」" in guide.section("workflow").body
 
 
-def test_only_the_two_after_close_jobs_run_and_the_signals_come_first():
-    assert autorun.JOB_NAMES == ("daily_signal", "market_scan")
+def test_the_signals_come_first_and_the_closes_last():
+    assert autorun.JOB_NAMES == ("daily_signal", "market_scan", "market_breadth")
     assert set(autorun.JOB_NAMES) <= set(jobs.JOBS)
 
 
@@ -93,6 +95,46 @@ def test_missed_day():
     assert autorun.missed_day(_at(THU, "18:41"), calendar, since, None) == THU
     assert autorun.missed_day(_at(FRI, "10:00"), calendar, _at(THU, "20:00"), None) is None, "到点之后才打开的"
     assert autorun.missed_day(_at(FRI, "10:00"), calendar, None, None) is None
+
+
+def test_a_result_newer_than_the_day_asked_for_is_enough(tmp_path):
+    path = tmp_path / "output" / "signals" / f"{FRI}.csv"
+    path.parent.mkdir(parents=True)
+    path.touch()
+    assert autorun.has_result(tmp_path, "daily_signal", THU)
+    assert not autorun.has_result(tmp_path, "daily_signal", MON)
+
+
+def _closes(root: Path, counted: list[date], stored: list[date]) -> MarketStore:
+    data = MarketStore(root / "data" / "market")
+    data.daily_dir.mkdir(parents=True)
+    for d in stored:
+        data.snapshot_path(d).touch()
+    data.save_breadth(pd.DataFrame({c: counted if c == "date" else 0.0 for c in COLUMNS}))
+    return data
+
+
+@pytest.mark.parametrize("not_counted, not_stored, not_published, missing", [
+    ((), (), (), 0),
+    ((THU,), (), (), 1),  # 存下了，还没算进趋势宽度
+    ((), (THU,), (), 1),  # 算过，存下的那份却没了
+    ((THU,), (THU,), (), 1),
+    ((THU,), (THU,), (THU,), 0),  # 数据源没有那天的，再跑也补不上
+])
+def test_which_closing_days_still_have_to_be_made_up(tmp_path, not_counted, not_stored, not_published, missing):
+    calendar = _calendar()
+    days = sorted(d for d in calendar.trading if d <= FRI)
+    data = _closes(tmp_path, [d for d in days if d not in not_counted], [d for d in days if d not in not_stored])
+    data.save_calendar(calendar.trading, calendar.trading)
+    for d in not_published:
+        for failed_on in (FRI, SAT):
+            data.record_failure(d, failed_on=failed_on)
+    assert autorun.closes(tmp_path, FRI) == autorun.Closes(FRI, missing)
+
+
+def test_without_a_calendar_the_missing_closes_are_counted_in_weekdays(tmp_path):
+    _closes(tmp_path, [THU], [THU])
+    assert autorun.closes(tmp_path, MON) == autorun.Closes(THU, 2)
 
 
 def test_turning_it_on_writes_a_plist_and_loads_it(tmp_path, fake_launchd):
@@ -243,6 +285,7 @@ def test_an_unreadable_ledger_is_news(tmp_path):
 
 SCAN_DOWN = autorun.Failure("market_scan", "连不上数据源。")
 SIGNAL_DOWN = autorun.Failure("daily_signal", "连不上数据源。")
+CLOSES_DOWN = autorun.Failure("market_breadth", "连不上数据源。")
 
 
 @pytest.mark.parametrize("found, failures, expected", [
@@ -251,6 +294,7 @@ SIGNAL_DOWN = autorun.Failure("daily_signal", "连不上数据源。")
     (autorun.Found(("甲", "乙", "丙"), (), 2, 1), [],
      "甲、乙等 3 只持仓收盘跌破计划止损价，信号池新出现 2 条买入信号、1 条卖出信号。"),
     (autorun.Found(), [SIGNAL_DOWN, SCAN_DOWN], "信号跟踪和全市场扫描没跑成：连不上数据源。"),
+    (autorun.Found(), [SIGNAL_DOWN, SCAN_DOWN, CLOSES_DOWN], "信号跟踪、全市场扫描和收盘数据没跑成：连不上数据源。"),
     (autorun.Found(sells=1), [SCAN_DOWN],
      "信号池新出现 1 条卖出信号。另外，全市场扫描没跑成，原因见任务控制台。"),
     (autorun.Found(unchecked=("甲",)), [], "1 只持仓的收盘价没更新，没法核对计划止损价。"),

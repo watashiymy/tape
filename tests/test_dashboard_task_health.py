@@ -29,7 +29,7 @@ def _page(tmp_path, title: str) -> AppTest:
 
 
 @pytest.mark.parametrize("page,job", [("任务控制台", "market_scan"), ("回测报告", "backtest"),
-                                      ("市场概览", "market_breadth")])
+                                      ("任务控制台", "market_breadth")])
 def test_a_run_without_progress_says_so_wherever_its_progress_is_shown(tmp_path, page, job):
     _quiet_run(tmp_path, job, 7.2)
     at = _page(tmp_path, page)

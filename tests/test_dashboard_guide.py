@@ -172,9 +172,9 @@ def test_only_the_safety_section_is_ever_a_warning(tmp_path, page):
 
 
 @pytest.mark.parametrize("page", [p.title for p in guide.GUIDE_PAGES])
-def test_no_guide_page_has_start_buttons(tmp_path, page):
+def test_the_only_button_on_a_guide_page_is_the_one_every_page_has(tmp_path, page):
     at = _page(tmp_path, page)
-    assert at.main.button == [], [b.label for b in at.main.button]
+    assert [b.key for b in at.main.button] == ["update_start"], [b.label for b in at.main.button]
 
 
 def test_opening_the_guide_page_starts_no_process(tmp_path, monkeypatch):
@@ -223,7 +223,7 @@ def test_page_intro_covers_every_page(tmp_path):
     assert keys == PAGES, f"PAGE_INTRO 的键必须与侧栏页表一致: {keys}"
 
 
-CONSOLE_CARDS = tuple(n for n in jobs.JOBS if n != "market_breadth")
+CONSOLE_CARDS = tuple(jobs.JOBS)
 
 
 def _card_section(at: AppTest, name: str) -> str:

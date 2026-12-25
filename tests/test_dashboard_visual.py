@@ -8,20 +8,19 @@ from pathlib import Path
 
 import pytest
 import streamlit as st
-from streamlit.proto.Block_pb2 import Block as BlockProto
 from streamlit.testing.v1 import AppTest
 
 from quant.report import fmt
 from quant.runner import jobs
 from tests.conftest import (APP_FILES, action_button_keys, app_module, copy_app, goto_page,
-                            sits_on_the_right, stub_navigation)
+                            path_to_element, sits_on_the_right, stub_navigation)
 
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = ROOT / "app" / "dashboard.py"
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 SCAN_LOG = (FIXTURES / "market_scan_sample.log").read_text(encoding="utf-8")
 PAGES = ["回测报告", "个股K线", "信号", "任务控制台"]
-CONSOLE_JOBS = ("market_scan", "daily_signal", "backtest")
+CONSOLE_JOBS = ("market_scan", "daily_signal", "market_breadth", "backtest")
 
 TRADES_HEADER = ("symbol,action,date,price,shares,commission,stamp,pnl,holding_days\n")
 # 名字叫 REAL，其实是示例值；本项目的实测结果在 app/guide.py 的 FACTS 里。
@@ -102,35 +101,6 @@ def test_every_page_opens_with_a_page_head(tmp_path, page):
     tip = head.split('class="qd-help-tip">', 1)[1]
     assert len(tip.split("</span>", 1)[0]) > 10, f"{page} 页名后面的圆点里没有话: {head}"
     assert "**" not in head and "\n" not in head, f"{page} 的页头说明没渲染干净: {head}"
-
-
-@pytest.mark.parametrize("page", PAGES)
-def test_page_head_pill_says_idle_when_nothing_runs(tmp_path, page):
-    at = _page(tmp_path, page)
-    head = [h for h in _htmls(at) if 'class="qd-head"' in h][0]
-    assert "qd-pill-idle" in head and "空闲" in head, head
-
-
-@pytest.mark.parametrize("page", PAGES)
-def test_page_head_pill_names_the_running_job(tmp_path, page):
-    _fake_run(tmp_path, "market_scan", "running", log="[1800/3010] 信号 58 条\n")
-    at = _page(tmp_path, page)
-    assert not at.exception, at.exception
-    head = [h for h in _htmls(at) if 'class="qd-head"' in h][0]
-    assert "qd-pill-running" in head, head
-    assert "全市场扫描" in head and "运行中" in head, head
-
-
-@pytest.mark.parametrize("page", PAGES)
-def test_page_head_pill_admits_when_the_state_is_unknown(tmp_path, page):
-    runs = tmp_path / "output" / "runs"
-    runs.mkdir(parents=True)
-    (runs / "backtest.json").write_text('{"script": "backtest", "pid":', encoding="utf-8")
-    at = _page(tmp_path, page)
-    assert not at.exception, at.exception
-    head = [h for h in _htmls(at) if 'class="qd-head"' in h][0]
-    assert "未知" in head, head
-    assert "空闲" not in head, head
 
 
 def test_metric_grid_is_two_rows_of_four(tmp_path):
@@ -243,12 +213,11 @@ def test_no_column_holds_a_whole_card(tmp_path):
     at = _page(tmp_path, "任务控制台")
     assert not at.exception, at.exception
     for name in CONSOLE_JOBS:  # 卡片不在的话，下面的「不在同一列」恒成立
-        assert at.button(f"start_{name}") and at.button(f"rerun_{name}"), name
+        assert at.button(f"start_{name}"), name
     for col in at.get("column"):
-        keys = _keys_under(col)
-        for name in CONSOLE_JOBS:
-            assert not {f"start_{name}", f"rerun_{name}"} <= keys, \
-                f"「{jobs.JOBS[name].label}」整张卡片被塞进了一个列里: {sorted(keys)}"
+        if any('class="qd-task-status"' in b for b in _bodies_under(col)):
+            assert not [k for k in _keys_under(col) if k.startswith("start_")], \
+                f"整张卡片被塞进了一个列里: {sorted(_keys_under(col))}"
 
 
 def test_the_backtest_card_sits_in_its_own_zone_below_the_pipeline(tmp_path):
@@ -262,8 +231,8 @@ def test_the_backtest_card_sits_in_its_own_zone_below_the_pipeline(tmp_path):
         assert hits, f"页面上找不到 {needle!r}"
         return hits[0]
 
-    assert first("start_market_scan") < first("start_daily_signal") < first("研究工具") \
-        < first("start_backtest"), "回测应在「研究工具」区标题之下、两张流水线卡片之后"
+    assert first("start_market_scan") < first("start_daily_signal") < first("start_market_breadth") \
+        < first("研究工具") < first("start_backtest"), "回测应在「研究工具」区标题之下、每天要跑的三张卡片之后"
 
 
 def test_card_title_carries_a_status_pill(tmp_path):
@@ -466,25 +435,11 @@ def test_every_page_has_a_help_center_link_on_its_title_row(tmp_path, page):
     links = [el for el in at.get("page_link") if el.proto.label == HELP_CENTER]
     assert len(links) == 1, [el.proto.label for el in at.get("page_link")]
     assert links[0].proto.page == "guide", links[0].proto
-    cols = at.get("column")
-    head_cols = [c for c in cols if any('class="qd-head"' in b for b in _bodies_under(c))]
-    link_cols = [c for c in cols if any(getattr(e, "proto", None) is links[0].proto for e in _descend(c))]
-    assert len(head_cols) == 1 and len(link_cols) == 1, (len(head_cols), len(link_cols))
-    assert abs(head_cols[0].proto.weight - 0.8) < 1e-6, head_cols[0].proto.weight
-    assert abs(link_cols[0].proto.weight - 0.2) < 1e-6, link_cols[0].proto.weight
-    # 光看栏宽不够：链接挪到页头下面另开一组 [4, 1] 也满足，所以还要确认两者在同一组分栏里。
-    rows = [list(b.children.values()) for b in _descend(at._tree)
-            if getattr(b, "children", None)
-            and all(getattr(k, "type", None) == "column" for k in b.children.values())
-            and any('class="qd-head"' in x for x in _bodies_under(b))
-            and any(getattr(e, "proto", None) is links[0].proto for e in _descend(b))]
-    assert len(rows) == 1 and rows[0][0] is head_cols[0] and rows[0][1] is link_cols[0], len(rows)
-    assert head_cols[0].gap == "small", head_cols[0].gap
-    assert head_cols[0].proto.vertical_alignment == BlockProto.Column.VerticalAlignment.TOP, \
-        head_cols[0].proto
-    box = [e for e in _descend(link_cols[0]) if type(e).__name__ == "Block"]
-    assert box and box[0].proto.flex_container.justify == BlockProto.FlexContainer.Justify.JUSTIFY_END, \
-        [b.proto for b in box]
+    row = path_to_element(at, links[0])[-1]
+    inside = list(row.children.values())
+    assert 'class="qd-head"' in inside[0].proto.body and inside[-1] is links[0], [e.type for e in inside]
+    flex = row.proto.flex_container
+    assert flex.direction == flex.Direction.HORIZONTAL and flex.justify == flex.Justify.JUSTIFY_END, flex
 
 
 @pytest.mark.parametrize("page", NON_MANUAL_PAGES + ["使用说明", "读懂回测", "边界与安全"])
@@ -545,8 +500,9 @@ def test_the_button_sweep_really_sees_the_buttons(tmp_path):
     _with_settings(tmp_path)
     seen = {page: action_button_keys(_page(tmp_path, page))
             for page in ("市场概览", "任务控制台", "回测报告", "信号池", "记账")}
-    assert seen["市场概览"] == ["home_breadth_start"], seen
-    assert seen["信号池"] == ["universe_load_pool"], seen
+    assert all(keys[0] == "update_start" for keys in seen.values()), seen
+    assert seen["市场概览"] == ["update_start"], seen
+    assert seen["信号池"] == ["update_start", "universe_load_pool"], seen
     assert "bar_start_backtest" in seen["回测报告"], seen
     assert {"trial_market_scan", "start_market_scan", "rerun_market_scan",
             "start_backtest", "rerun_backtest"} <= set(seen["任务控制台"]), seen
@@ -563,7 +519,7 @@ def test_the_right_side_check_can_tell_left_from_right(tmp_path):
 @pytest.mark.parametrize("page, job, stop_key", [
     ("任务控制台", "market_scan", "stop_market_scan"),
     ("回测报告", "backtest", "bar_stop_backtest"),
-    ("市场概览", "market_breadth", "home_breadth_stop"),
+    ("任务控制台", "market_breadth", "stop_market_breadth"),
 ])
 def test_the_stop_button_sits_right_of_the_progress_wherever_a_job_runs(tmp_path, page, job, stop_key):
     _fake_run(tmp_path, job, "running", log="login success!\n")

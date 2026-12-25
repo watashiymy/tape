@@ -469,12 +469,11 @@ def test_trades_hint_explains_every_sell_reason_and_the_ones_still_held():
 EMPTY_KINDS = ("backtest", "signal", "scan")
 
 
-@pytest.mark.parametrize("kind, button", [("backtest", guide.CONSOLE_START["backtest"]), ("signal", "更新"),
-                                          ("scan", "更新"), ("kline", "更新")])
-def test_empty_states_guide_instead_of_just_reporting(kind, button):
+@pytest.mark.parametrize("kind", EMPTY_KINDS)
+def test_empty_states_guide_instead_of_just_reporting(kind):
     text = guide.EMPTY_STATES[kind]
-    assert f"「{button}」" in text, f"{kind} 的空态没说点哪个按钮：{text}"
-    assert "「开始」" not in text, f"{kind} 的空态还在引一个不存在的按钮：{text}"
+    assert "——点" in text, f"{kind} 的空态没说该点哪里"
+    assert "scripts/" not in text, f"{kind} 的空态不该再给命令行（实现细节，参考手册有）"
 
 
 @pytest.mark.parametrize("kind, facts", [("backtest", ("backtest_seconds", "universe_n")),
@@ -503,6 +502,15 @@ def test_the_scan_empty_state_still_warns_before_a_full_run():
 
 def test_empty_states_cover_exactly_the_known_kinds():
     assert set(guide.EMPTY_STATES) == {*EMPTY_KINDS, "kline"}
+
+
+@pytest.mark.parametrize("kind, where", [
+    ("backtest", f"上方的「{guide.CONSOLE_START['backtest']}」"), ("signal", f"右上角的「{guide.UPDATE_START}」"),
+    ("scan", f"右上角的「{guide.UPDATE_START}」"), ("kline", f"右上角的「{guide.UPDATE_START}」")])
+def test_empty_states_quote_the_button_that_is_really_on_the_page(kind, where):
+    text = guide.EMPTY_STATES[kind]
+    assert where in text, text
+    assert "「开始」" not in text, f"{kind} 的空态还在引一个不存在的按钮: {text}"
 
 
 def test_bar_help_says_default_settings_and_where_to_change_them():
@@ -578,7 +586,8 @@ def test_journal_filtered_line_says_what_was_filtered_and_how_many_are_left():
     assert "导出" not in text, text
 
 
-CONSOLE_CARDS = ("market_scan", "daily_signal", "backtest")
+CONSOLE_CARDS = ("market_scan", "daily_signal", "backtest", "market_breadth")
+WITH_RESULTS = CONSOLE_CARDS[:3]
 
 
 def test_trial_limit_fact_is_the_runner_constant():
@@ -613,13 +622,25 @@ def test_trial_copy_names_the_real_limit_and_what_it_leaves_alone():
 
 def test_copy_that_tells_you_what_to_click_quotes_the_real_button_labels():
     workflow = guide.section("workflow").body
-    assert f"「{guide.CONSOLE_START['market_scan']}」" in workflow
+    assert f"右上角的「{guide.UPDATE_START}」" in workflow
+    assert f"右上角的「{guide.UPDATE_START}」" in guide.section("tasks").body
     assert f"「{guide.CONSOLE_TRIAL_LABEL}」" in workflow
     assert f"「{guide.CONSOLE_TRIAL_LABEL}」" in guide.EMPTY_STATES["scan"]
     assert f"「{guide.CONSOLE_TRIAL_LABEL}」" in guide.PARAM_HELP[("market_scan", "limit")]
-    for name in CONSOLE_CARDS:
+    for name in WITH_RESULTS:
         assert f"「{guide.CONSOLE_RESULT}」" in guide.JOB_HELP[name], \
             f"{name} 的说明没指到卡片里那个结果折叠区"
+
+
+def test_the_manual_lists_every_job_and_how_long_it_takes():
+    for job in jobs.JOBS.values():
+        assert f"**{job.label}**" in guide.section("tasks").body, job.label
+        assert f"\n| {job.label}" in guide.section("workflow").body, job.label
+
+
+def test_no_copy_points_at_the_button_that_left_the_home_page():
+    for name, text in (_user_copy() | {"reference": REFERENCE}).items():
+        assert "「更新收盘数据」" not in text and "「开始准备」" not in text, name
 
 
 def test_no_copy_still_tells_you_to_type_the_trial_size_by_hand():
@@ -664,11 +685,12 @@ def test_the_stop_button_says_what_stopping_this_job_costs():
     assert set(guide.CONSOLE_STOP_NOTES) <= set(jobs.JOBS), "键得是真的任务名"
 
 
-def test_console_start_help_covers_the_three_cards():
+def test_console_start_help_covers_every_card():
     assert set(guide.CONSOLE_START_HELP) == set(CONSOLE_CARDS)
     assert guide.FACTS["scan_cold"] in guide.CONSOLE_START_HELP["market_scan"], "第一次要久得多，得说"
     assert f"「{guide.CONSOLE_OPTIONS}」" in guide.CONSOLE_START_HELP["market_scan"]
     assert "不产生今天的信号" in guide.CONSOLE_START_HELP["backtest"]
+    assert guide.FACTS["breadth_first_run"] in guide.CONSOLE_START_HELP["market_breadth"], "第一次要久得多，得说"
 
 
 def test_param_labels_carry_no_bracketed_explanations():
@@ -710,7 +732,7 @@ def _user_copy() -> dict[str, str]:
     out |= {f"empty:{k}": v for k, v in guide.EMPTY_STATES.items()}
     for name in dir(guide):
         if not name.startswith(("JOURNAL_", "POOL_", "CONSOLE_", "PIPELINE_", "HOME_", "BAR_",
-                                "RUNS_", "SIGNALS_", "SCAN_", "KLINE_")):
+                                "RUNS_", "SIGNALS_", "SCAN_", "KLINE_", "UPDATE_")):
             continue
         value = getattr(guide, name)
         if isinstance(value, str):
@@ -834,11 +856,10 @@ def test_trend_chart_copy_exists():
     assert not hasattr(guide, "HOME_RECENT_DAYS") and not hasattr(guide, "HOME_ABOVE_MA_NOTE"), "小图的注脚常量已删"
 
 
-def test_breadth_job_help_names_no_button_and_has_no_stray_space():
+def test_breadth_job_help_says_which_page_uses_it_and_has_no_stray_space():
     text = guide.JOB_HELP["market_breadth"]
     assert "需要 约" not in text, "FACTS 值自带「约」，前面不能再有空格"
-    assert "更新收盘数据" not in text.splitlines()[0], "从没准备过时按钮叫「开始准备」，首句不点名按钮"
-    assert "首页" not in text, "这段只在首页出现，不再写「首页」"
+    assert "首页的「趋势宽度」" in text, text
 
 
 def test_every_help_text_renders_cleanly_in_a_help_dot():

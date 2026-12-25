@@ -2,12 +2,14 @@ import os
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from quant import market
 from quant.market.store import MarketStore
 from quant.runner import autorun, process
+from quant.market.breadth import COLUMNS
 from tests.conftest import copy_app, goto_page, sits_on_the_right
 from tests.test_dashboard_console import CONSOLE, _card_titles
 
@@ -64,7 +66,7 @@ def test_the_switch_installs_and_removes(root, fake_launchd):
     at.toggle(KEY).set_value(True).run()
     assert not at.exception and at.toggle(KEY).value is True
     assert autorun.plist_path().exists()
-    assert "9 月 18 日 18:30，先信号跟踪、后全市场扫描" in _text(at) and "还没有自动跑过" in _text(at)
+    assert "9 月 18 日 18:30，依次跑信号跟踪、全市场扫描和收盘数据" in _text(at) and "还没有自动跑过" in _text(at)
     at.toggle(KEY).set_value(False).run()
     assert at.toggle(KEY).value is False and not autorun.plist_path().exists()
 
@@ -91,8 +93,7 @@ def test_a_deleted_plist_is_noticed(root, fake_launchd):
     ({"breached": 1, "sells": 2}, "9 月 17 日 18:52 跑完，1 只持仓跌破计划止损价，2 条卖出信号"),
     ({"day": "2026-09-16"}, "9 月 17 日 18:52 补跑了 9 月 16 日的，没有要提醒的事"),
     ({"status": process.STOPPED}, "9 月 17 日 18:52 被手动停止"),
-    ({"status": process.RUNNING}, "正在跑，9 月 17 日 18:30 开始的"),
-    ({"status": process.RUNNING, "pid": 0}, "上次自动跑中途断了"),
+    ({"status": process.RUNNING}, "上次自动跑中途断了"),
     ({"status": process.FAILED, "failures": (autorun.Failure("market_scan", "连不上数据源。"),)},
      "全市场扫描没跑成：连不上数据源。"),
 ])
@@ -102,11 +103,27 @@ def test_the_last_run_is_told_in_one_line(root, fake_launchd, record, expected):
     assert expected in _text(_open(root))
 
 
+def test_a_run_that_is_still_going_is_not_called_cut_off(root, fake_launchd, chain_elsewhere):
+    _on(root)
+    _record(root, status=process.RUNNING)
+    chain_elsewhere(root / "output" / "runs", pid=os.getpid())
+    text = _text(_open(root))
+    assert "正在跑，9 月 17 日 18:30 开始的" in text and "中途断了" not in text
+
+
 def test_a_day_that_was_never_run_is_pointed_out_until_it_has_results(root, fake_launchd):
     _on(root, since=NOW - timedelta(days=3))
-    assert "9 月 17 日 18:30 没有自动跑" in _text(_open(root))
+    text = _text(_open(root))
+    assert "9 月 17 日 18:30 没有自动跑" in text and "点右上角的「更新」补上" in text
     for folder in ("signals", "scan"):
         (root / "output" / folder).mkdir(parents=True)
         (root / "output" / folder / "2026-09-17.csv").write_text(
             "date,symbol,name,strategy,action,close,pct_chg,amount,amount_ratio_20d\n")
+    assert "18:30 没有自动跑" in _text(_open(root)), "收盘数据还没补到那天"
+    data = MarketStore(root / "data" / "market")
+    window = [d for d in sorted(data.load_calendar().trading) if d <= date(2026, 9, 17)]
+    data.save_breadth(pd.DataFrame([dict.fromkeys(COLUMNS, 0) | {"date": d} for d in window]))
+    data.daily_dir.mkdir(parents=True)
+    for d in window:
+        data.snapshot_path(d).touch()
     assert "18:30 没有自动跑" not in _text(_open(root))

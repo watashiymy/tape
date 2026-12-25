@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
+from quant import filelock
 from quant.runner import progress
 
 RUNNING, SUCCESS, FAILED, STOPPED = "running", "success", "failed", "stopped"
@@ -24,6 +25,9 @@ LOG_STALE_S = 600.0
 DONE_MARKERS = ("已保存:", "全部完成:")
 
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+
+# 一串任务刚占上位置、还没写下是哪一件时，用它当任务名。
+CHAIN = "chain"
 
 # 引用必须留着：Popen 被回收后，subprocess 会自己收掉子进程，退出码就拿不到了。
 _CHILDREN: dict[int, subprocess.Popen] = {}
@@ -166,14 +170,94 @@ def has_ever_run(runs_dir: str | Path, names: Iterable[str] | None = None) -> bo
 
 
 def any_running(runs_dir: str | Path) -> str | None:
+    """一串任务依次跑的时候，两件之间也算在跑：返回接下来要跑的那一件。"""
     d = Path(runs_dir)
-    if not d.is_dir():
-        return None
-    for p in sorted(d.glob("*.json")):
+    for p in sorted(d.glob("*.json")) if d.is_dir() else []:
         state = read_state(p.stem, d)
         if state is not None and state.status == RUNNING:
             return state.script
-    return None
+    chain = running_chain(d)
+    return chain.job if chain is not None and chain.pid != os.getpid() else None
+
+
+@dataclass(frozen=True)
+class Chain:
+    """一串依次跑的任务。job 是正在跑的那一件，或者接下来要跑的。"""
+    pid: int
+    job: str
+    step: int
+    total: int
+
+
+def _chain_path(runs_dir: str | Path) -> Path:
+    # 不能放进 runs_dir：那里的每个 .json 都被当成一个任务的状态。
+    return Path(runs_dir).parent / "autorun" / "chain.lock"
+
+
+def _read_chain(runs_dir: str | Path) -> Chain:
+    try:
+        return Chain(**json.loads(_chain_path(runs_dir).read_text(encoding="utf-8")))
+    except (OSError, ValueError, TypeError):
+        return Chain(0, CHAIN, 0, 0)
+
+
+def running_chain(runs_dir: str | Path) -> Chain | None:
+    # 靠锁判断，不靠进程号：进程一结束系统就松开锁，重启之后进程号会落到别的程序头上。
+    return _read_chain(runs_dir) if filelock.is_taken(_chain_path(runs_dir)) else None
+
+
+class Turn:
+    """占住「正在依次跑」的位置，关掉或进程结束才让出来。"""
+
+    def __init__(self, fd: int) -> None:
+        self._fd = fd
+
+    def mark(self, job: str, step: int, total: int) -> None:
+        text = json.dumps(asdict(Chain(os.getpid(), job, step, total)))
+        # 每次写一样长，读的那边不会读到半截。
+        os.pwrite(self._fd, text.ljust(200).encode(), 0)
+
+    def close(self) -> None:
+        os.close(self._fd)
+
+
+def take_turn(runs_dir: str | Path) -> Turn | None:
+    """已经有一串在跑时返回 None。"""
+    fd = filelock.take(_chain_path(runs_dir))
+    return None if fd is None else Turn(fd)
+
+
+def _chain_gone(runs_dir: str | Path, pid: int, timeout: float) -> bool:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        chain = running_chain(runs_dir)
+        if chain is None or chain.pid != pid:
+            return True
+        time.sleep(0.05)
+    return False
+
+
+def end_chain(runs_dir: str | Path, grace_s: float = TERM_GRACE_S) -> Chain | None:
+    """让那一串不再往下跑，返回它停在哪一件；正在跑的那一件要另外停。"""
+    chain = running_chain(runs_dir)
+    if chain is None or chain.pid <= 0:
+        return None
+    try:
+        os.kill(chain.pid, signal.SIGTERM)
+        if not _chain_gone(runs_dir, chain.pid, grace_s):
+            os.kill(chain.pid, signal.SIGKILL)
+            _chain_gone(runs_dir, chain.pid, REAP_WAIT_S)
+    except ProcessLookupError:
+        pass
+    return _read_chain(runs_dir)
+
+
+def spawn(cmd: list[str], log, cwd: str | Path | None = None) -> subprocess.Popen:
+    return subprocess.Popen(
+        cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+        shell=False, env=_plain_env(), cwd=cwd,
+        start_new_session=True,  # 面板退出不会带走任务；停止时能整组发信号
+        close_fds=True)
 
 
 def start(job_name: str, argv: list[str], runs_dir: str | Path) -> RunState:
@@ -188,11 +272,7 @@ def start(job_name: str, argv: list[str], runs_dir: str | Path) -> RunState:
     log_path = logs / f"{run_id}.log"
     cmd = [str(a) for a in argv]
     with open(log_path, "wb") as log:
-        proc = subprocess.Popen(
-            cmd, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-            shell=False, env=_plain_env(),
-            start_new_session=True,  # 面板退出不会带走任务；停止时能整组发信号
-            close_fds=True)
+        proc = spawn(cmd, log)
     _CHILDREN[proc.pid] = proc
     state = RunState(script=job_name, run_id=run_id, pid=proc.pid, argv=cmd,
                      log_path=str(log_path), started_at=now.isoformat(timespec="seconds"),

@@ -1,59 +1,18 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import date, datetime, time
-from enum import Enum
+from datetime import date
 
-from quant.market.session import Calendar, last_closed_day
-
-
-class ButtonState(Enum):
-    BROKEN = "broken"
-    RUNNING = "running"
-    BUSY_OTHER = "busy_other"
-    FAILED_START = "failed_start"
-    FAILED_UPDATE = "failed_update"
-    NEVER = "never"
-    UPDATE = "update"
-    NOT_READY = "not_ready"
-    UP_TO_DATE = "up_to_date"
+from quant.market.session import Calendar
 
 
-def missing_days(snapshot_dates: list[date], calendar: Calendar | None, permanent: set[date],
-                 now: datetime, ready: time, window: int) -> list[date] | None:
-    """日历不覆盖今天时返回 None（不知道缺不缺），和「不缺」的空列表不是一回事。"""
-    if calendar is None or not calendar.covers(now.date()):
-        return None
-    last_done = last_closed_day(now, calendar, ready)
-    if last_done is None:
-        return []
+def missing_days(day: date, snapshot_dates: Iterable[date], calendar: Calendar,
+                 permanent: set[date], window: int) -> list[date]:
+    """到 day 为止的 window 个交易日里，还能补上却没有数据的日子。"""
     have = set(snapshot_dates)
-    in_window = sorted(d for d in calendar.trading if d <= last_done)[-window:]
-    return sorted(d for d in in_window if d not in have and d not in permanent)
-
-
-def button_state(*, state_broken: bool, running: bool, busy_other: bool, last_failed: bool,
-                 snapshot_dates: list[date], calendar: Calendar | None, permanent: set[date],
-                 now: datetime, ready: time, window: int) -> ButtonState:
-    if state_broken:
-        return ButtonState.BROKEN
-    if running:
-        return ButtonState.RUNNING
-    if busy_other:
-        return ButtonState.BUSY_OTHER
-    if last_failed:
-        return ButtonState.FAILED_START if not snapshot_dates else ButtonState.FAILED_UPDATE
-    if not snapshot_dates:
-        return ButtonState.NEVER
-    missing = missing_days(snapshot_dates, calendar, permanent, now, ready, window)
-    if missing is None:
-        return ButtonState.UPDATE  # 不知道缺不缺，给按钮让任务自己判断
-    if missing:
-        return ButtonState.UPDATE
-    today = now.date()
-    if calendar.is_trading(today) and now.time() < ready and today not in set(snapshot_dates):
-        return ButtonState.NOT_READY
-    return ButtonState.UP_TO_DATE
+    recent = sorted(d for d in calendar.trading if d <= day)[-window:]
+    return [d for d in recent if d not in have and d not in permanent]
 
 
 @dataclass(frozen=True)

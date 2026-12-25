@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from quant.runner import view
+from quant.runner import process, view
 from quant.runner.process import FAILED, RUNNING, STOPPED, SUCCESS, RunState
 from quant.runner.progress import Progress, parse_backtest, parse_market_scan
 
@@ -265,20 +265,9 @@ def test_unknown_running_job_name_does_not_crash():
     assert disabled is True and "ghost" in notice
 
 
-def test_busy_pill_is_idle_when_nothing_runs():
-    assert view.busy_pill(None) == (view.IDLE_TEXT, view.PILL_IDLE)
-
-
-def test_busy_pill_names_the_running_job_in_chinese():
-    text, kind = view.busy_pill("market_scan")
-    assert "全市场扫描" in text and "运行中" in text
-    assert "market_scan" not in text
-    assert kind == view.PILL_RUNNING
-
-
-def test_busy_pill_of_an_unknown_job_name_does_not_crash():
-    text, kind = view.busy_pill("ghost")
-    assert "ghost" in text and kind == view.PILL_RUNNING
+def test_the_daily_run_goes_by_the_name_of_its_button():
+    assert view.job_label(process.CHAIN) == "更新"
+    assert "更新" in view.start_button_state(process.CHAIN, "backtest")[1]
 
 
 def test_unknown_text_never_claims_idle():
@@ -396,9 +385,9 @@ def test_bar_follow_up_does_not_send_you_away_for_progress_that_is_right_here():
     assert target == "console" and "进度" in other and "日志" in other, other
 
 
-def test_bar_follow_up_points_at_home_for_the_job_that_lives_there():
-    target, label = view.bar_follow_up("market_breadth", None)
-    assert target == "home" and "市场概览" in label
+def test_bar_follow_up_points_at_the_console_for_every_job():
+    from quant.runner import jobs
+    assert {view.bar_follow_up(name, None)[0] for name in jobs.JOBS} == {"console"}
 
 
 @pytest.mark.parametrize("status", [FAILED, STOPPED])

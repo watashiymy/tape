@@ -3524,8 +3524,8 @@ def test_every_button_on_the_entry_page_sits_on_the_right(tmp_path):
     at.multiselect(key=jui.FILTER_KIND_KEY).set_value(["sell"])
     at = at.run()
     keys = action_button_keys(at)
-    assert set(keys) == {jui.SUBMIT_KEY, jui.OTHER_SUBMIT_KEY, jui.FILTER_CLEAR_KEY, jui.SAVE_KEY,
-                         jui.RESTORE_KEY, jui.CSV_KEY, jui.XLSX_KEY}, keys
+    assert set(keys) == {"update_start", jui.SUBMIT_KEY, jui.OTHER_SUBMIT_KEY, jui.FILTER_CLEAR_KEY,
+                         jui.SAVE_KEY, jui.RESTORE_KEY, jui.CSV_KEY, jui.XLSX_KEY}, keys
     for key in keys:
         assert sits_on_the_right(at, key), f"{key} 不在右边"
 

@@ -73,12 +73,15 @@ CSS = f""":root {{
   --qd-sans: {SANS};
   --qd-mono: {MONO};
 }}
+/* 和按钮一样高：右边的按钮时有时无，矮下去的话整页会跳一下。 */
 .qd-head {{
   display: flex;
-  align-items: baseline;
-  gap: 0.75rem;
+  align-items: center;
+  min-height: 2.5rem;
+}}
+.qd-head-line {{
   border-bottom: 1px solid var(--qd-hairline);
-  padding-bottom: 0.35rem;
+  padding-top: 0.35rem;
   margin-bottom: 0.9rem;
 }}
 .qd-title {{
@@ -91,9 +94,10 @@ CSS = f""":root {{
   white-space: nowrap;
   flex-shrink: 0;
 }}
-.qd-head-right {{
-  margin-left: auto;
-  flex-shrink: 0;
+.qd-head-status {{
+  display: flex;
+  align-items: center;
+  gap: 0.2rem;
   white-space: nowrap;
 }}
 .qd-section {{
@@ -262,6 +266,13 @@ CSS = f""":root {{
 .qd-pill-running {{
   color: {PRIMARY};
   background: {PRIMARY_DIM};
+}}
+/* 进度画成徽标底边的一条线，长度写在 style 里。 */
+.qd-pill-progress {{
+  background-image: linear-gradient(var(--qd-primary), var(--qd-primary));
+  background-position: left bottom;
+  background-repeat: no-repeat;
+  background-size: 0 2px;
 }}
 .qd-pill-success {{
   color: {DOWN};
@@ -719,10 +730,22 @@ def stale(html: str) -> str:
     return f'<div class="qd-stale">{html}</div>'
 
 
-def page_head(title: str, pill_html: str = "", *, help: str = "") -> str:
+def progress_pill(text: str, ratio: float | None) -> str:
+    style = "" if ratio is None else f' style="background-size: {ratio:.0%} 2px"'
+    return f'<span class="qd-pill qd-pill-running qd-pill-progress"{style}>{_esc(text)}</span>'
+
+
+def page_head(title: str, *, help: str = "") -> str:
     dot = help_dot(help, wide=True) if help else ""
-    right = f'<span class="qd-head-right">{pill_html}</span>' if pill_html else ""
-    return f'<div class="qd-head"><span class="qd-title">{_esc(title)}{dot}</span>{right}</div>'
+    return f'<div class="qd-head"><span class="qd-title">{_esc(title)}{dot}</span></div>'
+
+
+def head_status(pill_html: str, *, help: str) -> str:
+    return f'<div class="qd-head-status">{pill_html}{help_dot(help, align="end", wide=True)}</div>'
+
+
+def head_line() -> str:
+    return '<div class="qd-head-line"></div>'
 
 
 def section(title: str, pill_html: str = "", *, help: str = "", help_align: str = "start",

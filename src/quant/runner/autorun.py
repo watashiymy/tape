@@ -1,4 +1,6 @@
-"""收盘后自动跑：定时项的安装与检查、该跑哪个交易日、运行记录、有没有要提醒的事。"""
+"""依次更新信号、扫描和收盘数据：到点自动跑，或者点「更新」马上跑，跑的是同一个脚本。
+这里管的是：定时项的安装与检查、该跑哪个交易日、各自更新到哪天、开始与停止、运行记录、有没有要提醒的事。
+"""
 from __future__ import annotations
 
 import json
@@ -7,27 +9,35 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import threading
 import time as _time
 from collections.abc import Iterable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
 import pandas as pd
 
+from quant import market
 from quant.data.cache import BarCache
 from quant.data.pipeline import last_close
 from quant.journal import pnl, stops, store
-from quant.market.session import Calendar
-from quant.runner import jobs, process
-from quant.signal import scan_meta
+from quant.market import trend
+from quant.market.session import Calendar, guess_closed_day, last_closed_day, weekdays_between
+from quant.market.store import MarketStore
+from quant.runner import failure, jobs, process
+from quant.signal import latest, scan_meta
 
 LABEL = "local.tape.after-close"
 RUN_AT = time(18, 30)
-JOB_NAMES = ("daily_signal", "market_scan")
+# 信号跟踪只要十几秒，排第一，先出结果。
+JOB_NAMES = ("daily_signal", "market_scan", "market_breadth")
 # 比 RUN_AT 晚这么多才启动的，是电脑睡醒后补的那一次。
 ON_TIME = timedelta(minutes=10)
 STATE_DIR = Path("output") / "autorun"
+# 到点自动跑的和手动点「更新」的分开记：前者还用来判断有没有哪天到了点却没启动。
+LAST, MANUAL = "last.json", "manual.json"
+START_WAIT_S = 20.0
 
 MISSING, UNREADABLE, MOVED, ELSEWHERE, NO_PYTHON, CHANGED, NOT_LOADED = (
     "missing", "unreadable", "moved", "elsewhere", "no_python", "changed", "not_loaded")
@@ -63,8 +73,16 @@ def script_path(root: Path) -> Path:
     return root / "scripts" / "run_after_close.py"
 
 
+def _log_path(root: Path) -> Path:
+    return root / STATE_DIR / "run.log"
+
+
+def _runs_dir(root: Path) -> Path:
+    return root / "output" / "runs"
+
+
 def plist(root: Path, python: str) -> dict:
-    log = str(root / STATE_DIR / "run.log")
+    log = str(_log_path(root))
     return {"Label": LABEL,
             "ProgramArguments": [python, "-u", str(script_path(root))],
             "WorkingDirectory": str(root),
@@ -221,11 +239,70 @@ def missed_day(now: datetime, calendar: Calendar | None, since: datetime | None,
     return day if since <= at and (checked is None or checked < at) else None
 
 
+def target_day(now: datetime, calendar: Calendar | None) -> date:
+    """最近一个应该有数据的交易日。"""
+    return (last_closed_day(now, calendar, market.BREADTH_READY)
+            or guess_closed_day(now, market.BREADTH_READY))
+
+
+@dataclass(frozen=True)
+class Closes:
+    """收盘数据补到哪了。missing 是到那天为止还差几天，没有够用的日历时按工作日估计。"""
+    last: date | None
+    missing: int
+
+
+def closes(root: Path, day: date) -> Closes:
+    data = MarketStore(root / "data" / "market")
+    table, calendar = data.load_breadth(), data.load_calendar()
+    counted = set() if table is None else {pd.Timestamp(d).date() for d in table["date"]}
+    last, window = max(counted, default=None), market.WINDOW_TRADING_DAYS
+    if calendar is None or not calendar.covers(day):
+        return Closes(last, window if last is None else weekdays_between(last, day))
+    # 中途停过的话，有几天存下了、还没算进趋势宽度，也要再跑一次。
+    have = counted & set(data.snapshot_dates())
+    return Closes(last, len(trend.missing_days(day, have, calendar, data.permanent_gaps(), window)))
+
+
+def result_day(root: Path, job_name: str) -> date | None:
+    """信号跟踪和全市场扫描最新的结果是哪天的，试跑不算。"""
+    folder = "signals" if job_name == "daily_signal" else "scan"
+    path = latest.signal_file(root / "output" / folder)
+    return None if path is None else date.fromisoformat(path.stem)
+
+
 def has_result(root: Path, job_name: str, day: date, limit: int | None = None) -> bool:
-    if job_name == "daily_signal":
-        return (root / "output" / "signals" / f"{day}.csv").is_file()
-    scans = root / scan_meta.SCAN_DIR
-    return any(scan_meta.scan_csv_path(day, n, scans).is_file() for n in {None, limit})
+    if job_name == "market_breadth":
+        return not closes(root, day).missing
+    if limit and scan_meta.scan_csv_path(day, limit, root / scan_meta.SCAN_DIR).is_file():
+        return True
+    got = result_day(root, job_name)
+    return got is not None and got >= day
+
+
+def todo(root: Path, day: date, limit: int | None = None) -> tuple[str, ...]:
+    return tuple(name for name in JOB_NAMES if not has_result(root, name, day, limit))
+
+
+@dataclass(frozen=True)
+class Standing:
+    """day 是最近一个应该有数据的交易日，days 是三件各自到了哪天，todo 是还没到那天的，
+    missing 是收盘数据还差几天。
+    """
+    day: date
+    days: dict[str, date | None]
+    todo: tuple[str, ...]
+    missing: int
+
+
+def standing(root: Path, now: datetime) -> Standing:
+    day = target_day(now, MarketStore(root / "data" / "market").load_calendar())
+    found = closes(root, day)
+    days = {name: result_day(root, name) for name in JOB_NAMES[:2]} | {JOB_NAMES[2]: found.last}
+    behind = [name for name in JOB_NAMES[:2] if days[name] is None or days[name] < day]
+    if found.missing:
+        behind.append(JOB_NAMES[2])
+    return Standing(day, days, tuple(behind), found.missing)
 
 
 @dataclass(frozen=True)
@@ -273,15 +350,16 @@ class Failure:
     why: str
 
 
-def _labels(names: Iterable[str]) -> str:
-    return "和".join(jobs.JOBS[n].label for n in names)
+def labels(names: Iterable[str]) -> str:
+    *head, last = (jobs.JOBS[n].label for n in names)
+    return f"{'、'.join(head)}和{last}" if head else last
 
 
 def failure_lines(failures: Sequence[Failure]) -> list[str]:
     by_reason: dict[str, list[str]] = {}
     for failure in failures:
         by_reason.setdefault(failure.why, []).append(failure.job)
-    return [f"{_labels(names)}没跑成：{why}" for why, names in by_reason.items()]
+    return [f"{labels(names)}没跑成：{why}" for why, names in by_reason.items()]
 
 
 def message(found: Found, failures: Sequence[Failure]) -> str:
@@ -301,7 +379,7 @@ def message(found: Found, failures: Sequence[Failure]) -> str:
         out += f"{len(found.unchecked)} 只持仓的收盘价没更新，没法核对计划止损价。"
     if failures and out:
         names = dict.fromkeys(f.job for f in failures)
-        return out + f"另外，{_labels(names)}没跑成，原因见任务控制台。"
+        return out + f"另外，{labels(names)}没跑成，原因见任务控制台。"
     return out + "".join(failure_lines(failures))
 
 
@@ -339,32 +417,82 @@ class Run:
 class Record:
     checked_at: datetime | None = None  # 最近一次启动，没有任务可跑的也算
     run: Run | None = None
-
-    @property
-    def interrupted(self) -> bool:
-        return (self.run is not None and self.run.status == process.RUNNING
-                and not process.is_alive(self.run.pid))
+    interrupted: bool = False  # 记着在跑，其实已经不在了
+    manual: bool = False
 
 
 def _stamp(moment: datetime) -> str:
     return moment.isoformat(timespec="seconds")
 
 
-def _record_path(root: Path) -> Path:
-    return root / STATE_DIR / "last.json"
-
-
-def load_record(root: Path) -> Record:
-    doc = _read_json(_record_path(root))
+def load_record(root: Path, name: str = LAST) -> Record:
+    doc = _read_json(root / STATE_DIR / name)
     try:
         run = doc.get("run")
         if run is not None:
             run = Run(**run | {"failures": tuple(Failure(**f) for f in run["failures"])})
-        return Record(datetime.fromisoformat(doc["checked_at"]), run)
+        checked_at = datetime.fromisoformat(doc["checked_at"])
     except (KeyError, TypeError, ValueError):
         return Record()
+    return Record(checked_at, run, run is not None and _cut(root, run), name == MANUAL)
 
 
-def save_record(root: Path, checked_at: datetime, run: Run | None) -> None:
-    _write_json(_record_path(root), {"checked_at": _stamp(checked_at),
-                                     "run": None if run is None else asdict(run)})
+def _cut(root: Path, run: Run) -> bool:
+    if run.status != process.RUNNING:
+        return False
+    chain = process.running_chain(_runs_dir(root))
+    return chain is None or chain.pid != run.pid
+
+
+def save_record(root: Path, checked_at: datetime, run: Run | None, name: str = LAST) -> None:
+    _write_json(root / STATE_DIR / name, {"checked_at": _stamp(checked_at),
+                                          "run": None if run is None else asdict(run)})
+
+
+def latest_record(root: Path) -> Record:
+    """自动跑的和手动点的里面，后开始的那一次。"""
+    return max((load_record(root, name) for name in (LAST, MANUAL)),
+               key=lambda r: r.run.started_at if r.run else "")
+
+
+def start_now(root: Path) -> None:
+    """点「更新」。返回时那一串已经占上位置（或者已经跑完），页面马上就认得出来。"""
+    runs_dir, log = _runs_dir(root), _log_path(root)
+    if process.running_chain(runs_dir) is not None:
+        # 连点两下时，多起的那个要是赶上第一个被停掉，会自己再跑起来。
+        return
+    log.parent.mkdir(parents=True, exist_ok=True)
+    with open(log, "ab") as out:
+        begin = out.tell()
+        proc = process.spawn([sys.executable, "-u", str(script_path(root)), "--now"], out, cwd=root)
+    # 不等的话，它结束之后会一直留着一个僵尸进程。
+    threading.Thread(target=proc.wait, daemon=True).start()
+    deadline = _time.monotonic() + START_WAIT_S
+    while _time.monotonic() < deadline:
+        if process.running_chain(runs_dir) is not None:
+            return
+        if (code := proc.poll()) is not None:
+            run = load_record(root, MANUAL).run
+            if code and (run is None or run.pid != proc.pid):
+                said = log.read_bytes()[begin:].decode("utf-8", errors="replace")
+                raise RuntimeError(failure.diagnose(said, code).text)
+            return
+        _time.sleep(0.05)
+    raise RuntimeError(f"等了 {START_WAIT_S:.0f} 秒还没有动静")
+
+
+def stop_now(root: Path) -> None:
+    """停掉这一串和正在跑的那一件，后面的不再跑。"""
+    runs_dir = _runs_dir(root)
+    chain = process.end_chain(runs_dir)
+    if chain is None:
+        return
+    # 要赶在停任务之前记下：到点启动的那一次可能正等着轮到自己，它靠这个知道是手动停的，不接着跑。
+    for name in (LAST, MANUAL):
+        record = load_record(root, name)
+        if record.interrupted and record.run.pid == chain.pid:
+            save_record(root, record.checked_at, replace(
+                record.run, status=process.STOPPED, finished_at=_stamp(market.now())), name)
+    state = process.read_state(chain.job, runs_dir)
+    if state is not None:
+        process.stop(state, runs_dir)

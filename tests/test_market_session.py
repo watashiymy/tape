@@ -212,6 +212,21 @@ def test_the_last_closed_day_is_unknown_without_a_calendar_for_today():
     assert _closed(datetime(2026, 12, 24, 20, 0)) is None
 
 
+@pytest.mark.parametrize("when, day", [
+    (datetime(2026, 9, 24, 17, 29), WED),
+    (datetime(2026, 9, 24, 17, 30), THU),
+    (datetime(2026, 9, 27, 20, 0), date(2026, 9, 25)),  # 周日
+    (datetime(2026, 9, 28, 9, 0), date(2026, 9, 25)),  # 周一早上
+])
+def test_without_a_calendar_the_last_closed_day_is_guessed_from_weekdays(when, day):
+    assert session.guess_closed_day(when, READY) == day
+
+
+def test_weekdays_between_leaves_out_the_first_day_and_the_weekend():
+    assert session.weekdays_between(THU, date(2026, 9, 28)) == 2
+    assert session.weekdays_between(THU, THU) == session.weekdays_between(THU, WED) == 0
+
+
 def test_bars_are_behind_as_soon_as_one_trading_day_is_missing():
     evening = datetime.combine(THU, time(20, 0))
     assert not session.bars_behind(THU, evening, CAL, READY)

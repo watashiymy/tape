@@ -158,6 +158,16 @@ def _render_card(job_name: str) -> str | None:
         return _card_body(jobs.JOBS[job_name])
 
 
+def _rerun_row(name: str, state: process.RunState | None, disabled: bool) -> None:
+    with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
+        st.caption(view.rerun_hint(name, state.argv) if state is not None
+                   else guide.CONSOLE_RERUN_NEVER)
+        rerun = st.button(guide.CONSOLE_RERUN, key=f"rerun_{name}", type="tertiary",
+                          icon=":material/replay:", disabled=disabled or state is None)
+    if rerun:
+        ui.rerun_job(name, state)
+
+
 def _card_body(job: jobs.Job) -> str | None:
     name = job.name
     try:
@@ -184,8 +194,7 @@ def _card_body(job: jobs.Job) -> str | None:
 
     status_text = ""
     try:
-        if (status := ui.step_status(name)) is not None:
-            status_text = status.text
+        status_text = ui.step_text(name)
     except RuntimeError as e:
         st.warning(str(e))
     if status_text:
@@ -197,9 +206,12 @@ def _card_body(job: jobs.Job) -> str | None:
     # 中间任何一处出错，这次点击就悄悄丢了。
     notes = st.container()
     panel = st.container()
-    options = st.expander(guide.CONSOLE_OPTIONS, type="compact")
-    with options:
-        params = _param_widgets(job)
+    params: dict = {}
+    # 没有参数的任务不画「更多选项」：里面只剩一个和「开始」一样的重跑。
+    if job.params:
+        options = st.expander(guide.CONSOLE_OPTIONS, type="compact")
+        with options:
+            params = _param_widgets(job)
 
     with notes:
         if summary := view.params_summary(name, params):
@@ -209,15 +221,9 @@ def _card_body(job: jobs.Job) -> str | None:
         if trial:
             ui.start_job(name, {**params, "limit": jobs.TRIAL_LIMIT})
 
-    with options:
-        with st.container(horizontal=True, horizontal_alignment="right",
-                          vertical_alignment="center"):
-            st.caption(view.rerun_hint(name, state.argv) if state is not None
-                       else guide.CONSOLE_RERUN_NEVER)
-            rerun = st.button(guide.CONSOLE_RERUN, key=f"rerun_{name}", type="tertiary",
-                              icon=":material/replay:", disabled=disabled or state is None)
-        if rerun:
-            ui.rerun_job(name, state)
+    if job.params:
+        with options:
+            _rerun_row(name, state, disabled)
 
     if state is None:
         return busy
@@ -254,12 +260,12 @@ def _card_for(busy: str | None):
 
 
 _PIPELINE = ("market_scan", "daily_signal")
+_MARKET = ("market_breadth",)
 _TOOLS = ("backtest",)
-_ELSEWHERE = ("market_breadth",)
 
 
 def _check_roster() -> None:
-    placed = set(_PIPELINE) | set(_TOOLS) | set(_ELSEWHERE)
+    placed = set(_PIPELINE) | set(_MARKET) | set(_TOOLS)
     if placed != set(jobs.JOBS):
         raise RuntimeError(
             f"控制台排班与 jobs.JOBS 对不上：漏了 {sorted(set(jobs.JOBS) - placed)}，"
@@ -309,6 +315,8 @@ def page_console() -> None:
     _manual_step_strip()
     st.html(theme.rail())
     card(_PIPELINE[1], busy or "")
+    for name in _MARKET:
+        card(name, busy or "")
 
     st.html(theme.section("研究工具"))
     for name in _TOOLS:

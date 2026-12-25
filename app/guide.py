@@ -44,7 +44,7 @@ FACTS: dict[str, str] = {
     "trial_limit": "300",
     "slippage": "0.1%", "rf_real": "1.5–2%", "csi300_drag": "2–3%",
     "breadth_ready": _BREADTH_READY,
-    "breadth_first_run": "约 110 分钟",
+    "breadth_first_run": "约 110 分钟", "breadth_day": "17–29 秒",
 }
 
 
@@ -53,11 +53,12 @@ def _f(text: str, **labels: str) -> str:
 
 
 CONSOLE_START: dict[str, str] = {"market_scan": "开始扫描", "daily_signal": "开始跟踪",
-                                 "backtest": "开始回测"}
+                                 "backtest": "开始回测", "market_breadth": "开始补数据"}
 CONSOLE_TRIAL_LABEL = _f("试跑 {trial_limit} 只")
 CONSOLE_RESULT = "本次结果"
 CONSOLE_LOG = "运行日志"
 CONSOLE_AUTO_TITLE = "收盘后自动跑"
+UPDATE_START = "更新"
 
 
 @dataclass(frozen=True)
@@ -69,13 +70,16 @@ class Section:
     emphasis: bool = False
 
 
-_TASKS = _f("""三个任务的分工是**发现 / 跟踪 / 检验**，缺一个闭环就断了。
+_TASKS = _f("""前三个任务的分工是**发现 / 跟踪 / 检验**，缺一个闭环就断了。第四个只管大盘。
 
 | 任务 | 干什么 | 只报什么 | 结果看哪儿 |
 |---|---|---|---|
 | **全市场扫描** | 信号池之外的雷达：扫全部沪深主板非 ST 股票（约 {scan_pool}），按当日成交额降序 | **只报当天新出现的买入信号**——全市场的卖出信号对没持仓的人毫无意义 | 「信号」页 |
 | **信号跟踪** | 只看**信号池**里那批标的，与前一交易日比对 | 新增的**买入与卖出信号** | 「信号」页 |
 | **回测** | 同一套策略在历史上跑一遍，出绩效指标、净值曲线与逐笔成交 | 历史检验结论，**不产生今天的信号** | 「回测报告」「个股K线」两页 |
+| **收盘数据** | 逐日存下沪深每只股票的收盘价，算出大盘的趋势宽度 | 站上均线的占比、52 周新高与新低，**不报个股** | 「市场概览」页 |
+
+每个交易日要跑的是信号跟踪、全市场扫描和收盘数据，点任何一页右上角的「{update}」就依次跑完。回测想看的时候再跑。
 
 **闭环怎么走**（就是上面那行图）：扫描只负责发现，不下结论。看中的票要**加进信号池**
 ——在「信号」页点「加入信号池」，或去「信号池」页搜名字加——「信号跟踪」才会每天算它的买卖信号。
@@ -84,20 +88,21 @@ _TASKS = _f("""三个任务的分工是**发现 / 跟踪 / 检验**，缺一个�
 > 扫描刚报出就买的，策略当时也在持有，等得到；自己决定买的，策略那时往往就是空仓，一直不会报。
 > 每只票在各个策略下现在是持有还是空仓，「信号池」页的表里都写着。
 > 每一笔都管用的是**计划止损价**：记账时填好，收盘跌破它，首页就会提醒，在不在信号池里都一样。
-""")
+""", update=UPDATE_START)
 
-_WORKFLOW = _f("""1. **收盘之后**再跑。当日行情约 **{data_ready}** 之后才更新，实践中 **{safe_time}** 之后最稳。
-   早跑的后果两个任务不同：全市场扫描扫过头 25 只就会判出「数据未就绪」退出；
+_WORKFLOW = _f("""1. **第一次用**，先去「任务控制台」的「全市场扫描」那张卡片上点「{trial}」，确认环境正常。
+2. **收盘之后**点右上角的「{update}」。它依次跑信号跟踪、全市场扫描（全量）和收盘数据，已经有结果的跳过；
+   按钮上写着大约要多久，是挂机任务，可以关掉浏览器去做别的。
+   当日行情约 **{data_ready}** 之后才更新，实践中 **{safe_time}** 之后最稳；在那之前点，只补到上一个交易日。
+   在「任务控制台」单独开始某一件的话，早跑的后果不同：全市场扫描扫过头 25 只就会判出「数据未就绪」退出；
    信号跟踪不失败，自动按数据最新的那天算，并在卡片的「{log}」里说明。
-2. 去「任务控制台」，在「全市场扫描」那张卡片上点「{start_scan}」。**第一次先点「{trial}」**，
-   确认环境正常再上全量——全量是挂机任务，不是等一会儿就好的那种。
 3. 扫完去「信号」页的「全市场扫描」：左边点一行，右边就是这只票的 K 线，按键盘的 ← → 换上一只、下一只。
    **核对清单左上角的日期**是不是你要的那天（停牌日、忘跑的日子最容易把上周的当成今天的）。
    「任务控制台」卡片的「{result}」里也有这张表。
    清单里没有的票，在侧栏最上面的搜索框里输代码、名称或拼音首字母（600519、茅台、gzmt 都行），回车就打开。
    搜不到的是本地还没有它的行情，全量跑一次「全市场扫描」，沪深主板的票就都有了。
 4. 挑出想跟的票 → 点图下面的**「加入信号池」**（或去「信号池」页搜名字加）。改动立即生效。
-5. 此后**每个交易日**收盘后跑一次「信号跟踪」（在「任务控制台」打开「收盘后自动跑」就不用每天点），买卖提示都从这里出。持仓的收盘价也在这时更新，
+5. 此后**每个交易日**收盘后点一次「{update}」（在「任务控制台」打开「{auto}」就不用每天点），买卖提示都从这里出。持仓的收盘价也在这时更新，
    跌破计划止损价的会列在首页最上面。
 6. 想知道换一组参数、换一批股票会怎样，去「回测报告」页的「{form}」里试。那里改的只影响那一次回测，
    每天的信号不变。跑完在下面的表里点它看报告，勾两次就能并排比。
@@ -109,9 +114,10 @@ _WORKFLOW = _f("""1. **收盘之后**再跑。当日行情约 **{data_ready}** �
 | 全市场扫描（全量、行情已在本地） | {scan_seconds}（**{scan_minutes}**） | {scan_pool}，报出 {scan_signals} 信号。**第一次要慢得多**，按 {scan_cold}准备：本地已有的历史行情不用重拉，但每只票仍要联网补最近几天 |
 | 回测（两个策略、行情已在本地） | **{backtest_seconds}** | 第一次要联网拉 {universe_n} 只标的约十年日线，会久一些 |
 | 信号跟踪 | 十几秒**量级** | 只补最近几天的行情。今天的没更新就按数据最新的那天算，不失败 |
+| 收盘数据 | 每个交易日 **{breadth_day}** | 隔了几天没更新，就把那几天都补上。第一次要补一年多，{breadth_first_run}，随时可以停、下次接着补 |
 
 关掉浏览器、甚至关掉本面板都不会中断正在跑的任务，回来还能看到进度。同时只跑一个任务。
-""", start_scan=CONSOLE_START["market_scan"], trial=CONSOLE_TRIAL_LABEL, result=CONSOLE_RESULT,
+""", update=UPDATE_START, auto=CONSOLE_AUTO_TITLE, trial=CONSOLE_TRIAL_LABEL, result=CONSOLE_RESULT,
                log=CONSOLE_LOG, form="换参数、换股票、换时间段再测")
 
 _SCAN = _f("""| 列 | 含义 | 怎么用 |
@@ -288,7 +294,7 @@ _CLI = _f("""所有任务也能在终端里用命令行跑，效果与面板按�
 """)
 
 SECTIONS: tuple[Section, ...] = (
-    Section("tasks", "三个任务分别是什么", _TASKS,
+    Section("tasks", "四个任务分别是什么", _TASKS,
             flow=("全市场扫描：发现新的买入信号", "人工研究", "加进信号池",
                   "信号跟踪：每天跟踪买卖信号")),
     Section("workflow", "典型工作流", _WORKFLOW),
@@ -320,7 +326,7 @@ class GuidePage:
 
 GUIDE_PAGES: tuple[GuidePage, ...] = (
     GuidePage("guide", "使用说明", "guide", ":material/menu_book:",
-              "三个任务怎么配合、扫描结果怎么读。",
+              "几个任务怎么配合、扫描结果怎么读。",
               ("tasks", "workflow", "scan")),
     # metrics 与 strategies 必须同页：后者的正文写着「见上面的归因表」，那张表在前者里。
     GuidePage("guide_metrics", "读懂回测", "guide-metrics", ":material/insights:",
@@ -355,6 +361,35 @@ def page_sections(key: str) -> tuple[Section, ...]:
 
 HELP_CENTER_LABEL = "帮助中心"
 
+UPDATE_START_TIME = "更新 · {time}"
+UPDATE_NAMES = {"daily_signal": "信号", "market_scan": "扫描", "market_breadth": "收盘数据"}
+UPDATE_FRESH = "已是最新 · {day}"
+UPDATE_ASOF = "{name}截至 {day}"
+UPDATE_ALL = "数据"
+UPDATE_SHORT = "{name}还差 {n} 天"
+UPDATE_NEVER = "还没有数据"
+UPDATE_NEVER_SOME = "还缺{names}"
+UPDATE_BEGINNING = "正在开始"
+UPDATE_WAITING = "等「{job}」跑完"
+UPDATE_STEP = "第 {step}/{total} 件 · {doing}"
+UPDATE_LINE = "- **{job}**：{said}"
+UPDATE_UPTO = "到 {day}"
+UPDATE_LEFT = "，还差 {n} 个交易日"
+UPDATE_NO_RESULT = "还没有结果"
+UPDATE_NOW = "正在跑"
+UPDATE_ETA = "，还要{eta}"
+UPDATE_HELP_LATE = "点「更新」依次补到 {day}，已经到了的跳过。可以换页、关掉浏览器，后台照跑；电脑要开着。"
+UPDATE_HELP_QUEUE = "点「更新」会等「{job}」跑完，再依次补到 {day}，已经到了的跳过。"
+UPDATE_HELP_FRESH = _f("每个交易日 {data_ready} 之后才有当天的数据，到时候这里会出现「更新」。")
+UPDATE_HELP_RUNNING = ("可以换页、关掉浏览器，后台照跑；电脑要开着。点「停止」的话后面的也不跑了，跑完的留着。"
+                       "日志在「任务控制台」。")
+UPDATE_HELP_UNKNOWN = "任务的运行记录读不出来，不知道现在有没有任务在跑。原因见「任务控制台」。"
+UPDATE_STOP_WAITING = "不等了，这次不更新。正在跑的「{job}」不受影响。"
+UPDATE_CUT = "上次更新跑到一半断了，可能是电脑关机或重启过。点「更新」接着跑。"
+UPDATE_NOT_STARTED = "没能开始更新：{error}"
+UPDATE_NOT_STOPPED = "没能停下来：{error}"
+UPDATE_LINK = "去任务控制台"
+
 
 CONSOLE_TRIAL_HELP = _f("只扫前 {trial_limit} 只，比全量快得多，用来确认一切正常。"
                         "试跑的结果不会覆盖同一天的全量结果。")
@@ -388,26 +423,28 @@ CONSOLE_START_HELP: dict[str, str] = {
                        "每个交易日收盘后（{data_ready} 之后）跑一次。"),
     "backtest": _f("把当前策略在历史上跑一遍，不产生今天的信号：行情已在本地时约 {backtest_seconds}。"
                    "想换参数或换股票，去「回测报告」页。"),
+    "market_breadth": _f("补上还缺的收盘数据，首页的「趋势宽度」用它算。一个交易日约 20 秒，"
+                         "第一次要补一年多，{breadth_first_run}。随时可以停，下次接着补。"),
 }
 CONSOLE_PARAM_PLACEHOLDER: dict[tuple[str, str], str] = {
     ("market_scan", "limit"): "留空 = 全量",
 }
-CONSOLE_AUTO_OFF = _f("每个交易日 {safe_time} 跑信号跟踪和全市场扫描，有事才发通知。"
+CONSOLE_AUTO_OFF = _f("每个交易日 {safe_time} 更新信号、扫描和收盘数据，有事才发通知。"
                       "打开后会在这台电脑上装一个后台定时项，关掉就删除。")
-CONSOLE_AUTO_HELP = _f("""**收盘后自动跑**——到点替你点那两个开始按钮。
+CONSOLE_AUTO_HELP = _f("""**{auto}**——到点替你点右上角的「{update}」。
 
-- **跑什么**：每个交易日 {safe_time}，先信号跟踪、后全市场扫描（全量）。进度、日志和结果与手动开始的一样，
-  当天已经有结果的不再跑。首页的「更新收盘数据」不包括在内，仍然手动点。
+- **跑什么**：每个交易日 {safe_time}，依次跑信号跟踪、全市场扫描（全量）和收盘数据。进度、日志和结果与手动开始的一样，
+  已经有结果的不再跑。
 - **什么时候提醒**：持仓收盘跌破计划止损价（没处理的话每个交易日都会提醒）、信号池新出现买入或卖出信号、
   任务没跑成。一次最多一条系统通知，都没有就不打扰。
 - **电脑要开着并且已经登录**，面板不用开。睡着时错过的，醒来后补一次；关机或没有登录时错过的不会补。
 - **装了什么**：一个后台定时项，系统可能会提示「已添加后台项目」。关掉开关就卸载并删除，
   正在跑的那个任务会跑完，后面的不再开始。
 - **收不到通知**：在「系统设置 → 通知」里允许「脚本编辑器」发通知。
-""")
+""", auto=CONSOLE_AUTO_TITLE, update=UPDATE_START)
 CONSOLE_AUTO_NEXT_KEY, CONSOLE_AUTO_LAST_KEY = "下次", "上次"
-CONSOLE_AUTO_NEXT = _f("{{day}} {safe_time}，先信号跟踪、后全市场扫描")
-CONSOLE_AUTO_NEXT_GUESS = _f("{{day}} {safe_time}（那天开市的话），先信号跟踪、后全市场扫描")
+CONSOLE_AUTO_NEXT = _f("{{day}} {safe_time}，依次跑信号跟踪、全市场扫描和收盘数据")
+CONSOLE_AUTO_NEXT_GUESS = _f("{{day}} {safe_time}（那天开市的话），依次跑信号跟踪、全市场扫描和收盘数据")
 CONSOLE_AUTO_NEVER = "还没有自动跑过"
 CONSOLE_AUTO_RUNNING = "正在跑，{start}开始的"
 CONSOLE_AUTO_CUT = "{start}开始，没有跑完"
@@ -419,9 +456,10 @@ CONSOLE_AUTO_QUIET = "没有要提醒的事"
 CONSOLE_AUTO_BREACHED = "{n} 只持仓跌破计划止损价"
 CONSOLE_AUTO_UNCHECKED = "{n} 只持仓的收盘价没更新，没法核对计划止损价"
 CONSOLE_AUTO_LEDGER = "交易记录读不出来，没法核对计划止损价"
-CONSOLE_AUTO_INTERRUPTED = "上次自动跑中途断了，可能是电脑关机或重启过。没跑完的可以在下面手动开始。"
-CONSOLE_AUTO_MISSED = _f("{{day}} {safe_time} 没有自动跑，那时电脑可能关着或没有登录。"
-                         "要补的话，在下面的「{options}」里选这一天再开始。", options=CONSOLE_OPTIONS)
+CONSOLE_AUTO_INTERRUPTED = _f("上次自动跑中途断了，可能是电脑关机或重启过。没跑完的，点右上角的「{update}」补上。",
+                              update=UPDATE_START)
+CONSOLE_AUTO_MISSED = _f("{{day}} {safe_time} 没有自动跑，那时电脑可能关着或没有登录。点右上角的「{update}」补上。",
+                         update=UPDATE_START)
 CONSOLE_AUTO_PROBLEMS: dict[str, str] = {
     "missing": "后台定时项被删掉了，到点不会自动跑。还想用的话，重新打开开关。",
     "unreadable": "后台定时项的文件读不出来，到点不会自动跑。重新打开开关就会换成好的。",
@@ -478,7 +516,7 @@ HOME_SECTION_HELP = {
               "过半说明多数股票在均线之上；下半幅是创 52 周新高（向上）与新低（向下）的只数。\n\n"
               "**落后几个交易日**：从数据那天数到最近一个已收盘的交易日。落后时卡片上的数字显示成灰色；"
               "本地的交易日历过期时数不出来，只写过去了几天。"
-              "点最下面的「更新收盘数据」补上。"),
+              "点右上角的「更新」补上。"),
 }
 HOME_HELP = {
     "limit_up": "收盘（或此刻）封在涨停价上的股票只数。越多说明追涨的资金越活跃。",
@@ -496,7 +534,7 @@ HOME_MINE_HELP = ("- **持仓**：市值与浮动盈亏按本地最近的收盘�
                   "信号只说明机械规则在那天被触发，不是买卖建议。\n\n"
                   "日期是数据所属的交易日。「落后几个交易日」从那天数到最近一个已收盘的交易日，"
                   "落后的数字显示成灰色；本地的交易日历过期时数不出来，只写过去了几天。\n\n"
-                  "在「信号」页重新运行对应的任务就会更新，持仓的价格由「信号跟踪」更新。")
+                  "点右上角的「更新」补上，持仓的价格也一起更新。")
 HOME_MINE_HOLDINGS, HOME_MINE_SIGNALS, HOME_MINE_SCAN = "持仓", "信号跟踪", "全市场扫描"
 HOME_MINE_HOLDINGS_LINK, HOME_MINE_SIGNALS_LINK, HOME_MINE_SCAN_LINK = "持仓明细", "信号明细", "扫描明细"
 # 右边是「持仓与盈亏」页仪表盘上的名字，两边要一字不差。
@@ -531,19 +569,14 @@ HOME_ZB_COUNT = "炸板 {n} 只"
 HOME_LBC = "{n} 板"
 HOME_TREND_TITLE = "趋势宽度"
 HOME_TREND_ASOF = "收盘数据截至 {day}"
-HOME_TREND_NEVER = _f("趋势宽度需要约一年的收盘数据。第一次准备需要{breadth_first_run}，可随时停止、下次接着补。")
-HOME_TREND_NOT_READY = _f("{{day}}的收盘数据约 {breadth_ready} 后可更新")
-HOME_TREND_BUSY = "有任务在运行，稍后再更新"
-HOME_TREND_SHORT = "还差约 {n} 天的收盘数据，点「更新收盘数据」继续"
+HOME_TREND_NEVER = _f("还没有收盘数据。点右上角的「更新」补上，第一次要补一年多的，{breadth_first_run}，"
+                      "随时可以停、下次接着补。")
+HOME_TREND_SHORT = "还差约 {n} 天的收盘数据，点右上角的「更新」接着补"
 HOME_TREND_GAP = "数据源缺 {days} 的数据，还需约 {n} 个交易日"
-HOME_BTN_START, HOME_BTN_UPDATE = "开始准备", "更新收盘数据"
 HOME_ABOVE_MA = "站上 {n} 日线"
 HOME_HIGH_LOW = "52 周新高 / 新低"
 HOME_HL_TOTAL = "共 {n} 只"
 HOME_TREND_SPAN_LABEL = "显示最近"
-HOME_JOB_FAILED = "上次运行失败"
-HOME_LOG_TITLE = "完整日志"
-HOME_LOG_EMPTY = "（暂无输出）"
 
 
 JOB_HELP: dict[str, str] = {
@@ -565,7 +598,7 @@ JOB_HELP: dict[str, str] = {
 - **按哪天算**：默认是**数据最新的那一天**。{data_ready} 前跑，今天的数据还没到，
   就自动按上一交易日算，并在「{log}」里说明，不会失败；想要今天的，{data_ready} 后再跑一次。
   填基准日可以重算历史某天。
-- **多久**：通常十几秒（只补最近几天的行情）——这是**量级估计**，不像另两个任务有实测样本。
+- **多久**：通常十几秒（只补最近几天的行情）——这是**量级估计**，不像另外几个任务有实测样本。
 - **什么时候跑**：建议每个交易日收盘后跑一次；「无新信号」是绝大多数日子的正常结果。
 - **结果在哪**：这张卡片的「{result}」里，以及「信号」页。
 """, result=CONSOLE_RESULT, log=CONSOLE_LOG),
@@ -578,12 +611,12 @@ JOB_HELP: dict[str, str] = {
   想换参数、换股票、换时间段，去「回测报告」页设，只影响那一次。
 - **结果在哪**：每个策略一组指标卡，在这张卡片的「{result}」里；完整报告在「回测报告」与「个股K线」两页。
 """, result=CONSOLE_RESULT),
-    "market_breadth": _f("""**收盘数据**——「趋势宽度」四张卡片的数据来源。
+    "market_breadth": _f("""**收盘数据**——首页「趋势宽度」的数据来源。
 
 - **做什么**：向数据源要全沪深每只股票的当日收盘数据，逐日存下，算出站上均线的占比与 52 周新高/新低。
 - **多久**：每个交易日一次约 20 秒；第一次要补一年左右的历史，需要{breadth_first_run}，可随时停止、下次接着补。
 - **什么时候跑**：交易日 {breadth_ready} 之后才有当天的数据；早点了也不会失败，只是补不到当天。
-- **结果在哪**：就是上方「趋势宽度」那四张卡片。
+- **结果在哪**：首页的「趋势宽度」。这里只有日志，没有结果表。
 """),
 }
 
@@ -1059,8 +1092,9 @@ JOURNAL_PREFILLED_MISSED = ("已填好代码和方向，用来补记当初的买
 
 EMPTY_STATES: dict[str, str] = {
     "backtest": _f("还没有回测结果——点上方的「{start}」跑一次。", start=CONSOLE_START["backtest"]),
-    "kline": "本地还没有任何行情。点右上角的「更新」跑一次就有了。",
-    "signal": "还没有信号。点右上角的「更新」跑一次就有了，之后每个交易日收盘后更新一次。",
-    "scan": _f("还没有全市场扫描的结果。点右上角的「更新」就会扫，全量要很久；"
-               "第一次先去「任务控制台」点「{trial}」更稳。", trial=CONSOLE_TRIAL_LABEL),
+    "kline": _f("本地还没有任何行情——点右上角的「{update}」就有了。", update=UPDATE_START),
+    "signal": _f("还没有信号记录——点右上角的「{update}」跑一次。", update=UPDATE_START),
+    "scan": _f("还没有全市场扫描结果——点右上角的「{update}」跑一次"
+               "（全量要很久，第一次先去「任务控制台」点「{trial}」更稳）。",
+               trial=CONSOLE_TRIAL_LABEL, update=UPDATE_START),
 }

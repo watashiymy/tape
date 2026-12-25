@@ -1,83 +1,45 @@
-from datetime import date, datetime, time
+from datetime import date
 
-import pandas as pd
 import pytest
 
 from quant.market import trend
 from quant.market.session import Calendar
-from quant.market.trend import ButtonState as B
 
 D = lambda s: date.fromisoformat(s)
 CAL = Calendar(D("2026-09-01"), D("2026-10-31"),
                frozenset(D(f"2026-09-{d:02d}") for d in (21, 22, 23, 24, 28, 29, 30)))
-READY = time(17, 30)
 
 
-def _st(**kw):
-    base = dict(state_broken=False, running=False, busy_other=False, last_failed=False,
-                snapshot_dates=[], calendar=CAL, permanent=set(),
-                now=datetime(2026, 9, 24, 20, 0), ready=READY, window=310)
-    base.update(kw)
-    return trend.button_state(**base)
+def _missing(day: str, have: list[str], *, permanent: tuple[str, ...] = (), window: int = 310,
+             calendar: Calendar = CAL) -> list[date]:
+    return trend.missing_days(D(day), [D(d) for d in have], calendar, {D(d) for d in permanent}, window)
 
 
-def test_order_of_precedence():
-    assert _st(state_broken=True, running=True) is B.BROKEN
-    assert _st(running=True) is B.RUNNING
-    assert _st(running=True, last_failed=True) is B.RUNNING
-    assert _st(busy_other=True) is B.BUSY_OTHER
-    assert _st(last_failed=True) is B.FAILED_START
-    assert _st(last_failed=True, snapshot_dates=[D("2026-09-23")]) is B.FAILED_UPDATE
-    assert _st() is B.NEVER
-
-
-def test_missing_days_and_up_to_date():
-    have = [D(f"2026-09-{d:02d}") for d in (21, 22, 23)]
-    assert _st(snapshot_dates=have) is B.UPDATE
-    assert _st(snapshot_dates=have, now=datetime(2026, 9, 24, 16, 0)) is B.NOT_READY
-    assert _st(snapshot_dates=have + [D("2026-09-24")]) is B.UP_TO_DATE
-    assert _st(snapshot_dates=have + [D("2026-09-24")], now=datetime(2026, 9, 25, 10, 0)) is B.UP_TO_DATE
-    assert _st(snapshot_dates=have, now=datetime(2026, 9, 25, 10, 0)) is B.UPDATE
+def test_missing_days():
+    have = ["2026-09-21", "2026-09-22", "2026-09-23"]
+    assert _missing("2026-09-24", have) == [D("2026-09-24")]
+    assert _missing("2026-09-23", have) == []
+    assert _missing("2026-09-24", ["2026-09-24"]) == [D(d) for d in have], "从新往旧补，补到一半停下的也算缺"
 
 
 def test_permanent_gaps_do_not_count_as_missing():
-    have = [D("2026-09-22"), D("2026-09-23"), D("2026-09-24")]
-    assert _st(snapshot_dates=have, permanent={D("2026-09-21")}) is B.UP_TO_DATE
-    assert _st(snapshot_dates=have) is B.UPDATE
+    have = ["2026-09-22", "2026-09-23", "2026-09-24"]
+    assert _missing("2026-09-24", have, permanent=("2026-09-21",)) == []
+    assert _missing("2026-09-24", have) == [D("2026-09-21")]
 
 
-def test_no_calendar_means_unknown_missing_days_but_still_offers_update():
-    assert _st(snapshot_dates=[D("2026-09-23")], calendar=None) is B.UPDATE
-
-
-def test_missing_days_before_any_trading_day_in_the_calendar_is_empty():
-    cal = Calendar(D("2026-09-24"), D("2026-10-31"), frozenset({D("2026-09-24"), D("2026-09-28")}))
-    assert trend.missing_days([D("2026-09-24")], cal, set(), datetime(2026, 9, 24, 16, 0), READY, 310) == []
+def test_nothing_is_missing_before_the_first_trading_day_in_the_calendar():
     holiday_first = Calendar(D("2026-09-25"), D("2026-10-31"), frozenset({D("2026-09-28")}))
-    assert trend.missing_days([], holiday_first, set(), datetime(2026, 9, 25, 10, 0), READY, 310) == []
-    assert _st(snapshot_dates=[D("2026-09-23")], calendar=cal,
-               now=datetime(2026, 9, 24, 16, 0)) is B.NOT_READY
-
-
-WINDOW_CAL = Calendar(D("2026-09-01"), D("2026-09-30"),
-                      frozenset(D(f"2026-09-{d:02d}") for d in range(1, 16)))
-WINDOW_NOW = datetime(2026, 9, 15, 20, 0)
+    assert _missing("2026-09-25", [], calendar=holiday_first) == []
 
 
 def test_missing_days_only_looks_inside_the_window():
-    last5 = [D(f"2026-09-{d:02d}") for d in range(11, 16)]
-    assert trend.missing_days(last5, WINDOW_CAL, set(), WINDOW_NOW, READY, 5) == []
-    last4 = last5[1:]
-    assert trend.missing_days(last4, WINDOW_CAL, set(), WINDOW_NOW, READY, 5) == [D("2026-09-11")]
-    assert trend.missing_days(last5, WINDOW_CAL, set(), WINDOW_NOW, READY, 310) == \
-        [D(f"2026-09-{d:02d}") for d in range(1, 11)]
-
-
-def test_button_state_up_to_date_when_only_the_window_is_covered():
-    last5 = [D(f"2026-09-{d:02d}") for d in range(11, 16)]
-    assert _st(snapshot_dates=last5, calendar=WINDOW_CAL, now=WINDOW_NOW, window=5) is B.UP_TO_DATE
-    last4 = last5[1:]
-    assert _st(snapshot_dates=last4, calendar=WINDOW_CAL, now=WINDOW_NOW, window=5) is B.UPDATE
+    fifteen = Calendar(D("2026-09-01"), D("2026-09-30"),
+                       frozenset(D(f"2026-09-{d:02d}") for d in range(1, 16)))
+    last5 = [f"2026-09-{d:02d}" for d in range(11, 16)]
+    assert _missing("2026-09-15", last5, calendar=fifteen, window=5) == []
+    assert _missing("2026-09-15", last5[1:], calendar=fifteen, window=5) == [D("2026-09-11")]
+    assert len(_missing("2026-09-15", last5, calendar=fifteen)) == 10
 
 
 def _weekdays(first: date, last: date) -> list[date]:

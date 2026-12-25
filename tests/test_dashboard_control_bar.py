@@ -333,19 +333,22 @@ def _auto_rerun_spy(monkeypatch) -> list[float]:
     return seen
 
 
+HEAD_IDLE, HEAD_BUSY = 30.0, 2.0
+
+
 def test_the_bar_refreshes_itself_only_while_a_job_runs(tmp_path, monkeypatch):
     seen = _auto_rerun_spy(monkeypatch)
     at = _page(tmp_path, PAGE)
     seen.clear()
     at = at.run()
     assert not at.exception, at.exception
-    assert seen == [], f"没有任务在跑，却挂了定时重画: {seen}"
+    assert seen == [HEAD_IDLE], f"没有任务在跑，只有右上角那一处该挂定时: {seen}"
 
     _fake_run(tmp_path, "market_scan", "running", log="login success!\n")
     seen.clear()
     at = at.run()
     assert not at.exception, at.exception
-    assert seen == [2.0], f"有任务在跑，任务条应每 2 秒重画一次: {seen}"
+    assert seen == [HEAD_BUSY, 2.0], f"有任务在跑，任务条应每 2 秒重画一次: {seen}"
 
 
 def test_the_bar_requests_a_full_rerun_when_the_running_job_finishes(tmp_path, monkeypatch):

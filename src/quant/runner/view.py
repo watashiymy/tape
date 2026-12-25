@@ -144,13 +144,9 @@ def finished_on(state: RunState, day: date) -> bool:
 
 
 def job_label(name: str) -> str:
+    if name == process.CHAIN:
+        return "更新"
     return JOBS[name].label if name in JOBS else name
-
-
-def busy_pill(busy: str | None) -> tuple[str, str]:
-    if busy is None:
-        return IDLE_TEXT, PILL_IDLE
-    return f"{job_label(busy)} 运行中", PILL_RUNNING
 
 
 def start_button_state(busy: str | None, job_name: str) -> tuple[bool, str]:
@@ -160,8 +156,6 @@ def start_button_state(busy: str | None, job_name: str) -> tuple[bool, str]:
 
 
 def bar_follow_up(busy: str | None, status: str | None) -> tuple[str, str] | None:
-    if busy == "market_breadth":
-        return "home", "去「市场概览」看进度"
     if busy is not None:
         if status == RUNNING:
             return "console", "去「任务控制台」看实时日志"
@@ -181,7 +175,8 @@ _NO_OUTPUT_NOTES = {
 
 
 def no_output_note(p: Progress, *, status: str, job_name: str) -> str:
-    if status not in (STOPPED, FAILED) or p.outputs:
+    # 收盘数据是补一天存一天的，停在半路也不会丢。
+    if status not in (STOPPED, FAILED) or p.outputs or job_name == "market_breadth":
         return ""
     return _NO_OUTPUT_NOTES.get(job_name, "本次**没有保存任何结果**。")
 

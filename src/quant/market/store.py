@@ -106,7 +106,7 @@ class MarketStore:
         if not trading:
             return None
         # 不能取文件里的最后一天：数据源年底才公布下一年的日历，没公布的日子在文件里也写着非交易日，
-        # 当成已知的话，一月会天天显示休市，「更新收盘数据」的按钮也不出现。
+        # 当成已知的话，一月会天天显示休市，「更新」也不出现。
         return Calendar(first=min(days), last=max(trading), trading=trading)
 
     def _gaps(self) -> dict:

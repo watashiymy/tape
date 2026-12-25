@@ -95,6 +95,18 @@ def last_closed_day(now: datetime, calendar: Calendar | None, ready: time) -> da
     return calendar.previous_trading_day(today)
 
 
+def guess_closed_day(now: datetime, ready: time) -> date:
+    """没有日历时按工作日猜，碰上节假日会猜晚。"""
+    day = now.date() - timedelta(days=now.time() < ready)
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    return day
+
+
+def weekdays_between(after: date, upto: date) -> int:
+    return sum((after + timedelta(days=i)).weekday() < 5 for i in range(1, (upto - after).days + 1))
+
+
 def bars_behind(updated: date, now: datetime, calendar: Calendar | None, ready: time) -> bool:
     expected = last_closed_day(now, calendar, ready)
     if expected is not None:
