@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, timedelta
 
 import pytest
@@ -112,6 +113,23 @@ def test_choosing_a_file_then_one_click_books_it(tmp_path):
     assert _log_ids(at) == list(booked["trade_id"])[2:], "导完该停在能看到它们的地方，只列刚导入的"
     assert _filter_notes(at) == ["筛出 2 / 4 条：刚导入的"]
     assert not _can_import(at) and _said(at).strip() == "", "导完那一块要回到没选文件的样子"
+
+
+@pytest.mark.parametrize("price, shown", [("1480", "%,.2f"), ("1480.125", "%,.3f")])
+def test_the_preview_writes_its_numbers_like_the_log_does(tmp_path, price, shown):
+    """十二笔里倒数第二笔的金额最长。表格定列宽时量不到那一行，不留宽度的话，截掉的是开头几位。"""
+    root = _root(tmp_path)
+    _journal(root, _buy())
+    at = _choose(_page(root), _csv(*(f"202608{day:02d},600519,贵州茅台,买入,{20000 if day == 13 else 100},{price},5,0"
+                                     for day in range(3, 15))))
+    inside = {id(e) for e in _walk(_box(at))}
+    table, = [e for e in at.get("dataframe") if id(e) in inside]
+    assert len(table.value) == 12 and table.value["股数"].iloc[10] == 20000, "前提没成立"
+    columns = {name: json.loads(table.proto.columns)[label] for name, label in _iui().journal_ui.LOG_LABELS.items()
+               if name in ("shares", "price", "amount", "fee", "tax")}
+    assert {name: c["type_config"]["format"] for name, c in columns.items()} == {
+        "shares": "localized", "price": shown, "amount": "%,.2f", "fee": "%,.2f", "tax": "%,.2f"}
+    assert columns["amount"]["width"] >= 8.4 * len("29,600,000.00") + 16
 
 
 @pytest.mark.parametrize("name", list(broker_files.ALL))

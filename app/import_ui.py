@@ -120,7 +120,8 @@ def _preview(found: importer.Preview) -> list[dict]:
         st.write(guide.JOURNAL_IMPORT_CAREFUL)
         st.html(theme.record_lines(careful))
     if found.lines:
-        ui.data_table(preview_table(found.lines), preview_columns(), "")
+        table = preview_table(found.lines)
+        ui.data_table(table, preview_columns(table), "")
     if not (fresh := found.fresh):
         return []
     if found.estimated:
@@ -183,11 +184,12 @@ def preview_table(lines: Sequence[importer.Line]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def preview_columns() -> dict:
-    labels = journal_ui.LOG_LABELS
-    columns = {labels[name]: st.column_config.NumberColumn(labels[name], format=style)
-               for name, style in (("shares", "localized"), ("price", "%.3f"), ("amount", "%.2f"),
-                                   ("fee", "%.2f"), ("tax", "%.2f"))}
+def preview_columns(table: pd.DataFrame) -> dict:
+    labels, money = journal_ui.LOG_LABELS, journal_ui.MONEY_FORMAT
+    columns = {labels[name]: st.column_config.NumberColumn(
+                   labels[name], **journal_ui.number_style(table, labels[name], shown))
+               for name, shown in (("shares", "localized"), ("price", journal_ui.price_format(table[labels["price"]])),
+                                   ("amount", money), ("fee", money), ("tax", money))}
     return {labels["date"]: st.column_config.TextColumn(labels["date"], width=95), **columns}
 
 
