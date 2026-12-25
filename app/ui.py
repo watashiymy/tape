@@ -110,10 +110,11 @@ def metric_grid(metrics: dict, per_row: int = 4) -> None:
         row = items[start:start + per_row]
         for col, (key, label) in zip(st.columns(per_row), row):
             value = metrics.get(key)
+            short = key == "cagr" and key in metrics and value is None
             # 有「？」的在最右一列：提示框要往左展开，往右会伸出页面。
             col.html(theme.metric(label, fmt.fmt_metric(key, value),
                                   fmt.metric_color(key, value),
-                                  subs=fmt.benchmark_lines(metrics, key),
+                                  subs=(guide.RUNS_NO_CAGR,) if short else fmt.benchmark_lines(metrics, key),
                                   help=guide.METRIC_HELP.get(key, ""), help_align="end"))
 
 

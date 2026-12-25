@@ -35,9 +35,9 @@ def test_sharpe_sign_follows_returns():
 
 
 def test_cagr_annualizes_by_calendar_days():
-    m = compute_metrics(_equity([100.0] * 125 + [121.0]), trades=[])
-    # 126 个工作日跨 175 个自然日（01-02 到 06-25）：1.21 ** (365.25 / 175) − 1。
-    assert m["cagr"] == pytest.approx(0.48862358115820816)
+    m = compute_metrics(_equity([100.0] * 299 + [121.0]), trades=[])
+    # 300 个工作日跨 419 个自然日（2024-01-02 到 2025-02-24）：1.21 ** (365.25 / 419) − 1。
+    assert m["cagr"] == pytest.approx(1.21 ** (365.25 / 419) - 1)
 
 
 def test_cagr_exact_four_julian_years():
@@ -47,9 +47,14 @@ def test_cagr_exact_four_julian_years():
     assert m["cagr"] == pytest.approx(0.1)
 
 
-def test_cagr_single_point_returns_zero():
-    m = compute_metrics(_equity([100.0]), trades=[])
-    assert m["cagr"] == 0.0
+@pytest.mark.parametrize("first, last, told", [
+    ("2024-01-02", "2024-01-02", False), ("2024-10-09", "2024-10-16", False), ("2024-01-02", "2024-12-16", False),
+    ("2024-01-02", "2024-12-17", True), ("2022-12-30", "2023-12-29", True), ("2022-09-30", "2023-09-28", True)])
+def test_less_than_a_year_is_not_annualised(first, last, told):
+    """一周涨 1% 折成一年是 68%，没有意义。整整一年的，首尾碰上假日也要算得出来。"""
+    days = pd.DatetimeIndex(sorted({pd.Timestamp(first), pd.Timestamp(last)}))
+    m = compute_metrics(pd.Series([100.0, 101.0][:len(days)], index=days), trades=[])
+    assert (m["cagr"] is not None) == told, m
 
 
 def test_trade_stats():

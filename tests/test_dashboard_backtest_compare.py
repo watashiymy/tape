@@ -356,6 +356,16 @@ def test_a_run_without_daily_values_cannot_be_compared_and_says_what_to_do(tmp_p
     assert not at.get("plotly_chart") and "qd-compare" not in _blob(at)
 
 
+def test_less_than_a_year_says_why_there_is_no_yearly_rate(tmp_path):
+    for name in (OLD, NEW):
+        _saved(tmp_path, name, first="2023-01-03", last="2023-06-30")
+    at = _open(tmp_path)
+    assert ('<div class="qd-metric-label">年化收益率</div><div class="qd-metric-value">—</div>'
+            '<div class="qd-metric-sub">不满一年，不折算</div></div>') in _blob(at)
+    at = _select(at, rows=[0, 1])
+    assert _table(at)["年化收益率"] == [fmt.MISSING] * 3 and "不满一年，不折算" in _blob(at)
+
+
 def test_a_run_that_never_traded_can_be_compared_too(tmp_path):
     _saved(tmp_path, OLD)
     _saved(tmp_path, NEW)

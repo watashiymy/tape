@@ -75,7 +75,8 @@ def _metrics_table(sides: list[dict], together: bool) -> str:
     for key, label in fmt.METRIC_LABELS.items():
         a, b = (side.get(key) for side in sides)
         cells = [(fmt.fmt_metric(key, a), None), (fmt.fmt_metric(key, b), None), fmt.metric_gap(key, a, b)]
-        rows.append((label, guide.METRIC_HELP.get(key, ""), cells[:columns]))
+        short = key == "cagr" and None in (a, b)
+        rows.append((label, guide.RUNS_NO_CAGR if short else guide.METRIC_HELP.get(key, ""), cells[:columns]))
     return theme.compare_table((*MARKS, guide.COMPARE_GAP)[:columns], rows)
 
 

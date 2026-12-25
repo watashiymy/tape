@@ -8,13 +8,15 @@ import pandas as pd
 from quant.backtest.portfolio import Trade
 
 TRADING_DAYS = 252
+# 整整一年的区间，首尾碰上假日时跨度会差几天，到不了 365。
+FULL_YEAR_DAYS = 350
 
 
 def compute_metrics(equity: pd.Series, trades: list[Trade]) -> dict:
     total = float(equity.iloc[-1] / equity.iloc[0] - 1)
     # 按日历天数折算，不用 bar 数 / 252：A 股一年只有约 243 个交易日，那样会系统性高估。
-    years = (equity.index[-1] - equity.index[0]).days / 365.25
-    cagr = float((equity.iloc[-1] / equity.iloc[0]) ** (1 / years) - 1) if years > 0 else 0.0
+    days = (equity.index[-1] - equity.index[0]).days
+    cagr = float((equity.iloc[-1] / equity.iloc[0]) ** (365.25 / days) - 1) if days >= FULL_YEAR_DAYS else None
     daily = equity.pct_change().dropna()
     std = float(daily.std())
     sharpe = float(daily.mean() / std * math.sqrt(TRADING_DAYS)) if std > 0 else 0.0
