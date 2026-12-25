@@ -14,10 +14,11 @@ import streamlit as st
 
 SYMBOL_PARAM, DAY_PARAM = "symbol", "day"
 RUN_KEY = "kline_run"
+FOLLOWED_KEY = "kline_followed"
 
 COLUMN = "K线"
 LABEL = "看图"
-HELP = "打开「个股K线」看这只票，均线、通道、成交量和信号日都标在图上。"
+HELP = "打开「个股K线」看这只票。"
 
 SCAN_CLICK_KEY = "scan_chart_click"
 SIGNAL_CLICK_KEY = "signal_chart_click"
@@ -33,10 +34,13 @@ LIST_NAMES = {SCAN_CLICK_KEY: "全市场扫描", SIGNAL_CLICK_KEY: "最新信号
 
 @dataclass(frozen=True)
 class Clicked:
-    """最近一次「看图」是从哪张表点的。prefills 是那张表里每只票的「记一笔」要预填什么。"""
+    """最近一次「看图」是从哪张表点的。prefills 是那张表里每只票的「记一笔」要预填什么；
+    run 是从哪一次回测的成交明细点过来的。
+    """
     title: str = ""
     symbols: tuple[str, ...] = ()
     prefills: Mapping[str, Mapping] = field(default_factory=dict)
+    run: str = ""
 
 
 def table(df: pd.DataFrame, after: str = "") -> pd.DataFrame:
@@ -70,7 +74,9 @@ def _on_click(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping
             st.session_state[RUN_KEY] = run
         # 同一只票有几行时，点的那一行说了算，别的票取第一行。
         by_symbol = {str(p["symbol"]): p for p in (*reversed(prefills), *prefills[row:row + 1])}
-        st.session_state[LIST_KEY] = Clicked(LIST_NAMES[click_key], tuple(dict.fromkeys(symbols)), by_symbol)
+        st.session_state[LIST_KEY] = Clicked(LIST_NAMES[click_key], tuple(dict.fromkeys(symbols)),
+                                             by_symbol, run)
+        st.session_state.pop(FOLLOWED_KEY, None)
 
 
 def clicked() -> Clicked:

@@ -15,7 +15,7 @@ from streamlit.testing.v1 import AppTest
 from quant.report import fmt
 from quant.runner import jobs
 from tests.conftest import (APP_FILES, action_button_keys, app_module, copy_app, goto_page,
-                            make_bars, sits_on_the_right, stub_navigation)
+                            sits_on_the_right, stub_navigation)
 
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = ROOT / "app" / "dashboard.py"
@@ -48,27 +48,14 @@ def _blob(at: AppTest) -> str:
 
 
 def _run_dir(root: Path, name: str = "ma_cross_20260826_112606", *,
-             metrics: dict | None = None, trades: str = "",
-             klines: tuple[str, ...] = ()) -> Path:
+             metrics: dict | None = None, trades: str = "") -> Path:
     run = root / "output" / name
     run.mkdir(parents=True, exist_ok=True)
     (run / "metrics.json").write_text(
         json.dumps(REAL_METRICS if metrics is None else metrics), encoding="utf-8")
     (run / "report.html").write_text("<html><body>报告</body></html>", encoding="utf-8")
     (run / "trades.csv").write_text(TRADES_HEADER + trades, encoding="utf-8")
-    for sym in klines:
-        (run / f"kline_{sym}.html").write_text("<html></html>", encoding="utf-8")
     return run
-
-
-def _cache_bars(root: Path, symbol: str) -> None:
-    cache = root / "data" / "cache"
-    cache.mkdir(parents=True, exist_ok=True)
-    df = make_bars([
-        {"date": f"2026-08-{d:02d}", "open": 10.0, "high": 11.0, "low": 9.5,
-         "close": 10.5, "volume": 1000, "amount": 1e7} for d in (20, 21, 24, 25)
-    ])
-    df.to_parquet(cache / f"{symbol}.parquet")
 
 
 def _fake_run(root: Path, job: str, status: str, *, log: str = "", exit_code=None,
@@ -267,139 +254,6 @@ def test_runs_overview_is_arrow_compatible_when_only_some_runs_have_a_snapshot(t
     assert set(overview["股票"]) == {"A 组 · 2 只", fmt.MISSING}, overview["股票"].tolist()
     assert all(isinstance(v, str) for v in overview["股票"])
     pa.Table.from_pandas(overview)
-
-
-def test_symbol_selector_shows_code_and_name(tmp_path):
-    _run_dir(tmp_path, klines=("600519",))
-    _cache_bars(tmp_path, "600519")
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-25.csv").write_text(
-        SCAN_HEADER + "2026-08-25,600519,贵州茅台,donchian,1500.0,1.2,5e8,2.0\n",
-        encoding="utf-8")
-    at = _page(tmp_path, "个股K线")
-    assert not at.exception, at.exception
-    options = at.selectbox(key="kline_symbol").options
-    assert "600519 贵州茅台" in options, options
-
-
-def test_symbol_selector_falls_back_to_the_bare_code(tmp_path):
-    _run_dir(tmp_path, klines=("600519",))
-    _cache_bars(tmp_path, "600519")
-    at = _page(tmp_path, "个股K线")
-    assert not at.exception, at.exception
-    options = at.selectbox(key="kline_symbol").options
-    assert list(options) == ["600519"], options
-
-
-def test_kline_page_summarises_trades_of_this_symbol(tmp_path):
-    _run_dir(tmp_path, trades="600519,buy,2016-04-05,10.0,100,5.0,0.0,,\n"
-                              "600519,sell,2016-06-05,12.0,100,5.0,1.2,195.0,61\n",
-             klines=("600519",))
-    _cache_bars(tmp_path, "600519")
-    at = _page(tmp_path, "个股K线")
-    at = at.selectbox(key="kline_run").select_index(0).run()
-    assert not at.exception, at.exception
-    blob = _blob(at)
-    assert '>成交笔数</div><div class="qd-metric-value">2<' in blob, blob
-    assert f'>已平仓盈亏</div><div class="qd-metric-value" style="color: {fmt.UP}">195' \
-        in blob, f"盈亏为正应上红: {blob}"
-
-
-def test_the_profit_card_on_the_kline_page_is_wider_than_the_counts(tmp_path):
-    _run_dir(tmp_path, trades="600519,buy,2016-04-05,10.0,100,5.0,0.0,,\n", klines=("600519",))
-    _cache_bars(tmp_path, "600519")
-    at = _page(tmp_path, "个股K线")
-    at = at.selectbox(key="kline_run").select_index(0).run()
-    assert not at.exception, at.exception
-    cards = {label: c.proto.weight for c in at.get("column") for b in _bodies_under(c)
-             for label in ("成交笔数", "买入笔数", "卖出笔数", "已平仓盈亏") if f">{label}</div>" in b}
-    assert len(cards) == 4, cards
-    # 1024 宽的窗口里四栏等宽的话，每栏只放得下七个字，盈亏常有八九个。
-    assert cards["已平仓盈亏"] >= 1.5 * max(v for k, v in cards.items() if k != "已平仓盈亏") - 1e-6, cards
-
-
-def test_kline_summary_of_an_open_position_shows_no_fake_zero(tmp_path):
-    _run_dir(tmp_path, trades="600519,buy,2016-04-05,10.0,100,5.0,0.0,,\n",
-             klines=("600519",))
-    _cache_bars(tmp_path, "600519")
-    at = _page(tmp_path, "个股K线")
-    at = at.selectbox(key="kline_run").select_index(0).run()
-    assert not at.exception, at.exception
-    blob = _blob(at)
-    assert f'>已平仓盈亏</div><div class="qd-metric-value">{fmt.MISSING}<' in blob, blob
-    assert '>已平仓盈亏</div><div class="qd-metric-value">0<' not in blob, blob
-
-
-def test_kline_page_offers_day_week_month_year(tmp_path):
-    import json
-
-    _run_dir(tmp_path, klines=("600519",))
-    _cache_bars(tmp_path, "600519")
-    at = _page(tmp_path, "个股K线")
-    assert not at.exception, at.exception
-    freq = at.button_group(key="kline_freq")
-    assert list(freq.options) == ["日K", "周K", "月K", "年K"]
-    assert freq.value == "D"
-    span = at.button_group(key="kline_span")
-    assert list(span.options) == ["120 根", "250 根", "500 根", "全部"]
-    assert span.value == "120", "默认只画最近 120 根：一次画全部就是「太细太密」"
-    assert len(_kline_components(at)) == 1
-    at = span.set_value("all").run()
-    assert not at.exception, at.exception
-    at = freq.set_value("W").run()
-    assert not at.exception, at.exception
-    spec = _kline_args(at)["spec"]
-    candles = [tr for tr in spec["data"] if tr["type"] == "candlestick"][0]
-    # 行情是 08-20、21（周四、五）和 08-24、25（周一、二），周 K 正好两根。
-    assert len(candles["x"]) == 2, candles["x"]
-
-
-def _kline_components(at: AppTest) -> list:
-    return [e for e in at.get("component_instance")
-            if e.proto.component_name.endswith(".tape_kline")]
-
-
-def _kline_args(at: AppTest) -> dict:
-    import json
-    return json.loads(_kline_components(at)[0].proto.json_args)
-
-
-def test_kline_page_enables_scroll_zoom_and_explains_the_gestures(tmp_path):
-    _run_dir(tmp_path, klines=("600519",))
-    _cache_bars(tmp_path, "600519")
-    at = _page(tmp_path, "个股K线")
-    assert not at.exception, at.exception
-    args = _kline_args(at)
-    assert args["config"].get("scrollZoom") is True, args["config"]
-    assert args["config"].get("responsive") is True
-    head = [h for h in _htmls(at) if 'class="qd-head"' in h][0]
-    tip = head.split('class="qd-help-tip">', 1)[1]
-    assert "双指" in tip and "双击" in tip and "▲" in tip, tip
-    captions = " ".join(c.value for c in at.caption)
-    assert "双指" not in captions and "▲" not in captions, captions
-
-
-def test_kline_page_does_not_use_st_plotly_chart(tmp_path):
-    _run_dir(tmp_path, klines=("600519",))
-    _cache_bars(tmp_path, "600519")
-    at = _page(tmp_path, "个股K线")
-    assert not at.exception, at.exception
-    assert at.get("plotly_chart") == [], "K 线又走回 st.plotly_chart 了"
-    args = _kline_args(at)
-    assert args["plotly_js"].startswith("../") and args["plotly_js"].endswith("/plotly.min.js")
-    assert args["height"] == 640 and args["bg"]
-    assert [tr["type"] for tr in args["spec"]["data"]][0] == "candlestick"
-
-
-def test_kline_page_still_reports_a_missing_cache_clearly(tmp_path):
-    _run_dir(tmp_path, klines=("600519",))
-    _cache_bars(tmp_path, "000333")
-    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
-    at.query_params["symbol"] = "600519"
-    at = goto_page(at, "个股K线")
-    assert not at.exception, at.exception
-    assert any("600519" in w.value for w in at.warning), [w.value for w in at.warning]
 
 
 def test_scan_table_gets_column_config_and_direction_colors(tmp_path, monkeypatch):

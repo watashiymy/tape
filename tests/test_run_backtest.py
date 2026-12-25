@@ -9,6 +9,9 @@ import pytest
 
 from quant.backtest.portfolio import BacktestResult, Trade
 from quant.config import load_settings
+from quant.data.pipeline import prepare_bars
+from quant.report.kline import StrategyView, deal_text
+from tests.conftest import make_bars
 
 _SCRIPT = Path(__file__).resolve().parent.parent / "scripts" / "run_backtest.py"
 _SPEC = importlib.util.spec_from_file_location("run_backtest", _SCRIPT)
@@ -106,12 +109,11 @@ def test_equal_weight_hold_treats_pre_listing_share_as_cash():
 
 
 def _fake_run_inputs():
-    idx = pd.bdate_range("2024-01-02", periods=3)
-    equity = pd.Series([100.0, 101.0, 102.0], index=idx)
+    idx = pd.bdate_range("2024-01-02", periods=4)
+    equity = pd.Series([100.0, 101.0, 102.0, 103.0], index=idx)
     result = BacktestResult(equity=equity, trades=[_trade()], skipped=[])
-    bars = {"600519": pd.DataFrame(
-        {"open": [10.0] * 3, "high": [11.0] * 3, "low": [9.0] * 3, "close": [10.5] * 3},
-        index=idx)}
+    bars = {"600519": prepare_bars(make_bars(
+        [dict(date=d, open=10.0, high=11.0, low=9.0, close=10.5, volume=1e6, amount=1e7) for d in idx]))[0]}
     return result, bars, {"基准": equity.copy()}
 
 
@@ -144,25 +146,23 @@ def test_write_run_outputs_writes_full_set(tmp_path):
         == {"capital": 5000000.0}
 
 
-def test_single_symbol_klines_are_off_by_default(tmp_path):
+def test_single_stock_charts_are_saved_only_when_asked_for(tmp_path):
     result, bars, benchmarks = _fake_run_inputs()
     off = tmp_path / "off"
     run_backtest.write_run_outputs(off, {"total_return": 0.1}, result, bars,
                                    benchmarks, snapshot={})
-    assert list(off.glob("kline_*.html")) == [], "默认不该落 K 线 HTML"
+    assert list(off.glob("kline_*.html")) == []
     assert (off / "report.html").exists(), "净值报告仍要落（面板 iframe 内嵌它）"
 
     on = tmp_path / "on"
+    views = {"600519": StrategyView("双均线交叉")}
     run_backtest.write_run_outputs(on, {"total_return": 0.1}, result, bars,
-                                   benchmarks, snapshot={}, klines=True)
-    assert [p.name for p in on.glob("kline_*.html")] == ["kline_600519.html"], \
-        "--klines 打开时该落盘"
-
-
-def test_the_klines_flag_reaches_write_run_outputs():
-    src = _SCRIPT.read_text(encoding="utf-8")
-    assert '"--klines"' in src, "argparse 里没有这个开关"
-    assert "klines=args.klines" in src, "开关没接到 write_run_outputs 上"
+                                   benchmarks, snapshot={}, klines=views)
+    [page] = on.glob("kline_*.html")
+    html = page.read_text(encoding="utf-8")
+    assert page.name == "kline_600519.html" and "600519 双均线交叉" in html
+    trade = result.trades[0]
+    assert deal_text(trade.date, trade.shares, trade.price) in html, "没有标出这次回测的成交"
 
 
 def test_config_snapshot_serializes_dates_and_costs(tmp_path):

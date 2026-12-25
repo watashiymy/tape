@@ -111,6 +111,35 @@ CSS = f"""@import url("{FONT_IMPORT}");
 .qd-section-pill {{
   margin-left: 0.5rem;
 }}
+.qd-quote {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.7rem;
+  color: var(--qd-text);
+}}
+.qd-quote-name {{
+  font-family: var(--qd-serif);
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}}
+.qd-quote-code {{
+  font-family: var(--qd-mono);
+  font-size: 0.86rem;
+  color: var(--qd-muted);
+}}
+.qd-quote-price {{
+  font-family: var(--qd-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.2rem;
+  font-weight: 500;
+}}
+.qd-quote-change {{
+  font-family: var(--qd-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.95rem;
+}}
 .qd-pager {{
   font-family: var(--qd-sans);
   font-size: 0.86rem;
@@ -633,6 +662,19 @@ def section(title: str, pill_html: str = "", *, help: str = "", help_align: str 
     dot = help_dot(help, align=help_align, wide=help_wide) if help else ""
     right = f'<span class="qd-section-pill">{pill_html}</span>' if pill_html else ""
     return f'<div class="qd-section">{_esc(title)}{dot}{right}</div>'
+
+
+def quote(name: str, code: str, price: str, change: str, color: str | None, pill_html: str = "",
+          *, help: str = "") -> str:
+    if color is not None and color not in _INLINE_COLORS:
+        raise ValueError(f"内联色值必须来自色板，收到 {color!r}")
+    style = f' style="color: {color}"' if color is not None else ""
+    dot = help_dot(help, wide=True) if help else ""
+    return (f'<div class="qd-quote"><span class="qd-quote-name">{_esc(name)}</span>'
+            f'<span class="qd-quote-code">{_esc(code)}</span>'
+            f'<span class="qd-quote-price"{style}>{_esc(price)}</span>'
+            f'<span class="qd-quote-change"{style}>{_esc(change)}</span>'
+            f"<span>{pill_html}{dot}</span></div>")
 
 
 def pager(at: int, total: int) -> str:

@@ -17,7 +17,8 @@ from quant.config import OverlaysCfg, Settings, load_default_universe, load_sett
 from quant.data.baostock_provider import BaostockProvider
 from quant.data.cache import BarCache
 from quant.data.service import DataService
-from quant.report.charts import equity_chart, kline_chart
+from quant.report import kline
+from quant.report.charts import equity_chart
 from quant.report.metrics import benchmark_metrics, compute_metrics, same_period
 from quant.runner import jobs
 from quant.strategy import REGISTRY, build_strategies
@@ -25,6 +26,7 @@ from quant.strategy.base import Strategy
 from quant.strategy.pipeline import target_positions
 
 OUTPUT = Path("output")
+KLINE_ASSETS = Path(__file__).resolve().parent.parent / "app" / "kline_component"
 
 TRADE_COLUMNS = [f.name for f in fields(Trade)]
 SKIPPED_COLUMNS = ["date", "symbol", "reason"]
@@ -75,9 +77,19 @@ def _symbols_arg(text: str) -> tuple[str, ...]:
     return symbols
 
 
+def write_klines(run_dir: Path, trades: list[Trade], bars: dict[str, pd.DataFrame],
+                 views: dict[str, kline.StrategyView]) -> None:
+    for sym, view in views.items():
+        marks = [kline.Mark(t.date, t.action, "run", kline.deal_text(t.date, t.shares, t.price))
+                 for t in trades if t.symbol == sym]
+        spec = kline.spec(bars[sym], key=sym, view=view, marks=marks)
+        (run_dir / f"kline_{sym}.html").write_text(
+            kline.page(spec, f"{sym} {view.label}", KLINE_ASSETS), encoding="utf-8")
+
+
 def write_run_outputs(run_dir: Path, metrics: dict, result: BacktestResult,
                       bars: dict[str, pd.DataFrame], benchmarks: dict[str, pd.Series],
-                      snapshot: dict, *, klines: bool = False) -> None:
+                      snapshot: dict, *, klines: dict[str, kline.StrategyView] | None = None) -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "config_snapshot.json").write_text(
         json.dumps(snapshot, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -86,10 +98,7 @@ def write_run_outputs(run_dir: Path, metrics: dict, result: BacktestResult,
     pd.DataFrame(result.skipped, columns=SKIPPED_COLUMNS).to_csv(
         run_dir / "skipped.csv", index=False)
     equity_chart(result.equity, benchmarks).write_html(run_dir / "report.html")
-    if klines:
-        for sym, df in bars.items():
-            sym_trades = [t for t in result.trades if t.symbol == sym]
-            kline_chart(df, sym_trades, sym).write_html(run_dir / f"kline_{sym}.html")
+    write_klines(run_dir, result.trades, bars, klines or {})
     # metrics.json 必须最后写：面板拿它当完成标记，先写的话，中断后的半截目录会被当成完整回测。
     (run_dir / "metrics.json").write_text(
         json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -102,8 +111,7 @@ def main() -> None:
                     help=f"只跑指定策略（{' / '.join(REGISTRY)}），默认全部")
     ap.add_argument("--refresh", action="store_true", help="强制全量刷新行情缓存")
     ap.add_argument("--klines", action="store_true",
-                    help="额外落盘每只标的的 K 线 HTML（约 +5 MB/只；"
-                         "面板不需要它，只在想离线打开/转发单个图时才加）")
+                    help="给每只股票另存一个 K 线网页，断网也能打开，方便转发；面板用不到它")
     ap.add_argument("--params", type=jobs.parse_strategy_params, default=None,
                     help="只对这一次生效的策略参数，如 fast=10,slow=60；要和 --strategy 一起用")
     ap.add_argument("--trend-filter", type=jobs.parse_trend_filter, default=None,
@@ -159,8 +167,9 @@ def main() -> None:
         saved = {**metrics, "benchmarks": {"hold": benchmark_metrics(hold, result.equity),
                                            "index": benchmark_metrics(bench_close, result.equity)},
                  "period": [d.date().isoformat() for d in result.equity.index[[0, -1]]]}
+        views = {sym: kline.strategy_view(df, strat, settings.overlays) for sym, df in bars.items()}
         write_run_outputs(run_dir, saved, result, bars, benchmarks, snapshot,
-                          klines=args.klines)
+                          klines=views if args.klines else None)
 
         print(f"\n===== {strat.name} =====")
         for k, v in metrics.items():

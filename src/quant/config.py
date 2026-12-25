@@ -108,7 +108,7 @@ class OverlaysCfg:
     atr_stop: AtrStopCfg = AtrStopCfg()
 
 
-def _load_overlays(raw: dict | None) -> OverlaysCfg:
+def load_overlays(raw: dict | None) -> OverlaysCfg:
     raw = _mapping("overlays", raw)
     _reject_unknown("overlays", raw, {f.name for f in fields(OverlaysCfg)})
 
@@ -234,5 +234,5 @@ def load_settings(path: str | Path) -> Settings:
         costs=costs,
         strategies={k: dict(v) for k, v in (raw.get("strategies") or {}).items()},
         scan=scan,
-        overlays=_load_overlays(raw.get("overlays")),
+        overlays=load_overlays(raw.get("overlays")),
     )

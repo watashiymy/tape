@@ -18,6 +18,9 @@ DOWN_DIM = "#16302A"
 PRIMARY_DIM = "#3A2E19"
 MUTED_DIM = "#23262E"
 
+# K 线图上的止损线。不用橙色系：和 PRIMARY 画在一起分不开。
+STOP = "#64A8F0"
+
 # 不放涨跌用的红和绿：拿来画某条线会被读成涨跌。
 CHART_SERIES = (PRIMARY, NEUTRAL, TEXT)
 

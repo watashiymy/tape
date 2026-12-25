@@ -306,6 +306,19 @@ def test_dividend_accumulates_and_leaves_lots_alone():
     assert position.cost == 10005.00
 
 
+def test_a_holding_dates_from_the_oldest_lot_that_is_not_sold_yet():
+    def since(*rows):
+        [position] = pnl.compute_pnl(_rows(*rows)).positions
+        return position.since
+
+    first, second = date(2026, 3, 2), date(2026, 4, 1)
+    bought = [_buy(first, 100, 10.0), _buy(second, 200, 11.0)]
+    assert since(*bought) == first
+    assert since(*bought, _sell(date(2026, 5, 6), 40, 12.0)) == first, "第一批还剩一部分"
+    assert since(*bought, _sell(date(2026, 5, 6), 100, 12.0)) == second, "第一批卖完了"
+    assert since(_sell(first, 100, 10.0)) is None, "手上没有，就没有买入那天"
+
+
 def test_dividends_enter_total_realized_but_not_trade_stats():
     report = pnl.compute_pnl(_rows(
         _buy(date(2026, 1, 5), 1000, 10.00),

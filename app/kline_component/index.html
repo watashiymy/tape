@@ -1,70 +1,66 @@
 <!doctype html>
-<!--
-  不用 st.plotly_chart：缩放途中每来一个 plotly_relayouting 事件它就重画整图，横轴被弹回去，画面抽动。
-  与 Streamlit 之间直接收发 postMessage，不依赖 streamlit-component-lib。
--->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<title>K 线</title>
 <style>
+  @font-face {
+    font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap;
+    src: url("../../app/static/fonts/IBMPlexMono-Regular.woff2") format("woff2");
+  }
+  @font-face {
+    font-family: "IBM Plex Mono"; font-weight: 600; font-display: swap;
+    src: url("../../app/static/fonts/IBMPlexMono-SemiBold.woff2") format("woff2");
+  }
   html, body { margin: 0; padding: 0; overflow: hidden; background: transparent; }
-  #kline { width: 100%; }
-  #note { font: 13px/1.6 -apple-system, "PingFang SC", sans-serif; color: #999; padding: 8px 12px; }
+  body { color: var(--text); font: 12px/1.5 var(--mono, monospace); }
+  #kline { display: flex; flex-direction: column; box-sizing: border-box; }
+  #kline[hidden], #tip[hidden], #latest[hidden] { display: none; }
+  #strip { display: flex; align-items: baseline; gap: 4px 16px; min-height: 22px; }
+  #ohlc { flex: 1; display: flex; flex-wrap: wrap; gap: 0 12px; }
+  #ohlc span { white-space: nowrap; }
+  #ohlc i, #tip i { font-style: normal; color: var(--muted); margin-right: 4px; }
+  .up { color: var(--up); }
+  .down { color: var(--down); }
+  #legend { display: flex; flex-wrap: wrap; gap: 0 14px; min-height: 22px; padding-bottom: 4px; }
+  button { font: inherit; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; }
+  button:hover { color: var(--text); }
+  button:focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  #ranges { display: flex; gap: 12px; white-space: nowrap; }
+  #ranges button.on { color: var(--accent); }
+  #legend button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+  #legend button b { font-weight: 400; color: var(--text); }
+  #legend button.off { opacity: .4; text-decoration: line-through; }
+  .swatch { width: 14px; height: 0; border-top: 2px solid; }
+  .swatch.block { height: 10px; border: 0; }
+  .glyph { font-size: 11px; line-height: 1; }
+  #stage { position: relative; flex: 1; min-height: 0; border: 1px solid var(--line); }
+  #chart { position: absolute; inset: 0; }
+  #tip {
+    position: absolute; z-index: 5; pointer-events: none; max-width: 320px; padding: 6px 10px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+  }
+  #tip div { white-space: nowrap; }
+  #latest {
+    position: absolute; z-index: 4; right: 84px; bottom: 40px; padding: 3px 10px;
+    color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
+  }
+  #note { font: 13px/1.6 -apple-system, "PingFang SC", sans-serif; color: var(--muted); }
+  #note:not(:empty) { padding: 8px 12px; }
 </style>
 </head>
 <body>
-<div id="kline"></div>
+<div id="kline" hidden>
+  <div id="strip"><div id="ohlc"></div><div id="ranges"></div></div>
+  <div id="legend"></div>
+  <div id="stage">
+    <div id="chart"></div>
+    <button id="latest" type="button" hidden>回到最新</button>
+    <div id="tip" hidden></div>
+  </div>
+</div>
 <div id="note"></div>
-<script>
-(function () {
-  "use strict";
-  var el = document.getElementById("kline");
-  var note = document.getElementById("note");
-  var loading = null;
-
-  function send(type, data) {
-    var msg = Object.assign({ isStreamlitMessage: true, type: type }, data || {});
-    window.parent.postMessage(msg, "*");
-  }
-
-  function loadPlotly(src) {
-    if (window.Plotly) { return Promise.resolve(); }
-    if (loading) { return loading; }
-    loading = new Promise(function (resolve, reject) {
-      var s = document.createElement("script");
-      s.src = src;
-      s.onload = resolve;
-      s.onerror = function () { reject(new Error("plotly.js 加载失败: " + src)); };
-      document.head.appendChild(s);
-    });
-    return loading;
-  }
-
-  function draw(args) {
-    var spec = args.spec || {};
-    var config = Object.assign({ responsive: true }, args.config || {});
-    var height = args.height || 550;
-    el.style.height = height + "px";
-    if (args.bg) { document.body.style.background = args.bg; }
-    return loadPlotly(args.plotly_js).then(function () {
-      // 用 react 而不是 newPlot：重复渲染时按 uirevision 保留用户缩放到的位置
-      return window.Plotly.react(el, spec.data || [], spec.layout || {}, config);
-    }).then(function () {
-      note.textContent = "";
-      send("streamlit:setFrameHeight", { height: height });
-    }).catch(function (err) {
-      note.textContent = String(err && err.message || err);
-      send("streamlit:setFrameHeight", { height: 60 });
-    });
-  }
-
-  window.addEventListener("message", function (event) {
-    var data = event.data || {};
-    if (data.type !== "streamlit:render") { return; }
-    draw(data.args || {});
-  });
-  send("streamlit:componentReady", { apiVersion: 1 });
-})();
-</script>
+<script src="lightweight-charts.standalone.production.js"></script>
+<script src="kline.js"></script>
 </body>
 </html>

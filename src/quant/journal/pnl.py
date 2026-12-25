@@ -77,6 +77,7 @@ class Position:
     unit_cost: float | None
     issues: tuple[Inconsistency, ...] = ()
     stop_plans: tuple[StopPlan, ...] = ()  # 只含还没卖完、又填了计划止损价的买入
+    since: date | None = None  # 还没卖完的批次里最早的那天
 
 
 @dataclass(frozen=True)
@@ -361,7 +362,8 @@ def _position(book: _Book) -> Position:
         unit_cost=round(book.cost / book.shares, 4) if book.shares > _EPS else None,
         issues=tuple(book.issues),
         stop_plans=tuple(StopPlan(lot.day, lot.stop_plan) for lot in book.lots
-                         if _usable(lot.stop_plan)))
+                         if _usable(lot.stop_plan)),
+        since=min((lot.day for lot in book.lots), default=None))
 
 
 def _source(row) -> str:
