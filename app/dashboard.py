@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import chart_link  # noqa: E402
 import guide  # noqa: E402
 import journal_ui  # noqa: E402
+import stock_search  # noqa: E402
 import theme  # noqa: E402
 import ui  # noqa: E402
 import pages_guide  # noqa: E402
@@ -69,12 +70,8 @@ PAGES = {
         KLINE_PAGE,
     ],
 }
-st.sidebar.caption("仅供学习研究，不构成投资建议。")
-if not ui.is_loopback(st.get_option("server.address")):
-    st.sidebar.warning("面板正监听非本机地址：同一网络里的人打开这个地址就能启动任务。"
-                       "请从项目根目录启动，或加 `--server.address 127.0.0.1`；"
-                       "切勿用 `--server.address 0.0.0.0` 暴露到局域网。")
-nav = st.navigation(PAGES)
+# 自带的导航固定排在侧边栏最上面，搜索框放不到它前面，所以藏起来，自己画一份。
+nav = st.navigation(PAGES, position="hidden")
 # 键要手写，不能遍历 PAGES 取 p.url_path：默认页的是空串，没有运行上下文时（测试直接执行本文件）连这个属性都没有。
 ui.bind_pages({"home": HOME_PAGE, **GUIDE_PAGE_OBJS, "journal": ENTRY_PAGE,
                "positions": POSITIONS_PAGE, "console": CONSOLE_PAGE, "signals": SIGNALS_PAGE,
@@ -82,6 +79,22 @@ ui.bind_pages({"home": HOME_PAGE, **GUIDE_PAGE_OBJS, "journal": ENTRY_PAGE,
 # 必须排在 st.navigation 之后：st.switch_page 只认已注册的页。
 journal_ui.jump_if_requested(ENTRY_PAGE)
 chart_link.jump_if_requested(KLINE_PAGE)
+with st.sidebar:
+    stock_search.render()
+    for group, pages in PAGES.items():
+        shown = [p for p in pages if p.visibility != "hidden"]
+        if not shown:
+            continue
+        with st.container(gap="xsmall"):
+            if group:
+                st.markdown(f":small[:gray[{group}]]")
+            for page in shown:
+                st.page_link(page, width="stretch")
+    st.caption("仅供学习研究，不构成投资建议。")
+    if not ui.is_loopback(st.get_option("server.address")):
+        st.warning("面板正监听非本机地址：同一网络里的人打开这个地址就能启动任务。"
+                   "请从项目根目录启动，或加 `--server.address 127.0.0.1`；"
+                   "切勿用 `--server.address 0.0.0.0` 暴露到局域网。")
 if nav is not ENTRY_PAGE:
     # 「记账」页的确认框还挂着就切到别的页时，要在这里撤掉，否则回来时它会自己弹出来。
     journal_ui.forget_asked()

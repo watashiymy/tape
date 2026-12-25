@@ -147,7 +147,7 @@ def toolbar_room() -> None:
     st.space(TOOLBAR_ROOM)
 
 
-def symbol_names() -> dict[str, str]:
+def symbol_names(*, quiet: bool = False) -> dict[str, str]:
     names: dict[str, str] = {}
     scan_dir = OUTPUT / "scan"
     files = sorted(scan_dir.glob("*.csv"), reverse=True) if scan_dir.exists() else []
@@ -161,16 +161,17 @@ def symbol_names() -> dict[str, str]:
             continue
         for sym, name in zip(df["symbol"], df["name"]):
             names.setdefault(str(sym), name)
-    for sym, name in _listing_names().items():
+    for sym, name in _listing_names(quiet).items():
         names.setdefault(sym, name)
     return names
 
 
-def _listing_names() -> dict[str, str]:
+def _listing_names(quiet: bool) -> dict[str, str]:
     try:
         loaded = symbols.load_symbols(SYMBOLS_PATH)
     except RuntimeError as e:
-        st.warning(f"{e} 名称暂时只能取自扫描结果，多数标的会显示 —。")
+        if not quiet:
+            st.warning(f"{e} 名称暂时只能取自扫描结果，多数标的会显示 —。")
         return {}
     if loaded is None:
         return {}

@@ -116,6 +116,17 @@ def test_the_manual_is_hidden_from_the_sidebar_but_still_registered(tmp_path, mo
     assert hidden == ["使用说明", "读懂回测", "边界与安全"], hidden
 
 
+def test_the_sidebar_menu_lists_the_visible_pages_under_their_groups(tmp_path):
+    assert 'st.navigation(PAGES, position="hidden")' in SOURCE, "自带的导航没藏起来，侧栏里会有两份菜单"
+    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    assert not at.exception, at.exception
+    links = [(e.proto.label, e.proto.icon) for e in at.sidebar.get("page_link")]
+    visible = {name: pages for name, pages in EXPECTED_GROUPS.items() if name != "手册"}
+    assert links == [(title, icon) for pages in visible.values() for title, icon, _ in pages]
+    headings = [re.sub(r"\W|small|gray", "", m.value) for m in at.sidebar.markdown]
+    assert headings == [name for name in visible if name]
+
+
 def test_the_journal_group_holds_exactly_the_two_split_pages(tmp_path, monkeypatch):
     _, pages = _declared_pages(tmp_path, monkeypatch)
     assert [p.title for p in pages.groups["交易日志"]] == ["记账", "持仓与盈亏"]

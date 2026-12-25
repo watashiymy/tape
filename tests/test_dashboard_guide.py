@@ -138,7 +138,7 @@ def test_each_manual_page_has_the_manual_nav_and_no_help_center(tmp_path, key):
     page = guide.guide_page(key)
     at = _page(tmp_path, page.title)
     assert not at.exception, at.exception
-    links = [el.proto for el in at.get("page_link")]
+    links = [el.proto for el in at.main.get("page_link")]
     assert "帮助中心" not in [pb.label for pb in links], links
     nav = links
     assert [pb.label for pb in nav] == [p.title for p in guide.GUIDE_PAGES], nav

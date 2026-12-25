@@ -10,7 +10,7 @@ dependencies = [
     "requests>=2.34,<3",
     "PyYAML>=6,<7",
     "plotly>=5.20,<8",
-    "streamlit>=1.61,<2",  # st.navigation、st.iframe、ButtonColumn 等到 1.61 才齐
+    "streamlit>=1.67,<2",  # st.selectbox 的 icon 从 1.67 才有
 ]
 
 [project.optional-dependencies]
