@@ -2,6 +2,7 @@ import ast
 import importlib.util
 import re
 import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -731,8 +732,7 @@ def _user_copy() -> dict[str, str]:
     out |= {f"table_hint:{k}": v for k, v in guide.TABLE_HINTS.items()}
     out |= {f"empty:{k}": v for k, v in guide.EMPTY_STATES.items()}
     for name in dir(guide):
-        if not name.startswith(("JOURNAL_", "POOL_", "CONSOLE_", "PIPELINE_", "HOME_", "BAR_",
-                                "RUNS_", "SIGNALS_", "SCAN_", "KLINE_", "UPDATE_")):
+        if not name.isupper() or name.startswith("_") or name in ("FACTS", "REFERENCE_SECTION"):
             continue
         value = getattr(guide, name)
         if isinstance(value, str):
@@ -757,6 +757,29 @@ def test_user_copy_scan_includes_dict_and_tuple_constants():
 def test_user_facing_copy_has_no_implementation_details(token):
     hits = {name: text for name, text in _user_copy().items() if re.search(token, text)}
     assert hits == {}, f"面板文案里出现了实现细节 {token!r}：{list(hits)}"
+
+
+def _raw_asterisks(text: str) -> list[str]:
+    """Markdown 认不出、会原样显示出来的 **：紧挨着字、里面又是标点开头（的**「更新」**），就认不出。"""
+    def punct(ch):
+        return unicodedata.category(ch)[0] in "PS"
+
+    out, inside = [], False
+    for m in re.finditer(r"\*\*", text):
+        before, after = text[:m.start()][-1:] or " ", text[m.end():][:1] or " "
+        opens = not after.isspace() and (not punct(after) or before.isspace() or punct(before))
+        closes = not before.isspace() and (not punct(before) or after.isspace() or punct(after))
+        if closes if inside else opens:
+            inside = not inside
+        else:
+            out.append(text[max(0, m.start() - 8):m.end() + 8])
+    return out
+
+
+def test_bold_markers_never_show_up_as_asterisks():
+    assert _raw_asterisks("点**「更新」**就行") and not _raw_asterisks("点「**更新**」就行，**马上**生效")
+    hits = {name: bad for name, text in _user_copy().items() if (bad := _raw_asterisks(text))}
+    assert hits == {}
 
 
 def test_the_userdata_section_names_only_the_two_user_files():

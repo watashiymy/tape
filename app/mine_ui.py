@@ -9,6 +9,7 @@ import streamlit as st
 import chart_link
 import guide
 import journal_ui
+import pages_signals
 import stops_ui
 import theme
 import ui
@@ -128,12 +129,16 @@ def _prices_lag(lags: Sequence[lag.Lag]) -> tuple[str, bool]:
     return lag_pill(worst, wrap), len(late) == len(lags)
 
 
+def _view(name: str) -> dict[str, str]:
+    return {pages_signals.VIEW_PARAM: name}
+
+
 def _signals_row(path, ledger: Ledger | None, calendar: Calendar | None) -> Row:
     title = guide.HOME_MINE_SIGNALS
     if path is None:
         return Row(title, [("", guide.HOME_MINE_NO_RESULT, None)],
                    ("console", guide.HOME_MINE_RUN_LINK, ":material/play_circle:"))
-    link = ("signals", guide.HOME_MINE_SIGNALS_LINK, ":material/notifications:")
+    link = ("signals", guide.HOME_MINE_SIGNALS_LINK, ":material/notifications:", _view(pages_signals.TRACK))
     try:
         found = latest.read_signals(path)
     except latest.Unreadable:
@@ -161,7 +166,7 @@ def _scan_row(path, calendar: Calendar | None) -> Row:
     if path is None:
         return Row(title, [("", guide.HOME_MINE_NO_RESULT, None)],
                    ("console", guide.HOME_MINE_RUN_LINK, ":material/play_circle:"))
-    link = ("signals", guide.HOME_MINE_SCAN_LINK, ":material/radar:")
+    link = ("signals", guide.HOME_MINE_SCAN_LINK, ":material/radar:", _view(pages_signals.SCAN))
     try:
         found = latest.read_scan(path)
     except latest.Unreadable:

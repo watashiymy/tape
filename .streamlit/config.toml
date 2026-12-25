@@ -22,6 +22,8 @@ fontFaces = [
 ]
 # 页面内容离右上角那一条的距离。
 paddingTop = "0.5rem"
+# 默认在最后留 10rem，一屏放得下的页面也会多出一截滚动条。
+paddingBottom = "1rem"
 baseRadius = "0.25rem"
 buttonRadius = "0.25rem"
 borderColor = "#2A2E38"

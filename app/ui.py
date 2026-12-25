@@ -224,7 +224,7 @@ def market_store() -> MarketStore:
     return MarketStore(ROOT / "data" / "market")
 
 
-PageLink = tuple[str, str, str]  # 页面键、链接文字、图标
+PageLink = tuple[str, str, str] | tuple[str, str, str, dict]  # 页面键、链接文字、图标、网址参数
 NoticeRow = tuple  # notice_row 的参数，从提示的 HTML 起按次序给，后面几项可以不给
 
 

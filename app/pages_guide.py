@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import re
+
 import streamlit as st
 
 import guide
 import theme
 import ui
+
+
+def _joined(text: str) -> str:
+    """中文句子中间的换行直接接上：Markdown 会把它显示成一个空格。"""
+    return re.sub(r"([^\x00-\x7f]\**)\n(?:> | *)(?=\**[^\x00-\x7f])", r"\1", text)
 
 
 def _render(page_key: str) -> None:
@@ -19,9 +26,9 @@ def _render(page_key: str) -> None:
         if sec.flow:
             st.html(theme.flow(sec.flow))
         if sec.emphasis:
-            st.warning(sec.body)
+            st.warning(_joined(sec.body))
         else:
-            st.markdown(sec.body)
+            st.markdown(_joined(sec.body))
 
 
 def page_guide() -> None:

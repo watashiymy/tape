@@ -119,6 +119,8 @@ def test_the_three_rows_say_what_you_hold_and_what_was_reported(tmp_path):
     assert f"color: {palette.UP}" in rows["持仓"]
     links = _links(at)
     assert (links["持仓明细"], links["信号明细"], links["扫描明细"]) == ("positions", "signals", "signals")
+    asked = {el.proto.label: el.proto.query_string for el in at.main.get("page_link")}
+    assert (asked["信号明细"], asked["扫描明细"]) == ("view=track", "view=scan"), "要直接打开对应的那一份"
 
 
 def test_the_holdings_row_repeats_the_report_pages_numbers(tmp_path):

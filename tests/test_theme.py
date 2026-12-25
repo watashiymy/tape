@@ -95,8 +95,10 @@ def test_config_toml_borders_are_hairlines_and_corners_are_small():
     assert cfg["baseRadius"] == cfg["buttonRadius"] == "0.25rem"
 
 
-def test_pages_start_close_under_the_top_bar():
-    assert 0 < float(_theme_cfg()["paddingTop"].removesuffix("rem")) <= 1
+def test_pages_leave_little_room_above_and_below():
+    cfg = _theme_cfg()
+    assert 0 < float(cfg["paddingTop"].removesuffix("rem")) <= 1
+    assert 1 <= float(cfg["paddingBottom"].removesuffix("rem")) <= 2, "留多了，一屏放得下的页面也会出滚动条"
 
 
 def _contrast(a: str, b: str) -> float:

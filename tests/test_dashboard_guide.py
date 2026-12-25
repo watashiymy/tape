@@ -2,6 +2,7 @@ import ast
 import importlib.util
 import json
 import os
+import re
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -131,6 +132,19 @@ def test_every_section_body_is_on_some_guide_page(tmp_path):
     for sec in guide.SECTIONS:
         head = sec.body.strip().splitlines()[0]
         assert head in blob, f"「{sec.title}」的正文在三页里都没渲染出来: {head!r}"
+
+
+@pytest.mark.parametrize("key", [p.key for p in guide.GUIDE_PAGES])
+def test_chinese_sentences_on_the_manual_pages_have_no_line_breaks(tmp_path, key):
+    at = _page(tmp_path, guide.guide_page(key).title)
+    shown = [b.value for b in at.main if b.type in ("markdown", "warning")]
+    sections = guide.page_sections(key)
+    assert len(shown) == len(sections)
+    for text, sec in zip(shown, sections):
+        assert not re.search(r"[^\x00-\x7f]\**\n[> ]*\**[^\x00-\x7f]", text), text
+        assert re.sub(r"[\s>]", "", text) == re.sub(r"[\s>]", "", sec.body), "只许去掉换行，不能丢字"
+        for start in (r"- ", r"\|", r"\d+\. "):
+            assert len(re.findall(rf"^{start}", text, re.M)) == len(re.findall(rf"^{start}", sec.body.strip(), re.M))
 
 
 @pytest.mark.parametrize("key", [p.key for p in guide.GUIDE_PAGES])
