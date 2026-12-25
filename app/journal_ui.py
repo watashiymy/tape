@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 import zlib
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, MutableMapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -75,7 +75,9 @@ PREFILLED_KEY = "journal_prefilled"
 JUMP_KEY = "journal_jump"
 CLEAR_KEY = "journal_clear_form"
 
-FROM_CHART = "chart"
+# 从别处来记账时，表单按哪一种情况预填；后三种是写在网址参数里带过来的。
+FROM_CHART, FROM_STOP, MISSED_BUY, LOOK_UP = "chart", "stop", "missed", "records"
+WHY_PARAM, SYMBOL_PARAM = "why", "symbol"
 
 RECORD_COLUMN = "记账"
 RECORD_LABEL = "＋ 记一笔"
@@ -194,6 +196,27 @@ def request_entry(prefill: Mapping) -> None:
     st.session_state[JUMP_KEY] = True
 
 
+def link_params(why: str, symbol: str) -> dict[str, str]:
+    return {WHY_PARAM: why, SYMBOL_PARAM: symbol} if symbol else {}
+
+
+def take_link(params: MutableMapping[str, str], trades: pd.DataFrame) -> str:
+    """返回历史记录替他筛出了哪只票，没有筛就是空串。必须在表单和筛选控件创建之前调。"""
+    why, symbol = params.get(WHY_PARAM, ""), params.get(SYMBOL_PARAM, "").strip()
+    if not why:
+        return ""
+    # 不清掉的话，之后每动一下控件都会重新预填，把他改过的冲掉。
+    params.clear()
+    if why in (FROM_STOP, MISSED_BUY):
+        st.session_state[PREFILL_KEY] = {"symbol": symbol, "why": why,
+                                         "kind": "sell" if why == FROM_STOP else "buy"}
+    elif why == LOOK_UP and symbol in filter_options(trades, "symbol"):
+        clear_filters()
+        st.session_state[FILTER_SYMBOL_KEY] = [symbol]
+        return symbol
+    return ""
+
+
 def jump_if_requested(page) -> None:
     if st.session_state.pop(JUMP_KEY, False):
         st.switch_page(page)
@@ -222,6 +245,7 @@ class Prefilled:
     signal_day: date | None
     fill_day: date | None  # 信号日之后的第一个交易日；None 是日历里查不到
     shares: float | None  # 只有卖出、而且账上有持仓时才有
+    why: str = ""  # 空的是按信号预填的
 
 
 def apply_prefill(positions: Iterable[pnl.Position], load_calendar: Callable[[], Calendar | None],
@@ -231,25 +255,29 @@ def apply_prefill(positions: Iterable[pnl.Position], load_calendar: Callable[[],
     if not prefill:
         return
     symbol, kind = str(prefill.get("symbol") or ""), prefill.get("kind") or "buy"
-    source = prefill.get("source") or DEFAULT_SOURCE
+    source, why = prefill.get("source") or DEFAULT_SOURCE, prefill.get("why") or ""
+    position = next((p for p in positions if p.symbol == symbol), None)
+    if name := str(prefill.get("name") or (position.name if position else "")).strip():
+        st.session_state[NAME_HINT_KEY] = {symbol: name}
+    held = position.shares if position and position.shares > 0 and kind == "sell" else None
+    signal_day = fill_day = None
+    day = today
+    if why == MISSED_BUY:
+        day = None
+        st.session_state[OTHER_SYMBOL_KEY] = symbol
+    elif not why:
+        signal_day = schema.parse_date(prefill.get("date"))
+        fill_day = next_trading_day(signal_day, load_calendar()) if signal_day else None
+        day = fill_day if fill_day and fill_day <= today else None
+
     st.session_state[SYMBOL_KEY] = symbol
     st.session_state[KIND_KEY] = kind
     st.session_state[SOURCE_KEY] = source
-    if name := str(prefill.get("name") or "").strip():
-        st.session_state[NAME_HINT_KEY] = {symbol: name}
-    st.session_state.pop(COST_SIG_KEY, None)
-    if prefill.get("why") == FROM_CHART:
-        st.session_state[DATE_KEY] = today
-        return
-    signal_day = schema.parse_date(prefill.get("date"))
-    fill_day = next_trading_day(signal_day, load_calendar()) if signal_day else None
-    held = held_shares(positions, symbol) if kind == "sell" else None
-    if held is not None and held <= 0:
-        held = None
-
-    st.session_state[DATE_KEY] = fill_day if fill_day and fill_day <= today else None
+    st.session_state[DATE_KEY] = day
     st.session_state[SHARES_KEY] = held
-    st.session_state[PREFILLED_KEY] = Prefilled(symbol, kind, source, signal_day, fill_day, held)
+    st.session_state.pop(COST_SIG_KEY, None)
+    st.session_state[PREFILLED_KEY] = None if why == FROM_CHART else Prefilled(
+        symbol, kind, source, signal_day, fill_day, held, why)
 
 
 def prefilled() -> Prefilled | None:

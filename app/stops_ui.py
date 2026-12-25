@@ -15,7 +15,6 @@ from quant.market import session
 from quant.report import fmt
 
 HOLDINGS_LINK = ("positions", guide.STOP_HOLDINGS_LINK, ":material/account_balance_wallet:")
-LEDGER_LINK = ("journal", guide.JOURNAL_FIX_LINK, ":material/edit_note:")
 UPDATE_LINK = ("signals", guide.PRICES_LINK, ":material/update:")
 
 
@@ -44,10 +43,13 @@ def load() -> list[Holding]:
     return holdings(pnl.compute_pnl(store.load_trades(ui.JOURNAL_PATH)).positions)
 
 
-def notice_rows(held: Sequence[Holding], *, breach_link: ui.PageLink, behind: str) -> list[ui.NoticeRow]:
-    rows = []
-    if html := _breaches(held):
-        rows.append((html, *breach_link))
+def ledger_link(why: str, symbol: str, label: str = guide.JOURNAL_FIX_LINK) -> tuple:
+    return "journal", label, ":material/edit_note:", journal_ui.link_params(why, symbol)
+
+
+def notice_rows(held: Sequence[Holding], *, behind: str, record: bool = False) -> list[ui.NoticeRow]:
+    """record：每只跌破的各占一行，各有一个「去记账」，点过去表单里已经填好那一只。"""
+    rows = _breach_rows(held, record)
     if html := _behind(held, behind):
         rows.append((html, *UPDATE_LINK))
     return rows
@@ -55,15 +57,19 @@ def notice_rows(held: Sequence[Holding], *, breach_link: ui.PageLink, behind: st
 
 def breach_rows() -> list[ui.NoticeRow]:
     try:
-        html = _breaches(load())
+        return _breach_rows(load())
     except RuntimeError:
         return []  # 首页和「持仓与盈亏」页会说账本读不出来
-    return [(html, *HOLDINGS_LINK)] if html else []
 
 
-def _breaches(held: Sequence[Holding]) -> str:
-    return _notices([_breach_line(h.label, h.stop) for h in held if h.stop and h.stop.days_below],
-                    guide.STOP_BREACH_HELP)
+def _breach_rows(held: Sequence[Holding], record: bool = False) -> list[ui.NoticeRow]:
+    below = [h for h in held if h.stop and h.stop.days_below]
+    if not record:
+        html = _notices([_breach_line(h.label, h.stop) for h in below], guide.STOP_BREACH_HELP)
+        return [(html, *HOLDINGS_LINK)] if html else []
+    return [(theme.notice(_breach_line(h.label, h.stop),
+                          help=guide.STOP_BREACH_HELP if h is below[-1] else ""),
+             *ledger_link(journal_ui.FROM_STOP, h.symbol)) for h in below]
 
 
 def _breach_line(label: str, check: stops.StopCheck) -> str:

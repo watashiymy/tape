@@ -37,6 +37,8 @@ def page_journal_entry() -> None:
         journal_ui.forget_delete()
         return
 
+    if looked_up := journal_ui.take_link(st.query_params, trades):
+        st.toast(guide.JOURNAL_LOOKED_UP.format(symbol=looked_up))
     report = pnl.compute_pnl(trades)
     with st.container(border=True):
         entry, acted = _entry_section(report)
@@ -52,6 +54,10 @@ def page_journal_entry() -> None:
 
 
 def _prefill_note(done: journal_ui.Prefilled, today: date) -> str:
+    if done.why == journal_ui.MISSED_BUY:
+        return guide.JOURNAL_PREFILLED_MISSED
+    if done.why == journal_ui.FROM_STOP:
+        return guide.JOURNAL_PREFILLED_STOP + _prefilled_shares(done) + guide.JOURNAL_PREFILL_FIX
     text = guide.JOURNAL_PREFILLED.format(
         source=journal_ui.SOURCE_LABELS.get(done.source, done.source), day=done.signal_day or "日期不详")
     dated = done.fill_day is not None and done.fill_day <= today
@@ -61,11 +67,14 @@ def _prefill_note(done: journal_ui.Prefilled, today: date) -> str:
         text += guide.JOURNAL_PREFILL_DATE_EARLY.format(day=done.fill_day)
     else:
         text += guide.JOURNAL_PREFILL_DATE_UNKNOWN
-    if done.shares is not None:
-        text += guide.JOURNAL_PREFILL_SHARES.format(shares=journal_ui.exact(done.shares, least=0))
-    elif done.kind == "sell":
-        text += guide.JOURNAL_PREFILL_NO_HOLDING
+    text += _prefilled_shares(done)
     return text + (guide.JOURNAL_PREFILL_FIX if dated or done.shares is not None else "")
+
+
+def _prefilled_shares(done: journal_ui.Prefilled) -> str:
+    if done.shares is not None:
+        return guide.JOURNAL_PREFILL_SHARES.format(shares=journal_ui.exact(done.shares, least=0))
+    return guide.JOURNAL_PREFILL_NO_HOLDING if done.kind == "sell" else ""
 
 
 def _entry_section(report: pnl.PnlReport) -> tuple[tuple | None, bool]:

@@ -7,6 +7,7 @@ import shutil
 import sys
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 import pandas as pd
 import pytest
@@ -1299,7 +1300,7 @@ def test_ledger_problems_are_listed_before_every_number(tmp_path):
     assert not any(e is n for n in _notices(at) for e in tabs), "不许收进某个标签页里"
 
 
-def test_ledger_problems_are_a_quiet_card_with_one_way_out(tmp_path):
+def test_ledger_problems_are_a_quiet_card_with_one_link_per_stock(tmp_path):
     root = _root(tmp_path)
     _journal(root, _buy(shares=100.0), _sell(shares=500.0),
              _sell(symbol="600036", name="招商银行"))
@@ -1309,20 +1310,24 @@ def test_ledger_problems_are_a_quiet_card_with_one_way_out(tmp_path):
 
     assert not at.main.warning, [w.value for w in at.main.warning]
     (card,) = _cards(at)
-    (block,) = _notices(at)
-    assert any(e is block for e in _walk(card)), "那几句话不在带边框的那一块里"
-    assert block.proto.body.count('class="qd-notice"') == 2, block.proto.body
-    assert "美的集团（000333）" in block.proto.body and "招商银行（600036）" in block.proto.body
+    blocks = [b for b in _notices(at) if any(e is b for e in _walk(card))]
     links = [el for el in _walk(card) if getattr(el, "type", "") == "page_link"]
-    assert [(el.proto.label, el.proto.page) for el in links] == [(guide.JOURNAL_FIX_LINK, "journal")]
-    row = path_to_element(at, links[0])
-    column = next(n for n in reversed(row) if getattr(n, "type", "") == "column")
-    columns = list(row[row.index(column) - 1].children.values())
-    assert columns[-1] is column and column.weight <= 0.25, [c.weight for c in columns]
-    assert row[-1].proto.flex_container.justify == row[-1].proto.flex_container.JUSTIFY_END
+    assert len(blocks) == len(_notices(at)) == len(links) == 2, "那几句话不在带边框的那一块里，或者没有各占一行"
+    for block, link, name, symbol in zip(blocks, links, ("美的集团", "招商银行"), ("000333", "600036")):
+        assert block.proto.body.count('class="qd-notice"') == 1 and f"{name}（{symbol}）" in block.proto.body
+        assert (link.proto.label, link.proto.page) == (guide.JOURNAL_MISSED_LINK, "journal")
+        assert dict(parse_qsl(link.proto.query_string)) == {"why": "missed", "symbol": symbol}
+        row = path_to_element(at, link)
+        column = next(n for n in reversed(row) if getattr(n, "type", "") == "column")
+        columns = list(row[row.index(column) - 1].children.values())
+        assert columns[-1] is column and column.weight <= 0.25, [c.weight for c in columns]
+        assert any(e is block for e in _walk(columns[0])), "链接和它说的那句话不在同一行"
+        assert row[-1].proto.flex_container.justify == row[-1].proto.flex_container.JUSTIFY_END
+        assert all("vertical_alignment: CENTER" in str(c.proto) for c in columns), [str(c.proto) for c in columns]
     # 1024 宽时这一栏只有一百来像素，字多了放不下
-    assert len(guide.JOURNAL_FIX_LINK) <= 4 and len(guide.JOURNAL_OUTSIDE_POOL_LINK) <= 4
-    assert all("vertical_alignment: CENTER" in str(c.proto) for c in columns), [str(c.proto) for c in columns]
+    for label in (guide.JOURNAL_FIX_LINK, guide.JOURNAL_MISSED_LINK, guide.JOURNAL_LOOK_UP_LINK,
+                  guide.JOURNAL_OUTSIDE_POOL_LINK):
+        assert len(label) <= 4, label
 
 
 def test_identical_sentences_are_written_once_with_a_count(tmp_path):
@@ -1332,11 +1337,13 @@ def test_identical_sentences_are_written_once_with_a_count(tmp_path):
     path.write_text("\ufeff" + text, encoding="utf-8")
     at = _page(root, REPORT_PAGE)
     assert not at.exception, at.exception
-    (block,) = _notices(at)
-    assert block.proto.body.count('class="qd-notice"') == 2, block.proto.body  # 坏买入一句，卖出对不上一句
-    assert block.proto.body.count("股数或成交价是空的或者不是正数") == 1, block.proto.body
-    assert "（这样的记录有 2 笔）" in block.proto.body, block.proto.body
-    assert block.proto.body.count("这样的记录有") == 1, "只有一笔的那句后面不许带这半句"
+    bad, missed = sorted((n.proto.body for n in _notices(at)), key=lambda b: "没有它的买入" in b)
+    assert bad.count('class="qd-notice"') == missed.count('class="qd-notice"') == 1, (bad, missed)
+    assert "股数或成交价是空的或者不是正数" in bad and "（这样的记录有 2 笔）" in bad, bad
+    assert "没有它的买入" in missed and "这样的记录有" not in missed, "只有一笔的那句后面不许带这半句"
+    # 同一只票两种问题各有去处：读不出来的去看那几行，对不上的去补记
+    assert {el.proto.label: dict(parse_qsl(el.proto.query_string))["why"]
+            for el in at.main.get("page_link") if el.proto.query_string} == {"看记录": "records", "去补记": "missed"}
 
 
 def test_two_look_alike_sells_do_not_hide_behind_one_line(tmp_path):

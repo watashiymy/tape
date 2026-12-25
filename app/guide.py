@@ -802,6 +802,9 @@ JOURNAL_REPORT_INTRO = (
     "- **不做税务口径**，也不构成税务建议：费用只算佣金与印花税，红利税之类按券商实际扣款填进「佣金」栏。")
 
 JOURNAL_FIX_LINK = "去记账"
+JOURNAL_MISSED_LINK = "去补记"
+JOURNAL_LOOK_UP_LINK = "看记录"
+JOURNAL_LOOKED_UP = "下面的历史记录里只列出了 {symbol}，改完点「清除筛选」就都回来了。"
 JOURNAL_SAME_PROBLEM = "{message}（这样的记录有 {n} 笔）"
 JOURNAL_OUTSIDE_POOL = "{names}不在信号池里，收不到卖出信号。加进去之后，也要策略自己先持有、再转为空仓才会报。"
 JOURNAL_OUTSIDE_POOL_HELP = (
@@ -918,6 +921,9 @@ JOURNAL_PREFILL_DATE_UNKNOWN = "查不到信号日的下一个交易日，日期
 JOURNAL_PREFILL_SHARES = "股数是账上现在持有的 {shares} 股。"
 JOURNAL_PREFILL_NO_HOLDING = "账上没有它的持仓，股数先空着。"
 JOURNAL_PREFILL_FIX = "与实际不符的请改掉。"
+JOURNAL_PREFILLED_STOP = "已按跌破止损的提醒预填。日期是今天，"
+JOURNAL_PREFILLED_MISSED = ("已填好代码和方向，用来补记当初的买入。日期要早于那笔卖出，先空着。"
+                            "如果少记的是送股、转增，改在下面的「其他记录」里记。")
 
 EMPTY_STATES: dict[str, str] = {
     "backtest": _f("还没有回测结果——点上方的「{start}」跑一次。", start=CONSOLE_START["backtest"]),

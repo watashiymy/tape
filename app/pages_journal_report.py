@@ -25,8 +25,7 @@ def page_journal_report() -> None:
 
     report = pnl.compute_pnl(trades)
     held = stops_ui.holdings(report.positions)
-    ui.notice_card([*stops_ui.notice_rows(held, breach_link=stops_ui.LEDGER_LINK,
-                                          behind=guide.JOURNAL_PRICES_BEHIND),
+    ui.notice_card([*stops_ui.notice_rows(held, behind=guide.JOURNAL_PRICES_BEHIND, record=True),
                     *_ledger_problems(report)])
     _positions_section(report, held)
     _dashboard_section(report, trades, held)
@@ -38,12 +37,19 @@ def page_journal_report() -> None:
 
 
 def _ledger_problems(report: pnl.PnlReport) -> list[ui.NoticeRow]:
-    counts = Counter(i.message for i in report.inconsistencies)
-    if not counts:
-        return []
-    lines = [message if n == 1 else guide.JOURNAL_SAME_PROBLEM.format(message=message, n=n)
-             for message, n in counts.items()]
-    return [("".join(theme.notice(line) for line in lines), *stops_ui.LEDGER_LINK)]
+    found: dict[tuple[str, bool], Counter] = {}
+    for issue in report.inconsistencies:
+        missed_buy = issue.code in (pnl.OVERSELL, pnl.ADJUST_WITHOUT_POSITION)
+        found.setdefault((issue.symbol, missed_buy), Counter())[issue.message] += 1
+    rows = []
+    for (symbol, missed_buy), counts in found.items():
+        lines = [message if n == 1 else guide.JOURNAL_SAME_PROBLEM.format(message=message, n=n)
+                 for message, n in counts.items()]
+        why, label = ((journal_ui.MISSED_BUY, guide.JOURNAL_MISSED_LINK) if missed_buy
+                      else (journal_ui.LOOK_UP, guide.JOURNAL_LOOK_UP_LINK))
+        rows.append(("".join(theme.notice(line) for line in lines),
+                     *stops_ui.ledger_link(why, symbol, label)))
+    return rows
 
 
 def _pool_notice(held: list[stops_ui.Holding]) -> bool:

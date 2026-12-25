@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 import pandas as pd
 import pytest
@@ -235,6 +236,19 @@ def test_the_report_page_links_the_breach_to_the_ledger_and_dates_its_prices(roo
     assert any(f"价格截至 {_today()}<" in e.proto.body for e in at.get("html"))
     row = _table(at).loc["000333"]
     assert (row["最新价"], row["价格日期"], row["计划止损"]) == ("71.50", f"{_today()}", "73.00")
+
+
+def test_each_breach_on_the_report_page_has_its_own_way_to_record_the_sell(root):
+    _below(root)
+    _trade(root, MOUTAI, _weekday(1), stop_plan=1400.0, price=1450.0)
+    _prices(root, MOUTAI, 1450.0, 1388.0)
+    at = _open(root, REPORT)
+    first, second = _notices(at)
+    assert "美的集团" in first and "贵州茅台" in second and "贵州茅台" not in first, (first, second)
+    assert [b.count('class="qd-help-tip"') for b in (first, second)] == [0, 1], "同一段说明只跟在最后一行"
+    links = [el.proto for el in at.main.get("page_link") if el.proto.label == "去记账"]
+    assert [dict(parse_qsl(el.query_string)) for el in links] == \
+        [{"why": "stop", "symbol": "000333"}, {"why": "stop", "symbol": "600519"}]
 
 
 def test_the_report_page_says_which_prices_are_old_even_without_a_planned_stop(root):

@@ -164,3 +164,78 @@ def test_the_note_goes_away_once_the_code_is_changed(root):
     assert not _note(at)
     at.text_input(key="journal_symbol").set_value("000333")
     assert not _note(at.run()), "说明作废之后不该又冒出来"
+
+
+def _follow(root: Path, why: str, symbol: str = "000333") -> AppTest:
+    at = AppTest.from_file(str(copy_app(root)), default_timeout=30).run()
+    at.query_params["why"], at.query_params["symbol"] = why, symbol
+    at = goto_page(at, "记账")
+    assert not at.exception, at.exception
+    return at
+
+
+def _form(at: AppTest) -> tuple:
+    return (at.text_input(key="journal_symbol").value, at.session_state["journal_kind"], *_values(at))
+
+
+def _captions(at: AppTest) -> str:
+    return "".join(c.value for c in at.main.caption)
+
+
+def test_coming_from_a_breach_the_form_is_filled_as_a_sell_of_everything_held(root):
+    _trade(root, "buy", 1000.0, date(2026, 8, 3))
+    _trade(root, "sell", 400.0, date(2026, 8, 10))
+    at = _follow(root, "stop")
+    assert _form(at) == ("000333", "sell", TODAY, 600.0)
+    assert "跌破止损" in _captions(at) and "现在持有的 600 股" in _captions(at), _captions(at)
+    assert "美的集团" in "".join(e.proto.body for e in at.get("html")), "账上有名称，核对那一行要带出来"
+
+    at.number_input(key="journal_shares").set_value(200.0)
+    at.number_input(key="journal_price").set_value(68.5)
+    at = at.run()
+    assert _form(at)[3] == 200.0, "改过的股数又被预填冲掉了"
+    at = at.button(key="journal_submit").click().run()
+    assert not at.exception and not at.error, [e.value for e in at.error]
+    saved = store.load_trades(root / store.TRADES_PATH).iloc[-1]
+    assert (saved["kind"], saved["symbol"], saved["name"], saved["shares"]) == ("sell", "000333", "美的集团", 200.0)
+    assert "跌破止损" not in _captions(at) and _form(at)[0] == "", "记完之后不该又填回来"
+
+
+def test_a_missed_buy_leaves_the_date_to_the_user_and_mentions_bonus_shares(root):
+    _trade(root, "sell", 400.0, date(2026, 8, 10))
+    at = _follow(root, "missed")
+    assert _form(at) == ("000333", "buy", None, None)
+    assert "早于那笔卖出" in _captions(at) and "送股、转增" in _captions(at), _captions(at)
+    assert at.text_input(key="journal_other_symbol").value == "000333", "改记送股时不用再敲一遍代码"
+
+
+def test_records_that_need_fixing_are_the_only_ones_listed(root):
+    _trade(root, "buy", 1000.0, date(2026, 8, 3))
+    store.append_trade(schema.apply_defaults(dict(date=date(2026, 8, 3), symbol="600519", kind="buy", shares=100.0,
+                                                  price=1400.0), costs=COSTS), root / store.TRADES_PATH)
+    at = _follow(root, "records")
+    assert at.multiselect(key="journal_filter_symbols").value == ["000333"]
+    assert "筛出 1 / 2 条" in _captions(at), _captions(at)
+    assert any("000333" in t.value and "清除筛选" in t.value for t in at.toast), [t.value for t in at.toast]
+    assert _form(at)[0] == "", "只是去看记录，上面的表单不该跟着动"
+    at = at.button(key="journal_filter_clear").click().run()
+    assert "筛出" not in _captions(at), "清除之后又被筛回来了"
+
+
+@pytest.mark.parametrize("why, symbol", [("records", "999999"), ("stop", ""), ("别的", "000333")],
+                         ids=["账上没有这只", "没带代码", "不认识的来由"])
+def test_a_link_that_does_not_fit_the_ledger_changes_nothing_harmful(root, why, symbol):
+    _trade(root, "buy", 1000.0, date(2026, 8, 3))
+    at = _follow(root, why, symbol)
+    assert _form(at)[0] == "" and at.multiselect(key="journal_filter_symbols").value == []
+
+
+def test_coming_from_the_chart_does_not_bring_back_an_old_note(root):
+    _calendar(root, FRI, date(2026, 8, 31))
+    _signal(root, FRI)
+    at = _record(root)
+    assert _note(at)
+    at.session_state["journal_prefill"] = {"symbol": "000333", "why": "chart"}
+    at = at.run()
+    assert _form(at)[:3] == ("000333", "buy", TODAY)
+    assert not _note(at), "这次是从图上过来的，说明却还写着按信号预填"

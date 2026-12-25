@@ -309,8 +309,7 @@ def _holding_notices(ledger: mine_ui.Ledger | None) -> None:
                          guide.STOP_LEDGER_LINK, ":material/account_balance_wallet:")])
         return
     held = [h for h in ledger.held if h.stop]
-    ui.notice_card(stops_ui.notice_rows(held, breach_link=stops_ui.HOLDINGS_LINK,
-                                        behind=guide.STOP_PRICES_BEHIND))
+    ui.notice_card(stops_ui.notice_rows(held, behind=guide.STOP_PRICES_BEHIND))
 
 
 TREND_WINDOWS = ((20, "above20", "n20"), (60, "above60", "n60"), (200, "above200", "n200"))

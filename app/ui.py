@@ -230,7 +230,8 @@ def market_store() -> MarketStore:
 
 
 PageLink = tuple[str, str, str]  # 页面键、链接文字、图标
-NoticeRow = tuple[str, str, str, str]  # 提示的 HTML，后面三项同 PageLink
+# 提示的 HTML，后面三项同 PageLink，最后可以再带一份网址参数
+NoticeRow = tuple[str, str, str, str] | tuple[str, str, str, str, dict]
 
 
 def notice_card(rows: Sequence[NoticeRow]) -> None:
@@ -241,11 +242,11 @@ def notice_card(rows: Sequence[NoticeRow]) -> None:
             notice_row(*row)
 
 
-def notice_row(html: str, page: str, label: str, icon: str) -> None:
+def notice_row(html: str, page: str, label: str, icon: str, query: dict | None = None) -> None:
     body, action = st.columns([4, 1], vertical_alignment="center")
     body.html(html)
     with action.container(horizontal=True, horizontal_alignment="right"):
-        st.page_link(page_ref(page), label=label, icon=icon)
+        st.page_link(page_ref(page), label=label, icon=icon, query_params=query)
 
 
 def resolve(path_str: str) -> Path:
