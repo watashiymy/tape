@@ -241,12 +241,6 @@ def test_a_corrupt_cache_file_leaves_the_price_blank_instead_of_crashing(tmp_pat
     assert list(table["最新价"]) == list(table["价格日期"]) == [fmt.MISSING]
 
 
-def test_scan_table_marks_symbols_that_are_already_in_the_pool():
-    df = pd.DataFrame({"symbol": ["600519", "000333"], "name": ["贵州茅台", "美的集团"]})
-    table = pool.scan_table(df, ("000333",))
-    assert list(table[pool.ADD_COLUMN]) == [pool.ADD_LABEL, pool.IN_POOL_LABEL]
-
-
 def test_fetching_falls_back_to_the_previous_trading_day(fake_provider, monkeypatch, tmp_path):
     calls: list[date] = []
 
@@ -571,58 +565,6 @@ def _scan_csv(tmp_path: Path, rows: str) -> Path:
     return path
 
 
-def test_the_scan_table_gets_a_plus_button_per_row(tmp_path):
-    _config(tmp_path, ("600519",))
-    _scan_csv(tmp_path,
-              "2026-08-27,000333,美的集团,ma_cross,72.5,3.1,1200000000,2.4\n"
-              "2026-08-27,600519,贵州茅台,ma_cross,1600.0,1.2,3400000000,1.8\n")
-    at = _at(tmp_path, SIGNALS_PAGE)
-
-    assert not at.exception, at.exception
-    table = _table(at)
-    assert list(table[pool.ADD_COLUMN]) == [pool.ADD_LABEL, pool.IN_POOL_LABEL], \
-        "已在池中的行必须显示禁用态文案，不能给个能点的 ＋"
-
-
-def test_clicking_plus_in_the_scan_table_adds_the_symbol(tmp_path):
-    path = _config(tmp_path, ("600519",))
-    _scan_csv(tmp_path,
-              "2026-08-27,000333,美的集团,ma_cross,72.5,3.1,1200000000,2.4\n")
-    at = _at(tmp_path, SIGNALS_PAGE)
-
-    at = click_row_button(at, pool.ADD_COLUMN, 0, pool.ADD_LABEL)
-
-    assert not at.exception, at.exception
-    assert load_settings(path).universe == ("600519", "000333")
-    assert any("000333" in t.value for t in at.get("toast")), \
-        [t.value for t in at.get("toast")]
-
-
-def test_clicking_the_already_in_pool_cell_changes_nothing(tmp_path):
-    path = _config(tmp_path, ("600519",))
-    _scan_csv(tmp_path,
-              "2026-08-27,600519,贵州茅台,ma_cross,1600.0,1.2,3400000000,1.8\n")
-    before = path.read_bytes()
-    at = _at(tmp_path, SIGNALS_PAGE)
-
-    at = click_row_button(at, pool.ADD_COLUMN, 0, pool.IN_POOL_LABEL)
-
-    assert not at.exception, at.exception
-    assert path.read_bytes() == before
-    assert "已在" in _texts(at), _texts(at)
-
-
-def test_the_scan_table_still_renders_without_a_config(tmp_path):
-    _scan_csv(tmp_path,
-              "2026-08-27,000333,美的集团,ma_cross,72.5,3.1,1200000000,2.4\n")
-    at = _at(tmp_path, SIGNALS_PAGE)
-
-    assert not at.exception, at.exception
-    table = _table(at)
-    assert list(table["symbol"]) == ["000333"]
-    assert pool.ADD_COLUMN not in table.columns
-
-
 def _break_the_write_check(monkeypatch) -> None:
     from quant import config_edit
 
@@ -644,22 +586,6 @@ def test_remove_reports_the_rollback_instead_of_crashing_the_page(tmp_path, monk
 
     assert not at.exception, at.exception
     assert path.read_bytes() == before, "复核失败必须回滚成原文件"
-    assert "回滚" in _errors(at), f"失败提示必须是留在页面上的 st.error：{_texts(at)}"
-
-
-def test_the_scan_plus_reports_the_rollback_instead_of_crashing_the_page(tmp_path,
-                                                                        monkeypatch):
-    path = _config(tmp_path, ("600519",))
-    _scan_csv(tmp_path,
-              "2026-08-27,000333,美的集团,ma_cross,72.5,3.1,1200000000,2.4\n")
-    before = path.read_bytes()
-    at = _at(tmp_path, SIGNALS_PAGE)
-    _break_the_write_check(monkeypatch)
-
-    at = click_row_button(at, pool.ADD_COLUMN, 0, pool.ADD_LABEL)
-
-    assert not at.exception, at.exception
-    assert path.read_bytes() == before
     assert "回滚" in _errors(at), f"失败提示必须是留在页面上的 st.error：{_texts(at)}"
 
 
@@ -703,14 +629,13 @@ def test_removing_a_symbol_leaves_settings_yaml_byte_identical(tmp_path):
     assert load_settings(path).universe == ("600519", "601318")
 
 
-def test_adding_from_the_scan_table_leaves_settings_yaml_byte_identical(tmp_path):
+def test_adding_from_the_signals_page_leaves_settings_yaml_byte_identical(tmp_path):
     path = _config(tmp_path, ("600519",))
     _scan_csv(tmp_path,
               "2026-08-27,000333,美的集团,ma_cross,72.5,3.1,1200000000,2.4\n")
     before = _sha256(path)
-    at = _at(tmp_path, SIGNALS_PAGE)
 
-    at = click_row_button(at, pool.ADD_COLUMN, 0, pool.ADD_LABEL)
+    at = _at(tmp_path, SIGNALS_PAGE).button(key="signals_add").click().run()
 
     assert not at.exception, at.exception
     assert _sha256(path) == before
@@ -782,7 +707,7 @@ def test_the_reference_documents_how_to_use_the_signal_pool():
                if ln.startswith("###") and "信号池" in ln]
     assert heading, "参考手册没有「信号池」这一节的标题"
     for point in (
-        "＋",
+        "「加入信号池」",
         "− 移除",
         guide_fact("pool_fetch"),
         "至少留 1 只",
@@ -799,60 +724,3 @@ def guide_fact(key: str) -> str:
     sys.modules["qd_guide_pool"] = mod
     spec.loader.exec_module(mod)
     return mod.FACTS[key]
-
-
-def _multi(at, label: str):
-    return next(m for m in at.get("multiselect") if m.label == label)
-
-
-def test_the_scan_table_offers_a_strategy_filter_when_there_is_more_than_one(tmp_path):
-    _config(tmp_path, ("600519",))
-    _scan_csv(tmp_path,
-              "2026-08-27,000333,美的集团,ma_cross,72.5,3.1,1200000000,2.4\n"
-              "2026-08-27,600036,招商银行,donchian,38.0,0.9,2200000000,1.6\n")
-    at = _at(tmp_path, SIGNALS_PAGE)
-    assert not at.exception, at.exception
-    assert _multi(at, "按策略筛"), "多策略时应有筛选控件"
-    assert _multi(at, "按策略筛").proto.placeholder == "不限", \
-        "不给的话浏览器里显示的是出厂的英文 Choose options"
-
-    one = tmp_path / "output" / "scan" / "2026-08-28.csv"
-    one.write_text(SCAN_HEADER + "2026-08-28,000333,美的集团,ma_cross,72.5,3.1,1.2e9,2.4\n",
-                   encoding="utf-8")
-    at2 = _at(tmp_path, SIGNALS_PAGE)
-    assert [m for m in at2.get("multiselect") if m.label == "按策略筛"] == [], \
-        "只有一个策略时不该出这个控件"
-
-
-def test_the_title_reports_how_many_rows_are_on_screen(tmp_path):
-    _config(tmp_path, ("600519",))
-    _scan_csv(tmp_path,
-              "2026-08-27,000333,美的集团,ma_cross,72.5,3.1,1200000000,2.4\n"
-              "2026-08-27,600036,招商银行,donchian,38.0,0.9,2200000000,1.6\n")
-    at = _at(tmp_path, SIGNALS_PAGE)
-    blob = " ".join(e.proto.body for e in at.get("html"))
-    assert "报出 2 只，共 2 条信号" in blob, blob[:400]
-
-
-def test_filtering_keeps_the_table_and_the_plus_buttons_on_the_same_rows(tmp_path):
-    cfg = _config(tmp_path, ("600519",))
-    _scan_csv(tmp_path,
-              "2026-08-27,000333,美的集团,ma_cross,72.5,3.1,1200000000,2.4\n"
-              "2026-08-27,600036,招商银行,donchian,38.0,0.9,2200000000,1.6\n"
-              "2026-08-27,601318,中国平安,donchian,45.0,1.5,1800000000,2.1\n")
-    at = _at(tmp_path, SIGNALS_PAGE)
-    _multi(at, "按策略筛").select("donchian").run()
-    assert not at.exception, at.exception
-
-    table = _table(at)
-    assert list(table["symbol"]) == ["600036", "601318"], \
-        f"筛选没生效: {list(table['symbol'])}"
-    assert "筛出 2 / 3 只" in " ".join(e.proto.body for e in at.get("html"))
-
-    # AppTest 不暴露 column_config 里的 args，只能真点一次：筛后第 0 行是 600036，筛前第 0 行是 000333。
-    at = click_row_button(at, pool.ADD_COLUMN, 0, pool.ADD_LABEL)
-    assert not at.exception, at.exception
-
-    got = load_settings(cfg).universe
-    assert "600036" in got, f"点了筛后第一行的 ＋，加进去的却不是它：{got}"
-    assert "000333" not in got, "加错票了——按钮拿的是筛选前的行序"

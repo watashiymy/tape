@@ -42,8 +42,10 @@ def _result(root) -> Path:
     return root / "output" / "scorecard.json"
 
 
-def _open(root) -> AppTest:
-    at = goto_page(AppTest.from_file(str(copy_app(root)), default_timeout=30).run(), "信号")
+def _open(root, view: str = "score") -> AppTest:
+    at = AppTest.from_file(str(copy_app(root)), default_timeout=30).run()
+    at.query_params["view"] = view
+    at = goto_page(at, "信号")
     assert not at.exception, at.exception
     return at
 
@@ -145,6 +147,15 @@ def test_a_failure_is_told_once_and_not_retried_until_something_changes(root, mo
     at.run()
     assert "这次没统计出来（OSError: disk full）" in _text(at)
     assert len(calls) == 1
+
+
+def test_counting_starts_while_another_list_is_on_screen(root):
+    _two_strategies(root)
+    _age(root)
+    at = _finish(root, _open(root, view="scan"))
+    assert _metrics(at) == {}, "这时看的是扫描清单"
+    assert outcome.load(_result(root)), "打开这一页就该在后台算上，点到成绩单时不用等"
+    assert _metrics(_open(root))["统计条数"] == "2"
 
 
 def test_no_scan_yet(root):

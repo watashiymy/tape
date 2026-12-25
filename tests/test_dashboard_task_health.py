@@ -28,8 +28,8 @@ def _page(tmp_path, title: str) -> AppTest:
     return goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run(), title)
 
 
-@pytest.mark.parametrize("page,job", [("任务控制台", "market_scan"), ("信号", "market_scan"),
-                                      ("回测报告", "backtest"), ("市场概览", "market_breadth")])
+@pytest.mark.parametrize("page,job", [("任务控制台", "market_scan"), ("回测报告", "backtest"),
+                                      ("市场概览", "market_breadth")])
 def test_a_run_without_progress_says_so_wherever_its_progress_is_shown(tmp_path, page, job):
     _quiet_run(tmp_path, job, 7.2)
     at = _page(tmp_path, page)
@@ -39,9 +39,9 @@ def test_a_run_without_progress_says_so_wherever_its_progress_is_shown(tmp_path,
     assert not [c.value for c in at.main.caption if "预计剩余" in c.value], "卡住了还报剩余时间，自相矛盾"
 
 
-@pytest.mark.parametrize("page", ["任务控制台", "信号"])
-def test_a_healthy_run_shows_no_such_note(tmp_path, page):
-    _quiet_run(tmp_path, "market_scan", 2)
+@pytest.mark.parametrize("page,job", [("任务控制台", "market_scan"), ("回测报告", "backtest")])
+def test_a_healthy_run_shows_no_such_note(tmp_path, page, job):
+    _quiet_run(tmp_path, job, 2)
     at = _page(tmp_path, page)
     assert not at.exception, at.exception
     assert not [n for n in _notices(at) if "没有新进展" in n]

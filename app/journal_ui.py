@@ -81,13 +81,6 @@ CLEAR_KEY = "journal_clear_form"
 FROM_CHART, FROM_STOP, MISSED_BUY, LOOK_UP = "chart", "stop", "missed", "records"
 WHY_PARAM, SYMBOL_PARAM = "why", "symbol"
 
-RECORD_COLUMN = "记账"
-RECORD_LABEL = "＋ 记一笔"
-SIGNAL_CLICK_KEY = "journal_signal_record_click"
-SCAN_CLICK_KEY = "journal_scan_record_click"
-RECORD_HELP = ("按这一行预填一笔交易（代码/名称/日期/方向/来源，卖出的还有股数）并跳到「记账」页。"
-               "**不预填成交价**：信号那天的收盘价不是你的成交价。")
-
 DELETE_COLUMN = "删除"
 DELETE_LABEL = ":material/delete:"
 DELETE_WIDTH = 48
@@ -169,29 +162,6 @@ def prefills(signals: pd.DataFrame, names: Mapping[str, str] | None = None
             "source": strategy if strategy in schema.SOURCES else "other",
         })
     return tuple(out)
-
-
-def record_table(df: pd.DataFrame) -> pd.DataFrame:
-    out = df.copy()
-    out[RECORD_COLUMN] = [RECORD_LABEL] * len(df)
-    return out
-
-
-def record_column(rows: Sequence[Mapping], click_key: str):
-    """rows 必须与这一轮画出来的表逐行对应：点击只带行号，对不上就会预填成另一笔。"""
-    return st.column_config.ButtonColumn(
-        RECORD_COLUMN, on_click=on_record, args=(tuple(rows), click_key),
-        key=click_key, help=RECORD_HELP)
-
-
-def on_record(rows: Sequence[Mapping], click_key: str) -> None:
-    click = st.session_state.get(click_key)
-    if click is None:
-        return
-    row = int(click["row"])
-    if not 0 <= row < len(rows):
-        return
-    request_entry(rows[row])
 
 
 def request_entry(prefill: Mapping) -> None:

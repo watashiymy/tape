@@ -53,6 +53,15 @@ _TASKS: dict[Path, _Task] = {}
 _LOCK = threading.Lock()
 
 
+def warm() -> None:
+    """打开「信号」页就在后台先算上，点到「成绩单」时不用等。"""
+    if any(scan_meta.is_day(p) for p in (ui.OUTPUT / "scan").glob("*.csv")):
+        try:
+            _look(load_settings(ui.CONFIG_PATH).scan.min_avg_amount)
+        except pool.CONFIG_ERRORS:
+            pass
+
+
 def section() -> None:
     scan_dir = ui.OUTPUT / "scan"
     if not any(scan_meta.is_day(p) for p in scan_dir.glob("*.csv")):

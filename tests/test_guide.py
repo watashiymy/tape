@@ -466,11 +466,12 @@ def test_trades_hint_explains_the_empty_pnl_column():
 EMPTY_KINDS = ("backtest", "signal", "scan")
 
 
-@pytest.mark.parametrize("kind", EMPTY_KINDS)
-def test_empty_states_guide_instead_of_just_reporting(kind):
+@pytest.mark.parametrize("kind, button", [("backtest", guide.CONSOLE_START["backtest"]), ("signal", "更新"),
+                                          ("scan", "更新"), ("kline", "更新")])
+def test_empty_states_guide_instead_of_just_reporting(kind, button):
     text = guide.EMPTY_STATES[kind]
-    assert "开始" in text, f"{kind} 的空态没指路到「开始」按钮"
-    assert "scripts/" not in text, f"{kind} 的空态不该再给命令行（实现细节，参考手册有）"
+    assert f"「{button}」" in text, f"{kind} 的空态没说点哪个按钮：{text}"
+    assert "「开始」" not in text, f"{kind} 的空态还在引一个不存在的按钮：{text}"
 
 
 @pytest.mark.parametrize("kind, facts", [("backtest", ("backtest_seconds", "universe_n")),
@@ -483,13 +484,13 @@ def test_empty_states_only_point_the_way_and_leave_the_numbers_to_the_button(kin
     assert len(text) < 60, f"{kind} 的空态太长（{len(text)} 字）：{text}"
 
 
-@pytest.mark.parametrize("job, facts", [("backtest", ("backtest_seconds", "universe_n")),
-                                        ("daily_signal", ("data_ready",)),
-                                        ("market_scan", ("scan_pool", "scan_minutes", "scan_cold"))])
-def test_the_button_hover_carries_what_the_empty_state_no_longer_says(job, facts):
-    text = guide.BAR_START_HELP[job]
-    for key in facts:
-        assert guide.FACTS[key] in text, f"{job} 按钮的悬停说明里缺 {key}：{text}"
+def test_the_button_hover_carries_what_the_empty_state_no_longer_says():
+    for name, text, facts in (
+            ("回测条", guide.BAR_START_HELP["backtest"], ("backtest_seconds", "universe_n")),
+            ("控制台·信号跟踪", guide.CONSOLE_START_HELP["daily_signal"], ("data_ready",)),
+            ("控制台·扫描", guide.CONSOLE_START_HELP["market_scan"], ("scan_pool", "scan_minutes", "scan_cold"))):
+        for key in facts:
+            assert guide.FACTS[key] in text, f"{name} 按钮的悬停说明里缺 {key}：{text}"
 
 
 def test_the_scan_empty_state_still_warns_before_a_full_run():
@@ -501,33 +502,9 @@ def test_empty_states_cover_exactly_the_known_kinds():
     assert set(guide.EMPTY_STATES) == {*EMPTY_KINDS, "kline"}
 
 
-@pytest.mark.parametrize("kind, job", [("backtest", "backtest"), ("signal", "daily_signal"),
-                                       ("scan", "market_scan")])
-def test_empty_states_quote_the_button_that_is_really_on_the_page(kind, job):
-    text = guide.EMPTY_STATES[kind]
-    assert f"「{guide.CONSOLE_START[job]}」" in text, text
-    assert "「开始」" not in text, f"{kind} 的空态还在引一个不存在的按钮: {text}"
-
-
-def test_the_scan_empty_state_says_the_button_is_at_the_top_of_the_page():
-    assert "页顶" in guide.EMPTY_STATES["scan"], guide.EMPTY_STATES["scan"]
-
-
-def test_every_bar_button_has_its_hover_help():
-    assert set(guide.BAR_START_HELP) == set(guide.CONSOLE_START)
-
-
-@pytest.mark.parametrize("name", sorted(guide.BAR_START_HELP))
-def test_bar_help_says_default_settings_and_where_to_change_them(name):
-    text = guide.BAR_START_HELP[name]
+def test_bar_help_says_default_settings_and_where_to_change_them():
+    text = guide.BAR_START_HELP["backtest"]
     assert "默认" in text and "「任务控制台」" in text, text
-
-
-def test_bar_help_carries_the_measured_durations():
-    scan = guide.BAR_START_HELP["market_scan"]
-    assert guide.FACTS["scan_pool"] in scan and guide.FACTS["scan_minutes"] in scan
-    assert guide.FACTS["scan_cold"] in scan, "第一次要久得多——只说前半截会让人守着等十八分钟"
-    assert guide.FACTS["backtest_seconds"] in guide.BAR_START_HELP["backtest"]
 
 
 def test_journal_table_hint_keeps_the_one_thing_people_get_wrong():
@@ -660,7 +637,7 @@ def test_no_copy_still_quotes_a_button_called_just_start():
 
 
 def test_scan_help_admits_the_first_run_takes_much_longer():
-    for text in (guide.JOB_HELP["market_scan"], guide.BAR_START_HELP["market_scan"]):
+    for text in (guide.JOB_HELP["market_scan"], guide.CONSOLE_START_HELP["market_scan"]):
         assert "第一次" in text and guide.FACTS["scan_cold"] in text, text
 
 
@@ -730,7 +707,7 @@ def _user_copy() -> dict[str, str]:
     out |= {f"empty:{k}": v for k, v in guide.EMPTY_STATES.items()}
     for name in dir(guide):
         if not name.startswith(("JOURNAL_", "POOL_", "CONSOLE_", "PIPELINE_", "HOME_", "BAR_",
-                                "RUNS_")):
+                                "RUNS_", "SIGNALS_", "SCAN_", "KLINE_")):
             continue
         value = getattr(guide, name)
         if isinstance(value, str):

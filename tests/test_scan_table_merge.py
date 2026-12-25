@@ -1,12 +1,11 @@
 import pandas as pd
-import pytest
 from streamlit.testing.v1 import AppTest
 
 from quant.config import load_settings
 from quant.journal import schema, store
 from quant.report import fmt
 from tests.conftest import app_module, click_row_button, copy_app, goto_page
-from tests.test_kline_page import DAYS, LAST, _bars, _config, _picked, _scan, _signals
+from tests.test_kline_page import DAYS, _bars, _config, _picked, _scan
 from tests.test_kline_page import _open as open_page
 
 DAY = "2026-05-08"
@@ -30,17 +29,6 @@ def _open(tmp_path) -> AppTest:
     at = goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run(), "信号")
     assert not at.exception, at.exception
     return at
-
-
-def _pick(at: AppTest, *strategies: str) -> AppTest:
-    at = at.multiselect(key="scan_filter_strategies").set_value(list(strategies)).run()
-    assert not at.exception, at.exception
-    return at
-
-
-def _table(at: AppTest) -> pd.DataFrame:
-    value = at.get("dataframe")[0].value
-    return getattr(value, "data", value)
 
 
 def test_one_row_per_stock_with_strategies_in_a_fixed_order():
@@ -73,73 +61,6 @@ def test_names_are_added_next_to_the_code():
     assert out["name"].tolist() == ["贵州茅台"]
 
 
-def test_page_counts_stocks_and_signals(tmp_path):
-    at = _open(tmp_path)
-    assert _table(at)["symbol"].tolist() == ["000333", "600036", "000651"]
-    assert "报出 3 只，共 4 条信号" in " ".join(e.proto.body for e in at.get("html"))
-
-
-def test_the_filter_sits_under_the_scan_title(tmp_path):
-    at = _open(tmp_path)
-    order = []
-
-    def walk(node):
-        for child in getattr(node, "children", {}).values():
-            body = getattr(getattr(child, "proto", None), "body", "")
-            if isinstance(body, str) and 'class="qd-section"' in body and "只，共" in body:
-                order.append("title")
-            if getattr(child, "key", None) == "scan_filter_strategies":
-                order.append("filter")
-            if child is at.get("dataframe")[0]:
-                order.append("table")
-            walk(child)
-    walk(at.main)
-    assert order == ["title", "filter", "table"], order
-
-
-def test_every_row_button_agrees_after_merging_and_filtering(tmp_path):
-    at = _pick(_open(tmp_path), "donchian")
-    assert _table(at)["symbol"].tolist() == ["000333", "000651"]
-    link, pool = app_module("chart_link"), app_module("pool")
-    journal = app_module("journal_ui")
-
-    assert click_row_button(_pick(_open(tmp_path), "donchian"), pool.ADD_COLUMN, 1,
-                            pool.ADD_LABEL).exception == []
-    assert "000651" in load_settings(tmp_path / "config" / "settings.yaml").universe
-
-    chart = click_row_button(_pick(_open(tmp_path), "donchian"), link.COLUMN, 1, link.LABEL)
-    assert "000651" in chart.query_params["symbol"]
-
-    entry = click_row_button(_pick(_open(tmp_path), "donchian"), journal.RECORD_COLUMN, 1,
-                             journal.RECORD_LABEL)
-    assert not entry.exception, entry.exception
-    assert any("唐奇安通道突破" in i.value and DAY in i.value for i in entry.caption), \
-        [i.value for i in entry.caption]
-
-
-def test_the_recorded_source_is_the_first_strategy_or_the_filtered_one(tmp_path):
-    def source(at) -> str:
-        journal = app_module("journal_ui")
-        at = click_row_button(at, journal.RECORD_COLUMN, 0, journal.RECORD_LABEL)
-        assert not at.exception, at.exception
-        return " ".join(i.value for i in at.caption)
-    assert "双均线交叉" in source(_open(tmp_path))
-    assert "唐奇安通道突破" in source(_pick(_open(tmp_path), "donchian"))
-
-
-def test_buy_and_sell_are_colored_like_the_chart(tmp_path):
-    _config(tmp_path)
-    _signals(tmp_path, f"{DAY},600519,ma_cross,BUY,10\n{DAY},600036,ma_cross,SELL,10\n",
-             pd.Timestamp(DAY))
-    at = goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run(), "信号")
-    assert not at.exception, at.exception
-    styler = fmt.direction_styler(_table(at), app_module("ui").SIGNAL_COLOR_COLUMNS)
-    styler._compute()
-    column = styler.data.columns.get_loc("action")
-    assert dict(styler.ctx[(0, column)]) == {"color": fmt.UP}
-    assert dict(styler.ctx[(1, column)]) == {"color": fmt.DOWN}
-
-
 def test_the_console_shows_the_same_merged_table(tmp_path, monkeypatch):
     _open(tmp_path)
     console = app_module("pages_console")
@@ -151,32 +72,17 @@ def test_the_console_shows_the_same_merged_table(tmp_path, monkeypatch):
     assert drawn[0]["amount"].tolist() == [12.0, 9.0, 105.0]
 
 
-@pytest.mark.parametrize("table", ["signal", "history", "scan", "holdings"])
-def test_the_chart_button_opens_that_row(tmp_path, table):
+def test_the_chart_button_in_the_holdings_table_opens_that_row(tmp_path):
     _config(tmp_path)
     _bars(tmp_path, "600519", "000333", "600036")
-    day = f"{LAST:%Y-%m-%d}"
-    page, nth = "信号", 0
-    if table == "signal":
-        _signals(tmp_path, f"{day},600519,ma_cross,BUY,10\n{day},600036,donchian,SELL,10\n")
-    elif table == "history":
-        nth = 1
-        for stock, on in (("600519", DAYS[-1]), ("000333", DAYS[-2]), ("600036", DAYS[-3])):
-            _signals(tmp_path, f"{on:%Y-%m-%d},{stock},ma_cross,BUY,10\n", on)
-    elif table == "scan":
-        _scan(tmp_path, f"{day},000333,美的集团,ma_cross,10,1,1.2e9,2\n"
-                        f"{day},000333,美的集团,donchian,10,1,1.2e9,2\n"
-                        f"{day},600036,招商银行,ma_cross,10,1,2.2e9,2\n")
-    else:
-        page = "持仓与盈亏"
-        costs = load_settings(tmp_path / "config" / "settings.yaml").costs
-        for stock in ("600519", "600036", "000333"):
-            store.append_trade(schema.apply_defaults(
-                dict(date=DAYS[-1].date(), symbol=stock, kind="buy", shares=100.0, price=10.0,
-                     source="discretionary"), costs=costs), tmp_path / store.TRADES_PATH)
-    at = open_page(tmp_path, page)
+    costs = load_settings(tmp_path / "config" / "settings.yaml").costs
+    for stock in ("600519", "600036", "000333"):
+        store.append_trade(schema.apply_defaults(
+            dict(date=DAYS[-1].date(), symbol=stock, kind="buy", shares=100.0, price=10.0,
+                 source="discretionary"), costs=costs), tmp_path / store.TRADES_PATH)
+    at = open_page(tmp_path, "持仓与盈亏")
     link = app_module("chart_link")
-    at = click_row_button(at, link.COLUMN, 1, link.LABEL, dataframe=nth)
+    at = click_row_button(at, link.COLUMN, 1, link.LABEL)
     assert not at.exception, at.exception
     assert _picked(at) == "600036"
     assert at.query_params["symbol"] in ("600036", ["600036"])

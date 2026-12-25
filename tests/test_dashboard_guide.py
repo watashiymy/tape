@@ -32,7 +32,6 @@ _THEME_SPEC = importlib.util.spec_from_file_location("qd_theme_ui", ROOT / "app"
 theme = importlib.util.module_from_spec(_THEME_SPEC)
 _THEME_SPEC.loader.exec_module(theme)
 
-SCAN_HEADER = "date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"
 TRADES_HEADER = "symbol,action,date,price,shares,commission,stamp,pnl,holding_days\n"
 
 
@@ -254,14 +253,13 @@ def test_each_card_title_carries_its_own_job_help(tmp_path, corrupt):
         assert want in _card_section(at, name), name
 
 
-def test_control_bar_pages_have_no_help_dot_or_popover(tmp_path):
-    for page in ("回测报告", "信号"):
-        at = _page(tmp_path, page)
-        assert at.get("popover") == [], f"{page} 的任务条不该有弹出框"
-        strips = [h for h in _htmls(at) if 'class="qd-strip"' in h]
-        assert strips, f"{page} 页没找到任务条那几行，这条测试在空跑"
-        blocks = strips + [h for h in _htmls(at) if 'class="qd-section"' in h]
-        assert not [b for b in blocks if "qd-help-dot" in b], f"{page} 的任务条不该有帮助圆点"
+def test_the_control_bar_has_no_help_dot_or_popover(tmp_path):
+    at = _page(tmp_path, "回测报告")
+    assert at.get("popover") == [], "任务条不该有弹出框"
+    strips = [h for h in _htmls(at) if 'class="qd-strip"' in h]
+    assert strips, "没找到任务条，这条测试在空跑"
+    blocks = strips + [h for h in _htmls(at) if 'class="qd-section"' in h]
+    assert not [b for b in blocks if "qd-help-dot" in b], "任务条不该有帮助圆点"
 
 
 def test_every_param_widget_carries_its_tooltip(tmp_path):
@@ -311,28 +309,14 @@ def test_skipped_table_has_its_own_hint(tmp_path):
     assert guide.TABLE_HINTS["skipped"] not in _hint_texts(at)
 
 
-def test_scan_table_has_the_volume_ratio_hint(tmp_path):
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-25.csv").write_text(
-        SCAN_HEADER + "2026-08-25,000020,深华发A,ma_cross,11.74,-5.09,2.9e8,4.22\n",
-        encoding="utf-8")
-    at = _page(tmp_path, "信号")
-    head = _section_with_hint(at, "全市场扫描")
-    assert theme.help_dot(guide.TABLE_HINTS["scan"]) in head
-    assert head.index("qd-help-dot") < head.index("qd-section-pill"), "圆点紧跟标题，在范围徽标之前"
-    assert guide.TABLE_HINTS["scan"] not in _hint_texts(at)
-
-
 def test_signal_table_has_its_own_hint(tmp_path):
     sig = tmp_path / "output" / "signals"
     sig.mkdir(parents=True)
     (sig / "2026-08-25.csv").write_text(
         "date,symbol,strategy,action,close\n2026-08-25,000333,ma_cross,buy,10.0\n",
         encoding="utf-8")
-    at = _page(tmp_path, "信号")
-    assert theme.help_dot(guide.TABLE_HINTS["signal"]) in _section_with_hint(at, "最新信号")
-    assert guide.TABLE_HINTS["signal"] not in _hint_texts(at)
+    [head] = [h for h in _htmls(_page(tmp_path, "信号")) if h.startswith('<div class="qd-list-head')]
+    assert theme.help_dot(guide.TABLE_HINTS["signal"]) in head
 
 
 def test_runs_overview_gets_a_short_help_line_above_it(tmp_path):
@@ -365,22 +349,6 @@ def test_kline_empty_state_says_where_bars_come_from(tmp_path):
     at = _page(tmp_path, "个股K线")
     infos = [i.value for i in at.main.info]
     assert guide.EMPTY_STATES["kline"] in infos, infos
-
-
-def test_signal_empty_state_points_at_the_button_that_knows_the_close_time(tmp_path):
-    at = _page(tmp_path, "信号")
-    infos = [i.value for i in at.main.info]
-    assert guide.EMPTY_STATES["signal"] in infos, infos
-    assert not any(guide.FACTS["data_ready"] in i for i in infos), infos
-    assert guide.FACTS["data_ready"] in at.button("bar_start_daily_signal").proto.help
-
-
-def test_scan_start_button_warns_how_long_a_full_run_takes(tmp_path):
-    at = _page(tmp_path, "信号")
-    infos = [i.value for i in at.main.info]
-    assert guide.EMPTY_STATES["scan"] in infos, infos
-    tip = at.button("bar_start_market_scan").proto.help
-    assert guide.FACTS["scan_minutes"] in tip and guide.FACTS["scan_cold"] in tip, tip
 
 
 def test_empty_states_are_not_hardcoded_in_the_dashboard(tmp_path):

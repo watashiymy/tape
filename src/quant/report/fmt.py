@@ -268,7 +268,7 @@ def scan_column_config() -> dict:
         "strategy": column_config.TextColumn("策略", width=262),  # 三个策略并列正好放得下
         "close": column_config.NumberColumn("收盘价", format="%.2f", alignment="right"),
         "pct_chg": column_config.NumberColumn(
-            "涨跌幅%", format="%+.2f%%", alignment="right",
+            "涨跌幅", format="%+.2f%%", alignment="right",
             help="当日涨跌幅（已是百分点）。机械信号里它的参考价值低于放量倍数。"),
         "amount": column_config.NumberColumn(
             "成交额", format="%.2f 亿", alignment="right",

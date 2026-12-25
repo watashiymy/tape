@@ -193,6 +193,26 @@ def click_row_button(at: AppTest, column: str, row: int, label: str,
     return at._run(widget_state=states)
 
 
+def select_in_table(at: AppTest, *, rows=(), columns=(), cells=(), dataframe: int = 0,
+                    click: str | None = None) -> AppTest:
+    """AppTest 没有 st.dataframe 的选行，只能照前端的格式塞一条 WidgetState。真的浏览器这样发：
+    点格子时 rows 还是原来那行、cells 是新的；点最左边的圆圈时反过来；点表头时另外多一个 columns。
+    点别的按钮时，前端会把表格现在的选中情况一起带上，用 click 来测。
+    """
+    element = at.get("dataframe")[dataframe]
+    assert element.proto.id, f"第 {dataframe} 张表不能选（proto.id 为空）"
+    states = at._tree.get_widget_states()
+    if click is not None:
+        pressed: WidgetState = states.widgets.add()
+        pressed.id = at.button(key=click).id
+        pressed.trigger_value = True
+    state: WidgetState = states.widgets.add()
+    state.id = element.proto.id
+    state.string_value = json.dumps({"selection": {
+        "rows": [*rows], "columns": [*columns], "cells": [list(c) for c in cells]}})
+    return at._run(widget_state=states)
+
+
 def edit_table(at: AppTest, edits: dict[int, dict], *, dataframe: int = 0,
                click: str | None = None) -> AppTest:
     """AppTest 不认识 data_editor，下一次 run() 不会带上它的状态：要按的按钮必须用 click 在同一次注入里按，

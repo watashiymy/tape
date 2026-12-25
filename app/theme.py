@@ -140,6 +140,17 @@ CSS = f"""@import url("{FONT_IMPORT}");
   font-variant-numeric: tabular-nums;
   font-size: 0.95rem;
 }}
+.qd-list-head {{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.6rem;
+  min-height: 1.8rem;
+  font-family: var(--qd-sans);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--qd-muted);
+}}
 .qd-pager {{
   font-family: var(--qd-sans);
   font-size: 0.86rem;
@@ -664,8 +675,13 @@ def section(title: str, pill_html: str = "", *, help: str = "", help_align: str 
     return f'<div class="qd-section">{_esc(title)}{dot}{right}</div>'
 
 
-def quote(name: str, code: str, price: str, change: str, color: str | None, pill_html: str = "",
-          *, help: str = "") -> str:
+def list_head(text: str, pill_html: str = "", *, help: str = "") -> str:
+    dot = help_dot(help) if help else ""
+    return f'<div class="qd-list-head"><span>{_esc(text)}{dot}</span>{pill_html}</div>'
+
+
+def quote(name: str, code: str, price: str = "", change: str = "", color: str | None = None,
+          pill_html: str = "", *, help: str = "") -> str:
     if color is not None and color not in _INLINE_COLORS:
         raise ValueError(f"内联色值必须来自色板，收到 {color!r}")
     style = f' style="color: {color}"' if color is not None else ""

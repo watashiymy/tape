@@ -17,13 +17,9 @@ from quant.report import fmt
 from quant.universe import add_symbol, remove_symbol, validate_symbol
 
 ACTION_COLUMN = "操作"
-ADD_COLUMN = "信号池"
 REMOVE_LABEL = "− 移除"
-ADD_LABEL = "＋ 加入"
-IN_POOL_LABEL = "✓ 已在池中"
 
 REMOVE_CLICK_KEY = "universe_remove_click"
-ADD_CLICK_KEY = "scan_add_click"
 
 LOAD_BUTTON_KEY = "universe_load_pool"
 ADD_BUTTON_KEY = "universe_add"
@@ -123,14 +119,6 @@ def pool_table(symbols: Sequence[str], names: dict[str, str],
     })
 
 
-def scan_table(df: pd.DataFrame, in_pool: Iterable[str]) -> pd.DataFrame:
-    pool = set(in_pool)
-    out = df.copy()
-    out[ADD_COLUMN] = [IN_POOL_LABEL if str(s) in pool else ADD_LABEL
-                       for s in df["symbol"]]
-    return out
-
-
 def flash(level: str, text: str) -> None:
     """留到下一轮再显示：「信号池」页加完票会 st.rerun()，当场画的提示会丢。"""
     st.session_state[FLASH_KEY] = (level, text)
@@ -167,14 +155,3 @@ def on_remove(symbols: Sequence[str], config_path: str | Path) -> None:
         flash("ok", remove(symbol, config_path=config_path))
     except WRITE_ERRORS as e:
         flash("error", f"移除 {symbol} 失败：{e}")
-
-
-def on_add(symbols: Sequence[str], config_path: str | Path,
-           allowed: Iterable[str]) -> None:
-    symbol = _clicked_symbol(ADD_CLICK_KEY, symbols)
-    if symbol is None:
-        return
-    try:
-        flash("ok", add(symbol, config_path=config_path, allowed=allowed))
-    except WRITE_ERRORS as e:
-        flash("error", f"加入 {symbol} 失败：{e}")

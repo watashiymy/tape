@@ -45,6 +45,9 @@
     position: absolute; z-index: 4; right: 84px; bottom: 40px; padding: 3px 10px;
     color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 4px;
   }
+  @media (max-width: 440px) {
+    .extra, #ranges, #legend button b { display: none; }
+  }
   #note { font: 13px/1.6 -apple-system, "PingFang SC", sans-serif; color: var(--muted); }
   #note:not(:empty) { padding: 8px 12px; }
 </style>

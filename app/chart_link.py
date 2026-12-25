@@ -20,16 +20,11 @@ COLUMN = "K线"
 LABEL = "看图"
 HELP = "打开「个股K线」看这只票。"
 
-SCAN_CLICK_KEY = "scan_chart_click"
-SIGNAL_CLICK_KEY = "signal_chart_click"
-HISTORY_CLICK_KEY = "history_chart_click"
 POSITIONS_CLICK_KEY = "positions_chart_click"
 TRADES_CLICK_KEY = "trades_chart_click"
 JUMP_KEY = "chart_jump"
 LIST_KEY = "chart_list"
-LIST_NAMES = {SCAN_CLICK_KEY: "全市场扫描", SIGNAL_CLICK_KEY: "最新信号",
-              HISTORY_CLICK_KEY: "历史信号", POSITIONS_CLICK_KEY: "当前持仓",
-              TRADES_CLICK_KEY: "回测成交"}
+LIST_NAMES = {POSITIONS_CLICK_KEY: "当前持仓", TRADES_CLICK_KEY: "回测成交"}
 
 
 @dataclass(frozen=True)
@@ -69,14 +64,19 @@ def _on_click(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping
         return
     row = int(click["row"])
     if 0 <= row < len(symbols):
-        st.session_state[JUMP_KEY] = {SYMBOL_PARAM: symbols[row]} | ({DAY_PARAM: days[row]} if days else {})
-        if run:
-            st.session_state[RUN_KEY] = run
-        # 同一只票有几行时，点的那一行说了算，别的票取第一行。
-        by_symbol = {str(p["symbol"]): p for p in (*reversed(prefills), *prefills[row:row + 1])}
-        st.session_state[LIST_KEY] = Clicked(LIST_NAMES[click_key], tuple(dict.fromkeys(symbols)),
-                                             by_symbol, run)
-        st.session_state.pop(FOLLOWED_KEY, None)
+        open_chart(LIST_NAMES[click_key], symbols, row, prefills=prefills, days=days, run=run)
+
+
+def open_chart(title: str, symbols: Sequence[str], row: int, *, prefills: Sequence[Mapping] = (),
+               days: Sequence[str] = (), run: str = "") -> None:
+    """去「个股K线」看第 row 只，在那里接着翻的也是 symbols。参数的含义同 column()。"""
+    st.session_state[JUMP_KEY] = {SYMBOL_PARAM: symbols[row]} | ({DAY_PARAM: days[row]} if days else {})
+    if run:
+        st.session_state[RUN_KEY] = run
+    # 同一只票有几行时，点的那一行说了算，别的票取第一行。
+    by_symbol = {str(p["symbol"]): p for p in (*reversed(prefills), *prefills[row:row + 1])}
+    st.session_state[LIST_KEY] = Clicked(title, tuple(dict.fromkeys(symbols)), by_symbol, run)
+    st.session_state.pop(FOLLOWED_KEY, None)
 
 
 def clicked() -> Clicked:

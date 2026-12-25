@@ -10,8 +10,7 @@ import streamlit as st
 from streamlit.runtime.scriptrunner_utils.script_run_context import ScriptRunContext
 from streamlit.testing.v1 import AppTest
 
-from quant.runner import jobs, process, steps, view
-from quant.signal import scan_meta
+from quant.runner import jobs, process, view
 from tests.conftest import (app_module, copy_app, element_path, goto_page, path_to_element,
                             sits_on_the_right)
 
@@ -20,16 +19,12 @@ DASHBOARD = ROOT / "app" / "dashboard.py"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 REFERENCE = (ROOT / "docs" / "reference.md").read_text(encoding="utf-8")
 SOURCE = DASHBOARD.read_text(encoding="utf-8")
-# 前 20 行正好截到 [1800/3010]
-SCAN_LOG_HALFWAY = "\n".join((ROOT / "tests" / "fixtures" / "market_scan_sample.log")
-                             .read_text(encoding="utf-8").splitlines()[:20])
+# 前 14 行正好停在第一个策略开始算
+BACKTEST_LOG_HALFWAY = "\n".join((ROOT / "tests" / "fixtures" / "backtest_sample.log")
+                                 .read_text(encoding="utf-8").splitlines()[:14])
 
-PAGE_JOBS = {
-    "回测报告": ("backtest",),
-    "信号": ("daily_signal", "market_scan"),
-}
-READONLY_PAGES = list(PAGE_JOBS)
-ALL_PAGES = [*READONLY_PAGES, "任务控制台"]
+PAGE, JOB = "回测报告", "backtest"
+ALL_PAGES = [PAGE, "信号", "任务控制台"]
 
 
 def _page(tmp_path: Path, page: str) -> AppTest:
@@ -73,14 +68,6 @@ def _main_links(at: AppTest) -> list[str]:
 
 def _guide():
     return app_module("guide")
-
-
-def _signals(root: Path, day: str = "2026-08-24") -> None:
-    sig = root / "output" / "signals"
-    sig.mkdir(parents=True, exist_ok=True)
-    (sig / f"{day}.csv").write_text(
-        "symbol,date,strategy,action,close\n000333," + day + ",ma_cross,BUY,10.0\n",
-        encoding="utf-8")
 
 
 def _backtest_run(root: Path, name: str = "ma_cross_20260826_112606") -> None:
@@ -159,56 +146,27 @@ def test_page_title_is_not_stale():
         f"page_title 应取自 theme（别再写死版本号）: {titles}"
 
 
-@pytest.mark.parametrize("page", READONLY_PAGES)
-def test_each_readonly_page_has_a_status_bar_for_its_own_jobs(page, tmp_path):
-    at = _page(tmp_path, page)
+def test_only_the_backtest_page_has_a_bar(tmp_path):
+    assert _bar_keys(_page(tmp_path, PAGE)) == ["bar_start_backtest"]
+    assert _bar_keys(_page(tmp_path, "信号")) == [], "信号由右上角的「更新」来跑"
+
+
+def test_the_bar_is_there_even_with_no_results_yet(tmp_path):
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
-    assert sorted(_bar_keys(at)) == sorted(f"bar_start_{job}" for job in PAGE_JOBS[page]), \
-        _bar_keys(at)
-
-
-@pytest.mark.parametrize("page", READONLY_PAGES)
-def test_control_bar_renders_even_with_no_results_yet(page, tmp_path):
-    at = _page(tmp_path, page)
-    assert not at.exception, at.exception
-    assert at.info, "无产物时原有的提示不该消失"
-    for job in PAGE_JOBS[page]:
-        assert at.button(f"bar_start_{job}").disabled is False, job
-
-
-@pytest.mark.parametrize("page", READONLY_PAGES)
-def test_the_empty_state_names_the_button_that_is_really_on_the_bar(page, tmp_path):
-    at = _page(tmp_path, page)
+    start = at.button("bar_start_backtest")
+    assert start.disabled is False
     hints = " ".join(i.value for i in at.info)
-    for job in PAGE_JOBS[page]:
-        label = at.button(f"bar_start_{job}").label
-        assert f"「{label}」" in hints, f"空态没点名「{label}」: {hints}"
+    assert f"「{start.label}」" in hints, f"空态没点名「{start.label}」: {hints}"
 
 
-@pytest.mark.parametrize("page", READONLY_PAGES)
-def test_control_bar_shows_the_current_status(page, tmp_path):
-    job = PAGE_JOBS[page][0]
-    _fake_run(tmp_path, job, "failed", exit_code=3, log="Traceback\n")
-    at = _page(tmp_path, page)
+def test_control_bar_shows_the_current_status(tmp_path):
+    _fake_run(tmp_path, JOB, "failed", exit_code=3, log="Traceback\n")
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
     text = " ".join(_htmls(at))
-    assert jobs.JOBS[job].label in text and "退出码 3" in text, text
+    assert jobs.JOBS[JOB].label in text and "退出码 3" in text, text
     assert "qd-pill-failed" in text, text
-
-
-def test_the_bar_says_which_day_the_results_on_this_page_are_from(tmp_path):
-    _signals(tmp_path, "2026-08-24")
-    _fake_run(tmp_path, "daily_signal", "success", exit_code=0, log="已保存: x.csv\n")
-    at = _page(tmp_path, "信号")
-    assert not at.exception, at.exception
-    strips = [h for h in _htmls(at) if 'class="qd-strip"' in h]
-    assert len(strips) == 2, strips
-    signal = next(h for h in strips if "信号跟踪" in h)
-    said = steps.signal_status(tmp_path / "output" / "signals", None).text
-    assert "2026-08-24" in said and said in signal, f"任务条没说最新信号是哪天的: {signal}"
-    assert "不是今天的" in signal, signal
-    scan = next(h for h in strips if "全市场扫描" in h)
-    assert steps.UNKNOWN in scan, f"没扫过就该说没扫过: {scan}"
 
 
 def test_the_backtest_bar_counts_the_results_on_disk(tmp_path):
@@ -219,38 +177,29 @@ def test_the_backtest_bar_counts_the_results_on_disk(tmp_path):
 
 
 def test_the_bar_sits_in_one_bordered_container_without_a_divider(tmp_path):
-    at = _page(tmp_path, "信号")
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
     cards = [n for n in _walk(at._tree)
              if getattr(n, "type", "") == "flex_container" and n.proto.flex_container.border]
     assert len(cards) == 1, f"任务条应恰好一个带框容器，实际 {len(cards)} 个"
-    inside = {getattr(e, "key", None) for e in _walk(cards[0])}
-    assert {"bar_start_daily_signal", "bar_start_market_scan"} <= inside, inside
+    assert "bar_start_backtest" in {getattr(e, "key", None) for e in _walk(cards[0])}
     assert not at.main.get("divider"), "任务条下面不该再有分隔线"
 
 
 def test_an_idle_bar_carries_no_standing_hint_and_no_standing_link(tmp_path):
-    _fake_run(tmp_path, "daily_signal", "success", exit_code=0, log="已保存: x.csv\n")
-    at = _page(tmp_path, "信号")
+    _fake_run(tmp_path, JOB, "success", exit_code=0, log="全部完成\n")
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
     assert _main_links(at) == [], _main_links(at)
     assert not any("任务控制台" in c.value for c in at.main.caption), \
         [c.value for c in at.main.caption]
-    for job in PAGE_JOBS["信号"]:
-        tip = at.button(f"bar_start_{job}").proto.help
-        assert tip == _guide().BAR_START_HELP[job] and "任务控制台" in tip, tip
-
-
-def test_the_scan_button_warns_it_is_the_full_scan_before_you_click(tmp_path):
-    guide = _guide()
-    tip = guide.BAR_START_HELP["market_scan"]
-    assert "全量" in tip and guide.FACTS["scan_minutes"] in tip and guide.FACTS["scan_cold"] in tip
-    assert f"「{guide.CONSOLE_TRIAL_LABEL}」" in tip, tip
+    tip = at.button("bar_start_backtest").proto.help
+    assert tip == _guide().BAR_START_HELP[JOB] and "任务控制台" in tip, tip
 
 
 def test_control_bar_points_to_the_console_while_something_runs(tmp_path):
-    _fake_run(tmp_path, "daily_signal", "running", log="login success!\n")
-    at = _page(tmp_path, "信号")
+    _fake_run(tmp_path, JOB, "running", log="login success!\n")
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
     assert any("任务控制台" in label for label in _main_links(at)), _main_links(at)
 
@@ -266,27 +215,25 @@ def _bar_notices(at: AppTest) -> list[str]:
     return [h for h in _htmls(at) if 'class="qd-notice"' in h and "上次没跑成" in h]
 
 
-@pytest.mark.parametrize("page", READONLY_PAGES)
-def test_control_bar_says_why_the_last_run_failed(page, tmp_path):
-    job = PAGE_JOBS[page][0]
-    _fake_run(tmp_path, job, "failed", exit_code=1,
+def test_control_bar_says_why_the_last_run_failed(tmp_path):
+    _fake_run(tmp_path, JOB, "failed", exit_code=1,
               log="Traceback (most recent call last):\nModuleNotFoundError: No module named 'baostock'\n")
-    at = _page(tmp_path, page)
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
     said = _bar_notices(at)
     assert len(said) == 1, said
-    started = view.started_text(process.read_state(job, tmp_path / "output" / "runs"),
+    started = view.started_text(process.read_state(JOB, tmp_path / "output" / "runs"),
                                 datetime.now().date())
-    assert f"「{jobs.JOBS[job].label}」上次没跑成（{started}）：缺少运行组件 baostock" in said[0], said
+    assert f"「{jobs.JOBS[JOB].label}」上次没跑成（{started}）：缺少运行组件 baostock" in said[0], said
     order = _htmls(at)
-    assert order.index(said[0]) > max(i for i, h in enumerate(order) if 'class="qd-strip"' in h), \
-        "原因要排在所有任务行之后，排在中间会把下面的开始按钮顶下去"
+    assert order.index(said[0]) > next(i for i, h in enumerate(order) if 'class="qd-strip"' in h), \
+        "原因要排在任务行下面，排在上面会把开始按钮顶下去"
 
 
 @pytest.mark.parametrize("status, code", [("success", 0), ("stopped", -15)])
 def test_control_bar_gives_no_reason_when_nothing_went_wrong(tmp_path, status, code):
-    _fake_run(tmp_path, "daily_signal", status, exit_code=code, log="login success!\n")
-    at = _page(tmp_path, "信号")
+    _fake_run(tmp_path, JOB, status, exit_code=code, log="login success!\n")
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
     assert _bar_notices(at) == []
 
@@ -294,32 +241,21 @@ def test_control_bar_gives_no_reason_when_nothing_went_wrong(tmp_path, status, c
 def test_control_bar_start_passes_only_whitelisted_default_argv(tmp_path, monkeypatch):
     started: list[tuple] = []
     monkeypatch.setattr(process, "start", lambda *a, **k: started.append(a))
-    at = _page(tmp_path, "信号")
-    at.button("bar_start_daily_signal").click().run()
+    at = _page(tmp_path, PAGE)
+    at.button("bar_start_backtest").click().run()
     assert len(started) == 1, started
     job_name, argv, runs_dir = started[0]
-    assert job_name == "daily_signal"
-    assert argv == [sys.executable, "-u", jobs.JOBS["daily_signal"].script]
+    assert job_name == JOB
+    assert argv == [sys.executable, "-u", jobs.JOBS[JOB].script]
     assert Path(runs_dir) == tmp_path / "output" / "runs"
 
 
-def test_the_scan_button_on_the_bar_starts_the_full_scan_and_nothing_else(tmp_path, monkeypatch):
-    started: list[tuple] = []
-    monkeypatch.setattr(process, "start", lambda *a, **k: started.append(a))
-    at = _page(tmp_path, "信号")
-    at.button("bar_start_market_scan").click().run()
-    assert [(a[0], a[1]) for a in started] == [
-        ("market_scan", [sys.executable, "-u", jobs.JOBS["market_scan"].script])], started
-
-
 def test_control_bar_start_requests_a_full_rerun(tmp_path, monkeypatch):
-    import streamlit as st
-
     reruns: list[int] = []
     monkeypatch.setattr(process, "start", lambda *a, **k: None)
-    at = _page(tmp_path, "信号")
+    at = _page(tmp_path, PAGE)
     monkeypatch.setattr(st, "rerun", lambda *a, **k: reruns.append(1))
-    at.button("bar_start_daily_signal").click().run()
+    at.button("bar_start_backtest").click().run()
     assert reruns, "点了开始却没请求整页重跑"
 
 
@@ -342,87 +278,46 @@ def test_control_bar_start_disabled_by_the_global_mutex(tmp_path):
     at = _page(tmp_path, "回测报告")
     assert not at.exception, at.exception
     assert at.button("bar_start_backtest").disabled is True, "跨页互斥失效"
-    assert any("全市场扫描" in c.value and "正在运行" in c.value for c in at.main.caption), \
-        [c.value for c in at.main.caption]
-    assert "bar_stop_backtest" not in _bar_keys(at), "没在跑的任务不该有停止按钮"
-
-
-def test_the_mutex_notice_is_said_once_for_two_rows(tmp_path):
-    _fake_run(tmp_path, "backtest", "running", log="")
-    at = _page(tmp_path, "信号")
-    assert not at.exception, at.exception
     said = [c.value for c in at.main.caption if "正在运行" in c.value]
-    assert len(said) == 1 and "回测" in said[0], said
-    assert all(at.button(f"bar_start_{job}").disabled for job in PAGE_JOBS["信号"])
-
-
-def test_control_bar_stop_only_exists_for_the_running_job(tmp_path):
-    _fake_run(tmp_path, "daily_signal", "running", log="login success!\n")
-    at = _page(tmp_path, "信号")
-    assert not at.exception, at.exception
-    assert "bar_stop_daily_signal" in _bar_keys(at)
-    assert "bar_stop_market_scan" not in _bar_keys(at), "没在跑的任务不该能停"
-    assert at.button("bar_stop_daily_signal").disabled is False
-    assert at.button("bar_start_daily_signal").disabled is True
+    assert len(said) == 1 and "全市场扫描" in said[0], said
+    assert "bar_stop_backtest" not in _bar_keys(at), "没在跑的任务不该有停止按钮"
 
 
 @pytest.mark.parametrize("finished", ["success", "failed", "stopped"])
 def test_a_job_that_has_run_before_gets_no_stop_button_once_it_is_over(finished, tmp_path):
-    _fake_run(tmp_path, "daily_signal", finished, exit_code=0 if finished == "success" else 1,
+    _fake_run(tmp_path, JOB, finished, exit_code=0 if finished == "success" else 1,
               log="login success!\n")
-    at = _page(tmp_path, "信号")
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
-    assert not [k for k in _bar_keys(at) if k.startswith("bar_stop_")], _bar_keys(at)
+    assert _bar_keys(at) == ["bar_start_backtest"]
     assert not at.main.get("progress") and not at.status, "结束了的任务不该还摊着进度"
 
-    _fake_run(tmp_path, "market_scan", "running", log=SCAN_LOG_HALFWAY)
-    at = at.run()
-    assert [k for k in _bar_keys(at) if k.startswith("bar_stop_")] == ["bar_stop_market_scan"]
-    assert len(at.main.get("progress")) == 1, "只有正在跑的那一个有进度"
 
-
-def test_a_running_job_shows_its_progress_on_the_bar(tmp_path):
-    _fake_run(tmp_path, "market_scan", "running", log=SCAN_LOG_HALFWAY)
-    at = _page(tmp_path, "信号")
+def test_a_running_job_shows_how_far_it_is_and_how_to_stop_it(tmp_path):
+    _fake_run(tmp_path, JOB, "running", log=BACKTEST_LOG_HALFWAY)
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
-    bars = at.main.get("progress")
-    assert len(bars) == 1 and "1800/3010" in bars[0].proto.text, [b.proto.text for b in bars]
-    guide = _guide()
+    assert not at.main.get("progress"), "数不出总共要多久，就不许画进度条"
+    [status] = at.status
+    assert status.state == "running" and "双均线交叉" in status.label, status.label
     captions = [c.value for c in at.main.caption]
-    assert any("已用" in c and "信号 58 条" in c for c in captions), captions
-    assert not any("关掉浏览器" in c for c in captions), captions
-    tip = at.button("bar_stop_market_scan").proto.help
-    assert tip == guide.stop_help("market_scan") and tip.startswith(guide.CONSOLE_BACKGROUND_NOTE)
-    assert "丢掉这趟已扫出的信号" in tip, "停掉一趟扫描会丢什么，得在停止按钮自己身上说"
-    assert not any("正在运行" in c.value for c in at.main.caption), \
-        [c.value for c in at.main.caption]
+    assert not any("关掉浏览器" in c or "正在运行" in c for c in captions), captions
+    tip, guide = at.button("bar_stop_backtest").proto.help, _guide()
+    assert tip == guide.stop_help(JOB) and tip.startswith(guide.CONSOLE_BACKGROUND_NOTE)
 
 
-@pytest.mark.parametrize("running", ["daily_signal", "market_scan"])
-def test_no_start_button_can_slide_under_the_stop_button(tmp_path, running):
-    _fake_run(tmp_path, running, "running", log=SCAN_LOG_HALFWAY)
-    at = _page(tmp_path, "信号")
+def test_the_start_button_cannot_slide_under_the_stop_button(tmp_path):
+    _fake_run(tmp_path, JOB, "running", log=BACKTEST_LOG_HALFWAY)
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
-    keys = _bar_keys(at)
-    assert keys == ["bar_start_daily_signal", "bar_start_market_scan", f"bar_stop_{running}"], \
-        f"「停止」那一行必须排在所有任务行之后: {keys}"
-    stop_row = element_path(at, f"bar_stop_{running}")[-1]
-    kinds = [getattr(e, "type", "") for e in stop_row.children.values()]
-    assert kinds in (["progress", "button"], ["status", "button"]), kinds
-    for job in PAGE_JOBS["信号"]:
-        assert not [n for n in element_path(at, f"bar_start_{job}") if n is stop_row], \
-            "「停止」不许与「开始」同一行"
-    for key in (f"bar_stop_{running}", *(f"bar_start_{job}" for job in PAGE_JOBS["信号"])):
+    assert _bar_keys(at) == ["bar_start_backtest", "bar_stop_backtest"], "「停止」要排在任务行下面"
+    assert at.button("bar_start_backtest").disabled and not at.button("bar_stop_backtest").disabled
+    stop_row = element_path(at, "bar_stop_backtest")[-1]
+    assert [getattr(e, "type", "") for e in stop_row.children.values()] == ["status", "button"]
+    assert not [n for n in element_path(at, "bar_start_backtest") if n is stop_row], \
+        "「停止」不许与「开始」同一行"
+    for key in ("bar_start_backtest", "bar_stop_backtest"):
         assert sits_on_the_right(at, key), f"{key} 不在右边"
-
-
-
-def test_an_indeterminate_job_spins_instead_of_drawing_a_fake_bar(tmp_path):
-    _fake_run(tmp_path, "daily_signal", "running", log="login success!\n")
-    at = _page(tmp_path, "信号")
-    assert not at.exception, at.exception
-    assert not at.main.get("progress"), "数不出进度就不许画进度条"
-    assert [s.state for s in at.status] == ["running"], [s.state for s in at.status]
 
 
 def _auto_rerun_spy(monkeypatch) -> list[float]:
@@ -438,28 +333,25 @@ def _auto_rerun_spy(monkeypatch) -> list[float]:
     return seen
 
 
-@pytest.mark.parametrize("page", READONLY_PAGES)
-def test_the_bar_refreshes_itself_only_while_a_job_runs(page, tmp_path, monkeypatch):
+def test_the_bar_refreshes_itself_only_while_a_job_runs(tmp_path, monkeypatch):
     seen = _auto_rerun_spy(monkeypatch)
-    at = _page(tmp_path, page)
+    at = _page(tmp_path, PAGE)
     seen.clear()
     at = at.run()
     assert not at.exception, at.exception
-    assert seen == [], f"没有任务在跑，{page} 页却挂了定时重画: {seen}"
+    assert seen == [], f"没有任务在跑，却挂了定时重画: {seen}"
 
-    _fake_run(tmp_path, "market_scan", "running", log=SCAN_LOG_HALFWAY)
+    _fake_run(tmp_path, "market_scan", "running", log="login success!\n")
     seen.clear()
     at = at.run()
     assert not at.exception, at.exception
-    assert seen == [2.0], f"有任务在跑，{page} 页的任务条应每 2 秒重画一次: {seen}"
+    assert seen == [2.0], f"有任务在跑，任务条应每 2 秒重画一次: {seen}"
 
 
 def test_the_bar_requests_a_full_rerun_when_the_running_job_finishes(tmp_path, monkeypatch):
-    import streamlit as st
-
     reruns: list[int] = []
-    _fake_run(tmp_path, "daily_signal", "success", exit_code=0, log="已保存: x.csv\n")
-    at = _page(tmp_path, "信号")
+    _fake_run(tmp_path, JOB, "success", exit_code=0, log="全部完成\n")
+    at = _page(tmp_path, PAGE)
     real_any_running = process.any_running
     real_read_state = process.read_state
     entered_bar = {"yes": False}
@@ -470,7 +362,7 @@ def test_the_bar_requests_a_full_rerun_when_the_running_job_finishes(tmp_path, m
         return real_read_state(*a, **kw)
 
     def any_running_that_just_finished(runs_dir):
-        return real_any_running(runs_dir) if entered_bar["yes"] else "daily_signal"
+        return real_any_running(runs_dir) if entered_bar["yes"] else JOB
 
     monkeypatch.setattr(process, "read_state", read_state_probe)
     monkeypatch.setattr(process, "any_running", any_running_that_just_finished)
@@ -481,30 +373,26 @@ def test_the_bar_requests_a_full_rerun_when_the_running_job_finishes(tmp_path, m
 
 
 def test_an_idle_bar_does_not_ask_for_reruns(tmp_path, monkeypatch):
-    import streamlit as st
-
     reruns: list[int] = []
-    _fake_run(tmp_path, "daily_signal", "success", exit_code=0, log="已保存: x.csv\n")
-    at = _page(tmp_path, "信号")
+    _fake_run(tmp_path, JOB, "success", exit_code=0, log="全部完成\n")
+    at = _page(tmp_path, PAGE)
     monkeypatch.setattr(st, "rerun", lambda *a, **k: reruns.append(1))
     at.run()
     assert reruns == []
-    _fake_run(tmp_path, "market_scan", "running", log=SCAN_LOG_HALFWAY)
+    _fake_run(tmp_path, JOB, "running", log=BACKTEST_LOG_HALFWAY)
     at.run()
     assert reruns == [], "任务还在跑（状态没变），不该请求整页重跑"
 
 
 def test_control_bar_stop_goes_through_runner_stop(tmp_path, monkeypatch):
-    import streamlit as st
-
     stopped: list = []
     reruns: list[int] = []
     monkeypatch.setattr(process, "stop", lambda state, runs_dir: stopped.append(state))
-    _fake_run(tmp_path, "market_scan", "running", log="[1800/3010] 信号 15 条\n")
-    at = _page(tmp_path, "信号")
+    _fake_run(tmp_path, JOB, "running", log=BACKTEST_LOG_HALFWAY)
+    at = _page(tmp_path, PAGE)
     monkeypatch.setattr(st, "rerun", lambda *a, **k: reruns.append(1))
-    at.button("bar_stop_market_scan").click().run()
-    assert len(stopped) == 1 and stopped[0].script == "market_scan"
+    at.button("bar_stop_backtest").click().run()
+    assert len(stopped) == 1 and stopped[0].script == JOB
     assert reruns, "点了停止却没请求整页重跑"
 
 
@@ -522,10 +410,8 @@ def test_corrupt_state_file_offers_no_start_but_keeps_the_readonly_page(tmp_path
     assert view.UNKNOWN_TEXT in blob, blob
 
 
-@pytest.mark.parametrize("page", ["信号", "任务控制台"])
 @pytest.mark.parametrize("running", ["backtest", "daily_signal"])
-def test_a_corrupt_state_file_next_to_a_running_job_does_not_spin_the_page(
-        page, running, tmp_path, monkeypatch):
+def test_a_corrupt_state_file_next_to_a_running_job_does_not_spin_the_console(running, tmp_path, monkeypatch):
     _fake_run(tmp_path, running, "running", log="login success!\n")
     # 坏的必须是 market_scan：any_running 按文件名顺序读，读到在跑的就返回，碰不到排在后面的坏文件。
     (tmp_path / "output" / "runs" / "market_scan.json").write_text(
@@ -533,19 +419,13 @@ def test_a_corrupt_state_file_next_to_a_running_job_does_not_spin_the_page(
     at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
     reruns: list[int] = []
     monkeypatch.setattr(st, "rerun", lambda *a, **k: reruns.append(1))
-    at = goto_page(at, page)
+    at = goto_page(at, "任务控制台")
     assert not at.exception, at.exception
-    assert reruns == [], f"{page} 页在原地打转：一轮渲染里请求了 {len(reruns)} 次整页重跑"
+    assert reruns == [], f"控制台在原地打转：一轮渲染里请求了 {len(reruns)} 次整页重跑"
     assert any("损坏" in e.value for e in at.error), [e.value for e in at.error]
-    if page == "信号":
-        assert _bar_keys(at) == [], f"互斥状态不可知却给了按钮: {_bar_keys(at)}"
-        assert at.info, "任务条读不出状态，下面的只读内容照常渲染"
 
 
-@pytest.mark.parametrize("page", ["回测报告"])
-def test_the_bar_fails_safe_when_the_mutex_becomes_unreadable_mid_poll(page, tmp_path, monkeypatch):
-    import streamlit as st
-
+def test_the_bar_fails_safe_when_the_mutex_becomes_unreadable_mid_poll(tmp_path, monkeypatch):
     _fake_run(tmp_path, "backtest", "success", exit_code=0, log="已保存: x\n")
     _backtest_run(tmp_path)
     (tmp_path / "output" / "runs" / "market_scan.json").write_text(
@@ -565,26 +445,11 @@ def test_the_bar_fails_safe_when_the_mutex_becomes_unreadable_mid_poll(page, tmp
     monkeypatch.setattr(process, "read_state", read_state_probe)
     monkeypatch.setattr(process, "any_running", any_running_that_just_finished)
     monkeypatch.setattr(st, "rerun", lambda *a, **k: reruns.append(1))
-    at = goto_page(at, page)
+    at = goto_page(at, PAGE)
     assert not at.exception, at.exception
     assert any("损坏" in e.value for e in at.error), [e.value for e in at.error]
     assert _bar_keys(at) == [], f"互斥状态不可知却给了按钮: {_bar_keys(at)}"
     assert reruns == [], "读不出谁在跑不等于跑完了，不该请求整页重跑"
-
-
-def test_a_corrupt_scan_record_does_not_take_the_bar_down(tmp_path):
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    csv = scan / "2026-08-24.csv"
-    csv.write_text("date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"
-                   "2026-08-24,000020,深华发A,ma_cross,11.74,-5.09,2.9e8,4.22\n", encoding="utf-8")
-    scan_meta.meta_path(csv).write_text("{不是 json", encoding="utf-8")
-    at = _page(tmp_path, "信号")
-    assert not at.exception, f"坏的范围记录不该崩页: {at.exception}"
-    assert any("损坏" in w.value for w in at.warning), [w.value for w in at.warning]
-    strip = next(h for h in _htmls(at) if 'class="qd-strip"' in h and "全市场扫描" in h)
-    assert "qd-strip-status" not in strip and steps.UNKNOWN not in strip, strip
-    assert at.button("bar_start_market_scan").disabled is False
 
 
 @pytest.mark.parametrize("page", ALL_PAGES)
@@ -594,34 +459,14 @@ def test_every_page_renders_while_a_job_is_running(page, tmp_path):
     assert not at.exception, f"页面 {page} 抛异常: {at.exception}"
 
 
-def test_readonly_signal_content_survives_the_control_bar(tmp_path):
-    sig = tmp_path / "output" / "signals"
-    sig.mkdir(parents=True)
-    (sig / "2026-08-24.csv").write_text(
-        "symbol,date,strategy,signal,close\n000333,2026-08-24,ma_cross,buy,10.0\n",
-        encoding="utf-8")
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-24.csv").write_text(
-        "date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"
-        "2026-08-24,000020,深华发A,ma_cross,11.74,-5.09,2.9e8,4.22\n", encoding="utf-8")
-    _fake_run(tmp_path, "daily_signal", "success", exit_code=0, log="已保存: x.csv\n")
-    at = _page(tmp_path, "信号")
-    assert not at.exception, at.exception
-    assert [df.value["symbol"].tolist() for df in at.dataframe] == [["000333"], ["000020"]]
-
-
 def test_bar_buttons_carry_the_console_labels_and_material_icons(tmp_path):
-    _fake_run(tmp_path, "market_scan", "running", log="[1800/3010] 信号 15 条\n")
-    at = _page(tmp_path, "信号")
+    _fake_run(tmp_path, JOB, "running", log=BACKTEST_LOG_HALFWAY)
+    at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
-    guide = _guide()
-    for job in PAGE_JOBS["信号"]:
-        b = at.button(f"bar_start_{job}")
-        assert (b.label, b.proto.icon) == (guide.CONSOLE_START[job], ":material/play_arrow:"), \
-            (b.label, b.proto.icon)
-        assert b.proto.type == "secondary", b.proto.type
-    stop = at.button("bar_stop_market_scan")
+    guide, start = _guide(), at.button("bar_start_backtest")
+    assert (start.label, start.proto.icon) == (guide.CONSOLE_START[JOB], ":material/play_arrow:")
+    assert start.proto.type == "secondary", start.proto.type
+    stop = at.button("bar_stop_backtest")
     assert (stop.label, stop.proto.icon) == (guide.CONSOLE_STOP, ":material/stop:")
 
 

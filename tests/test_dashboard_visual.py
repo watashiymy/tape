@@ -6,7 +6,6 @@ import sys
 from datetime import datetime, timedelta
 from pathlib import Path
 
-import pandas as pd
 import pytest
 import streamlit as st
 from streamlit.proto.Block_pb2 import Block as BlockProto
@@ -24,7 +23,6 @@ SCAN_LOG = (FIXTURES / "market_scan_sample.log").read_text(encoding="utf-8")
 PAGES = ["回测报告", "个股K线", "信号", "任务控制台"]
 CONSOLE_JOBS = ("market_scan", "daily_signal", "backtest")
 
-SCAN_HEADER = "date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"
 TRADES_HEADER = ("symbol,action,date,price,shares,commission,stamp,pnl,holding_days\n")
 # 名字叫 REAL，其实是示例值；本项目的实测结果在 app/guide.py 的 FACTS 里。
 REAL_METRICS = {"total_return": 1.161, "cagr": 0.0789, "max_drawdown": -0.3512,
@@ -224,21 +222,6 @@ def test_report_html_is_embedded_between_metrics_and_trades(tmp_path):
     assert len(at.get("iframe")) == 1, "回测报告页应恰好嵌一次 report.html"
 
 
-def test_signal_table_shows_direction_in_chinese_not_buy_sell(tmp_path):
-    sig = tmp_path / "output" / "signals"
-    sig.mkdir(parents=True)
-    (sig / "2026-08-25.csv").write_text(
-        "date,symbol,strategy,action,close\n"
-        "2026-08-25,000333,ma_cross,BUY,10.0\n2026-08-25,600519,donchian,SELL,1500.0\n",
-        encoding="utf-8")
-    at = _page(tmp_path, "信号")
-    assert not at.exception, at.exception
-    shown = at.get("dataframe")[0].value
-    assert shown["action"].tolist() == ["买入", "卖出"], shown["action"].tolist()
-    assert shown["strategy"].tolist() == ["双均线交叉", "唐奇安通道突破"]
-    assert (sig / "2026-08-25.csv").read_text(encoding="utf-8").count("BUY") == 1, "文件本身不动"
-
-
 def test_runs_overview_is_arrow_compatible_when_only_some_runs_have_a_snapshot(tmp_path):
     import json
 
@@ -254,47 +237,6 @@ def test_runs_overview_is_arrow_compatible_when_only_some_runs_have_a_snapshot(t
     assert set(overview["股票"]) == {"A 组 · 2 只", fmt.MISSING}, overview["股票"].tolist()
     assert all(isinstance(v, str) for v in overview["股票"])
     pa.Table.from_pandas(overview)
-
-
-def test_scan_table_gets_column_config_and_direction_colors(tmp_path, monkeypatch):
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-25.csv").write_text(
-        SCAN_HEADER + "2026-08-25,000020,深华发A,ma_cross,11.74,-5.09,2.9e8,4.22\n",
-        encoding="utf-8")
-    (data, kwargs), = _captured_tables(tmp_path, "信号", monkeypatch)
-    assert set(kwargs["column_config"]) == (
-        set(fmt.scan_column_config()) | {app_module("journal_ui").RECORD_COLUMN,
-                                         app_module("chart_link").COLUMN})
-    data._compute()
-    column = data.data.columns.get_loc("pct_chg")
-    assert dict(data.ctx[(0, column)]) == {"color": fmt.DOWN}, "跌 -5.09% 应是绿的"
-    assert data.data["symbol"].tolist() == ["000020"], "前导零仍不许被吃掉"
-
-
-def test_signal_table_gets_the_signal_column_config(tmp_path, monkeypatch):
-    sig = tmp_path / "output" / "signals"
-    sig.mkdir(parents=True)
-    (sig / "2026-08-25.csv").write_text(
-        "date,symbol,strategy,action,close\n2026-08-25,000333,ma_cross,buy,10.0\n",
-        encoding="utf-8")
-    (data, kwargs), = _captured_tables(tmp_path, "信号", monkeypatch)
-    assert set(kwargs["column_config"]) == (
-        set(fmt.signal_column_config()) | {app_module("journal_ui").RECORD_COLUMN,
-                                           app_module("chart_link").COLUMN})
-    assert data.data["symbol"].tolist() == ["000333"]
-
-
-def test_scan_block_title_is_a_serif_section_with_the_date(tmp_path):
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-21.csv").write_text(
-        SCAN_HEADER + "2026-08-21,000020,深华发A,ma_cross,11.74,-5.09,2.9e8,4.22\n",
-        encoding="utf-8")
-    at = _page(tmp_path, "信号")
-    assert not at.exception, at.exception
-    sections = [h for h in _htmls(at) if 'class="qd-section"' in h]
-    assert any("2026-08-21" in s for s in sections), sections
 
 
 def test_no_column_holds_a_whole_card(tmp_path):
@@ -602,10 +544,10 @@ def test_every_action_button_sits_on_the_right(tmp_path, page):
 def test_the_button_sweep_really_sees_the_buttons(tmp_path):
     _with_settings(tmp_path)
     seen = {page: action_button_keys(_page(tmp_path, page))
-            for page in ("市场概览", "任务控制台", "信号", "信号池", "记账")}
+            for page in ("市场概览", "任务控制台", "回测报告", "信号池", "记账")}
     assert seen["市场概览"] == ["home_breadth_start"], seen
     assert seen["信号池"] == ["universe_load_pool"], seen
-    assert seen["信号"] == ["bar_start_daily_signal", "bar_start_market_scan"], seen
+    assert "bar_start_backtest" in seen["回测报告"], seen
     assert {"trial_market_scan", "start_market_scan", "rerun_market_scan",
             "start_backtest", "rerun_backtest"} <= set(seen["任务控制台"]), seen
     assert {"journal_submit", "journal_other_submit", "journal_restore"} <= set(seen["记账"]), seen
@@ -620,7 +562,6 @@ def test_the_right_side_check_can_tell_left_from_right(tmp_path):
 
 @pytest.mark.parametrize("page, job, stop_key", [
     ("任务控制台", "market_scan", "stop_market_scan"),
-    ("信号", "market_scan", "bar_stop_market_scan"),
     ("回测报告", "backtest", "bar_stop_backtest"),
     ("市场概览", "market_breadth", "home_breadth_stop"),
 ])

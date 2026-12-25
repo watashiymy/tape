@@ -1,4 +1,4 @@
-"""从信号点「＋ 记一笔」之后：日期与股数预填成什么，说明怎么写，保存下来是什么。"""
+"""在「信号」页点「记一笔」之后：日期与股数预填成什么，说明怎么写，保存下来是什么。"""
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -9,7 +9,7 @@ from quant.config import load_settings
 from quant.journal import schema, store
 from quant.market.session import Calendar
 from quant.market.store import MarketStore
-from tests.conftest import app_module, click_row_button, copy_app, goto_page
+from tests.conftest import app_module, copy_app, goto_page
 
 ROOT = Path(__file__).resolve().parent.parent
 COSTS = load_settings(ROOT / "config" / "settings.yaml").costs
@@ -46,7 +46,7 @@ def _trade(root: Path, kind: str, shares: float, day: date) -> None:
 
 def _record(root: Path) -> AppTest:
     at = AppTest.from_file(str(copy_app(root)), default_timeout=30).run()
-    at = click_row_button(goto_page(at, "信号"), "记账", 0, "＋ 记一笔")
+    at = goto_page(at, "信号").button(key="signals_record").click().run()
     # 跳页是应用自己做的，AppTest 不知道换了页，下一次 run 会回到「信号」页。
     at = goto_page(at, "记账")
     assert not at.exception, at.exception

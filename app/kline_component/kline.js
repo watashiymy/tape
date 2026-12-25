@@ -24,7 +24,8 @@
 
   var chart = null, candles = null, volume = null;
   var lineSeries = [], levelSeries = [], markLayer = null, heldLayer = null;
-  var data = null, drawn = "", look = null, heading = "", reserve = 0, hovered = null, sentHeight = 0, touched = false;
+  var data = null, drawn = "", look = null, heading = "", reserve = 0, flip = [];
+  var hovered = null, sentHeight = 0, touched = false;
   var hidden = readHidden();
 
   function readHidden() {
@@ -330,10 +331,12 @@
     box.ohlc.textContent = "";
     if (heading) { add(box.ohlc, "span", "", heading); }
     add(box.ohlc, "span", "", data.t[i]);
-    [["开", price(data.o[i])], ["高", price(data.h[i])], ["低", price(data.l[i])], ["收", price(data.c[i])],
-     ["涨跌", percent(data.p[i]), tone(data.p[i])], ["量", hands(data.v[i])], ["额", money(data.a[i])]
+    // extra 的几项和图例里的数，图窄的时候不写（见 index.html），不然字会把图挤没。
+    [["开", price(data.o[i]), "", "extra"], ["高", price(data.h[i]), "", "extra"], ["低", price(data.l[i]), "", "extra"],
+     ["收", price(data.c[i])], ["涨跌", percent(data.p[i]), tone(data.p[i])],
+     ["量", hands(data.v[i])], ["额", money(data.a[i]), "", "extra"]
     ].forEach(function (part) {
-      var span = add(box.ohlc, "span");
+      var span = add(box.ohlc, "span", part[3]);
       add(span, "i", "", part[0]);
       add(span, "b", part[2] || "", part[1]).style.fontWeight = 400;
     });
@@ -439,8 +442,21 @@
     } catch (e) { /* 拿不到外层页面就算了 */ }
   }
 
+  // 点过清单之后焦点在表格里，← → 会被它拿去挪格子，要在它之前接过来，交给翻页的按钮。
+  function flipFromTable(event) {
+    var at = { ArrowLeft: 0, ArrowRight: 1 }[event.key];
+    if (at === undefined || !flip[at] || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) { return; }
+    if (event.target.tagName === "INPUT" || !event.target.closest('[data-testid="stDataFrame"]')) { return; }
+    var button = window.parent.document.querySelector(".st-key-" + flip[at] + " button");
+    if (!button) { return; }
+    event.preventDefault();
+    event.stopPropagation();
+    button.click();
+  }
+
   function render(args) {
     dress(args.theme);
+    flip = args.flip || [];
     if (!LWC) { fail("画图的脚本没有载入，刷新一下页面。"); return; }
     if (!args.spec || !args.spec.t.length) { fail("没有可以画的行情。"); return; }
     reserve = args.reserve || 0;
@@ -489,7 +505,12 @@
   });
   try {
     window.parent.addEventListener("resize", fit);
-    var block = window.frameElement.closest('[data-testid="stVerticalBlock"]');
+    window.parent.document.addEventListener("keydown", flipFromTable, true);
+    window.addEventListener("pagehide", function () {
+      window.parent.removeEventListener("resize", fit);
+      window.parent.document.removeEventListener("keydown", flipFromTable, true);
+    });
+    var block = window.frameElement.closest('[data-testid="stMainBlockContainer"]');
     if (block) { new window.parent.ResizeObserver(fit).observe(block); }
   } catch (e) { /* 拿不到外层页面时，用固定高度 */ }
   if (document.fonts) {

@@ -19,9 +19,8 @@ from quant.backtest.costs import commission, stamp_tax
 from quant.config import load_settings
 from quant.journal import export, schema, store
 from quant.market import store as market_store
-from tests.conftest import (action_button_keys, app_module, click_row_button, copy_app,
-                            edit_table, element_path, element_slot, goto_page, make_bars,
-                            path_to_element, sits_on_the_right)
+from tests.conftest import (action_button_keys, app_module, copy_app, edit_table, element_path,
+                            element_slot, goto_page, make_bars, path_to_element, sits_on_the_right)
 
 ROOT = Path(__file__).resolve().parent.parent
 REAL_CONFIG = ROOT / "config" / "settings.yaml"
@@ -867,27 +866,6 @@ def _scan(root: Path, rows: str) -> None:
     (out / "2026-08-24.csv").write_text(SCAN_HEADER + rows, encoding="utf-8")
 
 
-def test_the_signal_table_offers_a_record_button(tmp_path):
-    root = _root(tmp_path)
-    _signals(root, "2026-08-24,000333,ma_cross,buy,71.5\n")
-    at = _page(root, SIGNALS_PAGE)
-
-    assert not at.exception, at.exception
-    proto = at.get("dataframe")[0].proto
-    assert jui.RECORD_COLUMN in dict(proto.button_click_widgets), \
-        dict(proto.button_click_widgets)
-
-
-def test_the_scan_table_keeps_the_pool_button_and_gains_the_record_one(tmp_path):
-    root = _root(tmp_path)
-    _scan(root, "2026-08-24,000333,美的集团,ma_cross,71.5,1.2,3e8,1.8\n")
-    at = _page(root, SIGNALS_PAGE)
-
-    assert not at.exception, at.exception
-    columns = dict(at.get("dataframe")[0].proto.button_click_widgets)
-    assert jui.RECORD_COLUMN in columns and "信号池" in columns, columns
-
-
 def test_recording_from_a_signal_jumps_to_the_journal_with_the_form_prefilled(tmp_path):
     root = _root(tmp_path)
     _signals(root, "2026-08-24,000333,ma_cross,buy,71.5\n")
@@ -897,8 +875,7 @@ def test_recording_from_a_signal_jumps_to_the_journal_with_the_form_prefilled(tm
         encoding="utf-8")
     market_store.MarketStore(root / "data" / "market").save_calendar(
         [date(2026, 8, 24), date(2026, 8, 25)], [date(2026, 8, 24), date(2026, 8, 25)])
-    at = _page(root, SIGNALS_PAGE)
-    at = click_row_button(at, jui.RECORD_COLUMN, 0, jui.RECORD_LABEL)
+    at = _page(root, SIGNALS_PAGE).button(key="signals_record").click().run()
 
     assert not at.exception, at.exception
     heads = [e.proto.body for e in at.get("html") if 'class="qd-head"' in e.proto.body]
@@ -910,53 +887,6 @@ def test_recording_from_a_signal_jumps_to_the_journal_with_the_form_prefilled(tm
     assert at.selectbox(key=jui.SOURCE_KEY).value == "ma_cross"
     assert "美的集团" in _texts(at)
     assert at.number_input(key=jui.PRICE_KEY).value is None, "价格不该被预填"
-
-
-def test_recording_a_sell_signal_prefills_the_sell_direction(tmp_path):
-    root = _root(tmp_path)
-    _signals(root, "2026-08-24,000333,donchian,sell,71.5\n")
-    at = _page(root, SIGNALS_PAGE)
-    at = click_row_button(at, jui.RECORD_COLUMN, 0, jui.RECORD_LABEL)
-
-    assert not at.exception, at.exception
-    assert at.button_group(key=jui.KIND_KEY).value == "sell"
-    assert at.selectbox(key=jui.SOURCE_KEY).value == "donchian"
-
-
-def test_recording_from_the_scan_table_prefills_the_key_not_the_display_name(tmp_path):
-    root = _root(tmp_path)
-    _scan(root, "2026-08-24,000333,美的集团,ma_cross,71.5,1.2,3e8,1.8\n")
-    at = _page(root, SIGNALS_PAGE)
-    assert not at.exception, at.exception
-    shown = _frames(at)[0]["strategy"].tolist()
-    at = click_row_button(at, jui.RECORD_COLUMN, 0, jui.RECORD_LABEL, dataframe=0)
-
-    assert not at.exception, at.exception
-    assert shown == ["双均线交叉"], f"扫描表的策略列该显示中文名：{shown}"
-    assert at.selectbox(key=jui.SOURCE_KEY).value == "ma_cross", \
-        "预填的 source 必须是内部键：显示名不在 schema.SOURCES 里，会被兜底成 other"
-    assert at.text_input(key=jui.SYMBOL_KEY).value == "000333"
-
-
-def test_the_scan_table_still_prefills_the_key_when_the_pool_config_is_broken(tmp_path):
-    root = _root(tmp_path)
-    (root / "config" / "universe.local.yaml").write_text(
-        "universe: 这不是列表\n", encoding="utf-8")
-    _scan(root, "2026-08-24,000333,美的集团,ma_cross,71.5,1.2,3e8,1.8\n")
-    at = _page(root, SIGNALS_PAGE)
-
-    assert not at.exception, at.exception
-    assert "读不到信号池配置" in _texts(at), "这条测的是降级分支，得先确认真走了那一路"
-    columns = dict(at.get("dataframe")[0].proto.button_click_widgets)
-    assert jui.RECORD_COLUMN in columns and "信号池" not in columns, columns
-    assert _frames(at)[0]["strategy"].tolist() == ["双均线交叉"]
-
-    at = click_row_button(at, jui.RECORD_COLUMN, 0, jui.RECORD_LABEL, dataframe=0)
-    assert not at.exception, at.exception
-    assert at.session_state[jui.SOURCE_KEY] == "ma_cross", \
-        (f"预填的 source 必须是内部键，实际 {at.session_state.get(jui.SOURCE_KEY)!r}："
-         f"显示名不在 schema.SOURCES 里，会被兜底成 other")
-    assert "已按「双均线交叉信号" in _texts(at), _texts(at)[:200]
 
 
 def test_prefills_map_action_and_strategy_onto_the_journal_fields():

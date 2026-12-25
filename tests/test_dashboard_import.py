@@ -70,20 +70,6 @@ def test_backtest_page_keeps_leading_zero_symbols(tmp_path, monkeypatch):
     assert [f["symbol"].tolist() for f in withsym] == [["000333"], ["000001"]]
 
 
-def test_signal_page_keeps_leading_zero_symbols(tmp_path, monkeypatch):
-    sig = tmp_path / "output" / "signals"
-    sig.mkdir(parents=True)
-    header = "symbol,date,strategy,signal,close\n"
-    (sig / "2026-08-14.csv").write_text(
-        header + "000333,2026-08-14,ma_cross,buy,10.0\n", encoding="utf-8")
-    (sig / "2026-08-13.csv").write_text(
-        header + "000001,2026-08-13,ma_cross,sell,9.0\n", encoding="utf-8")
-
-    _, frames = _load_dashboard(tmp_path, monkeypatch, "信号")
-
-    assert [f["symbol"].tolist() for f in frames] == [["000333"], ["000001"]]
-
-
 def test_metric_formatting_is_not_duplicated_in_the_dashboard(tmp_path, monkeypatch):
     from quant.report import fmt
 
@@ -159,28 +145,6 @@ def test_run_selector_displays_the_strategy_label_not_the_key(tmp_path, page):
     assert box.value.name == "ma_cross_20260817_121152", "底层值仍指向原目录"
 
 
-def test_signal_and_scan_tables_display_strategy_labels(tmp_path, monkeypatch):
-    sig = tmp_path / "output" / "signals"
-    sig.mkdir(parents=True)
-    header = "date,symbol,strategy,action,close\n"
-    (sig / "2026-08-24.csv").write_text(
-        header + "2026-08-24,000333,ma_cross,buy,10.0\n", encoding="utf-8")
-    (sig / "2026-08-21.csv").write_text(
-        header + "2026-08-21,000001,donchian,sell,9.0\n", encoding="utf-8")
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-24.csv").write_text(
-        SCAN_HEADER + "2026-08-24,000020,深华发A,donchian,11.74,-5.09,2.9e8,4.22\n",
-        encoding="utf-8")
-
-    _, frames = _load_dashboard(tmp_path, monkeypatch, "信号")
-
-    shown = [f["strategy"].tolist() for f in frames if "strategy" in f.columns]
-    assert shown == [["双均线交叉"], ["唐奇安通道突破"], ["唐奇安通道突破"]], shown
-    assert "ma_cross" in (sig / "2026-08-24.csv").read_text(encoding="utf-8"), \
-        "数据文件照旧存键"
-
-
 def test_half_written_run_does_not_shadow_complete_run(tmp_path):
     out = tmp_path / "output"
     _complete_run(out, "ma_cross_20260817_121152", {"n_trades": 7})
@@ -193,85 +157,6 @@ def test_half_written_run_does_not_shadow_complete_run(tmp_path):
 
 
 SCAN_HEADER = "date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"
-
-
-def _goto_signals(tmp_path) -> AppTest:
-    return _at_page(tmp_path, "信号")
-
-
-def test_scan_block_prompts_the_start_button_when_no_csv(tmp_path):
-    at = _goto_signals(tmp_path)
-    assert not at.exception
-    infos = [i.value for i in at.info]
-    assert any("全市场扫描" in i and "开始" in i for i in infos), \
-        f"无扫描 CSV 时应指路到「全市场扫描」的「开始」，实际 info: {infos}"
-    assert not any("run_market_scan" in i for i in infos), "空态不该再给命令行"
-
-
-def test_scan_block_shows_latest_csv_even_without_daily_signals(tmp_path, monkeypatch):
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-20.csv").write_text(
-        SCAN_HEADER + "2026-08-20,600000,浦发银行,ma_cross,10.0,1.0,5e8,2.0\n",
-        encoding="utf-8")
-    (scan / "2026-08-21.csv").write_text(
-        SCAN_HEADER + "2026-08-21,000020,深华发A,ma_cross,11.74,-5.09,2.9e8,4.22\n",
-        encoding="utf-8")
-
-    _, frames = _load_dashboard(tmp_path, monkeypatch, "信号")
-
-    assert [f["symbol"].tolist() for f in frames] == [["000020"]], \
-        "应只展示最新一份扫描 CSV（2026-08-21），且保留前导零"
-
-
-def test_scan_block_renders_after_daily_signals(tmp_path, monkeypatch):
-    sig = tmp_path / "output" / "signals"
-    sig.mkdir(parents=True)
-    (sig / "2026-08-21.csv").write_text(
-        "symbol,date,strategy,signal,close\n000333,2026-08-21,ma_cross,buy,10.0\n",
-        encoding="utf-8")
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-21.csv").write_text(
-        SCAN_HEADER + "2026-08-21,000020,深华发A,ma_cross,11.74,-5.09,2.9e8,4.22\n",
-        encoding="utf-8")
-
-    _, frames = _load_dashboard(tmp_path, monkeypatch, "信号")
-
-    assert [f["symbol"].tolist() for f in frames] == [["000333"], ["000020"]]
-
-
-def test_scan_block_shows_scan_date(tmp_path):
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-21.csv").write_text(
-        SCAN_HEADER + "2026-08-21,000020,深华发A,ma_cross,11.74,-5.09,2.9e8,4.22\n",
-        encoding="utf-8")
-    at = _goto_signals(tmp_path)
-    assert not at.exception
-    sections = [e.proto.body for e in at.get("html")
-                if 'class="qd-section"' in e.proto.body]
-    assert any("2026-08-21" in s for s in sections), \
-        f"扫描区块标题应含扫描日期，实际小标题: {sections}"
-
-
-def test_scan_block_empty_csv_says_no_signal(tmp_path):
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-21.csv").write_text(SCAN_HEADER, encoding="utf-8")
-    at = _goto_signals(tmp_path)
-    assert not at.exception
-    assert any("无新信号" in m.value for m in at.markdown), \
-        f"空扫描结果应显示'无新信号'，实际 markdown: {[m.value for m in at.markdown]}"
-
-
-def test_scan_block_corrupt_csv_shows_error_not_crash(tmp_path):
-    scan = tmp_path / "output" / "scan"
-    scan.mkdir(parents=True)
-    (scan / "2026-08-24.csv").write_bytes(b"")
-    at = _goto_signals(tmp_path)
-    assert not at.exception, f"损坏扫描 CSV 不该崩页: {at.exception}"
-    assert at.error, "应出现提示删除损坏扫描文件的 st.error"
 
 
 @pytest.mark.parametrize("with_scan", [True, False], ids=["有scanCSV", "无scanCSV"])

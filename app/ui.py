@@ -70,7 +70,7 @@ PAGE_INTRO = {
     "读懂回测": guide.guide_page("guide_metrics").lead,
     "边界与安全": guide.guide_page("guide_limits").lead,
     "任务控制台": "启动任务、查看进度与结果；同时只跑一个。",
-    "信号": "信号池标的的最新买卖信号；页尾是全市场扫描发现的新买入信号。",
+    "信号": guide.SIGNALS_INTRO,
     "记账": guide.JOURNAL_INTRO,
     "持仓与盈亏": guide.JOURNAL_REPORT_INTRO,
     "信号池": "增删「信号跟踪」每天盯着的那批标的。",
@@ -322,37 +322,33 @@ def busy_changed(busy: str | None, was_busy: str) -> bool:
     return busy != BUSY_UNKNOWN and (busy or "") != was_busy
 
 
-def control_bar(*job_names: str) -> None:
+def control_bar(job_name: str) -> None:
     try:
         busy = process.any_running(RUNS_DIR)
     except RuntimeError as e:
         st.error(str(e))
         return
-    (_bar_live if busy else _bar_idle)(job_names, busy or "")
+    (_bar_live if busy else _bar_idle)(job_name, busy or "")
 
 
-def _bar(job_names: tuple[str, ...]) -> str | None:
+def _bar(name: str) -> str | None:
     try:
-        states = {name: process.read_state(name, RUNS_DIR) for name in job_names}
+        state = process.read_state(name, RUNS_DIR)
         busy = process.any_running(RUNS_DIR)
     except RuntimeError as e:
         st.error(str(e))
         return BUSY_UNKNOWN
     with st.container(border=True):
-        for name in job_names:
-            _bar_row(name, states[name], busy)
-        # 进度行要排在所有任务行之后，别并进上面的循环：它在跑完时消失，开始按钮会跟着上移到光标底下。
-        for name in job_names:
-            state = states[name]
-            if state is not None and state.status == process.RUNNING:
-                _bar_running(name, state)
-            elif state is not None and (found := view.failure_of(state)):
-                st.html(theme.notice(guide.bar_failed(
-                    jobs.JOBS[name].label, view.started_text(state, date.today()), found.text)))
-        if busy is not None and busy not in job_names:
-            st.caption(view.start_button_state(busy, job_names[0])[1])
-        follow = view.bar_follow_up(busy, [s.status if s is not None else None
-                                           for s in states.values()])
+        _bar_row(name, state, busy)
+        # 进度要排在按钮那一行下面：它在跑完时消失，放上面的话按钮会跟着上移到光标底下。
+        if state is not None and state.status == process.RUNNING:
+            _bar_running(name, state)
+        elif state is not None and (found := view.failure_of(state)):
+            st.html(theme.notice(guide.bar_failed(
+                jobs.JOBS[name].label, view.started_text(state, date.today()), found.text)))
+        if busy is not None and busy != name:
+            st.caption(view.start_button_state(busy, name)[1])
+        follow = view.bar_follow_up(busy, state.status if state is not None else None)
         if follow is not None:
             target, label = follow
             st.page_link(page_ref(target), label=label, icon=":material/play_circle:")
@@ -386,14 +382,14 @@ def _bar_running(name: str, state: process.RunState) -> None:
 
 
 @st.fragment(run_every=AUTO_REFRESH_S)
-def _bar_live(job_names: tuple[str, ...], was_busy: str) -> None:
-    if busy_changed(_bar(job_names), was_busy):
+def _bar_live(job_name: str, was_busy: str) -> None:
+    if busy_changed(_bar(job_name), was_busy):
         st.rerun()
 
 
 @st.fragment
-def _bar_idle(job_names: tuple[str, ...], was_busy: str) -> None:
-    _bar(job_names)
+def _bar_idle(job_name: str, was_busy: str) -> None:
+    _bar(job_name)
 
 
 # 参数那一列很宽，收益要排在它前面，否则 1024 宽下看不到收益。

@@ -385,33 +385,28 @@ def test_rerun_hint_survives_a_state_file_whose_argv_is_not_a_list():
 
 
 def test_bar_follow_up_is_quiet_when_nothing_needs_a_look():
-    assert view.bar_follow_up(None, [None, SUCCESS]) is None
-    assert view.bar_follow_up(None, []) is None
-
-
-def test_bar_follow_up_points_at_the_console_while_a_job_runs():
-    target, label = view.bar_follow_up("market_scan", [RUNNING, None])
-    assert target == "console" and "任务控制台" in label and "日志" in label
+    assert view.bar_follow_up(None, SUCCESS) is None
+    assert view.bar_follow_up(None, None) is None
 
 
 def test_bar_follow_up_does_not_send_you_away_for_progress_that_is_right_here():
-    _target, own = view.bar_follow_up("market_scan", [None, RUNNING])
-    assert "日志" in own and "进度" not in own, own
-    _target, other = view.bar_follow_up("backtest", [None, SUCCESS])
-    assert "进度" in other and "日志" in other, other
+    target, own = view.bar_follow_up("backtest", RUNNING)
+    assert target == "console" and "任务控制台" in own and "日志" in own and "进度" not in own, own
+    target, other = view.bar_follow_up("market_scan", SUCCESS)
+    assert target == "console" and "进度" in other and "日志" in other, other
 
 
 def test_bar_follow_up_points_at_home_for_the_job_that_lives_there():
-    target, label = view.bar_follow_up("market_breadth", [None])
+    target, label = view.bar_follow_up("market_breadth", None)
     assert target == "home" and "市场概览" in label
 
 
 @pytest.mark.parametrize("status", [FAILED, STOPPED])
 def test_bar_follow_up_offers_the_last_log_after_a_run_that_did_not_finish(status):
-    target, label = view.bar_follow_up(None, [SUCCESS, status])
+    target, label = view.bar_follow_up(None, status)
     assert target == "console" and "上次" in label and "日志" in label
 
 
 def test_bar_follow_up_prefers_the_running_job_over_an_old_failure():
-    _target, label = view.bar_follow_up("backtest", [FAILED])
+    _target, label = view.bar_follow_up("market_scan", FAILED)
     assert "上次" not in label and "进度" in label

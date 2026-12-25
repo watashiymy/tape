@@ -159,24 +159,23 @@ def start_button_state(busy: str | None, job_name: str) -> tuple[bool, str]:
     return True, f"「{job_label(busy)}」正在运行，同时只能跑一个任务"
 
 
-def bar_follow_up(busy: str | None, statuses) -> tuple[str, str] | None:
-    statuses = list(statuses)
+def bar_follow_up(busy: str | None, status: str | None) -> tuple[str, str] | None:
     if busy == "market_breadth":
         return "home", "去「市场概览」看进度"
     if busy is not None:
-        if RUNNING in statuses:
+        if status == RUNNING:
             return "console", "去「任务控制台」看实时日志"
         return "console", "去「任务控制台」看进度与日志"
-    if any(status in (FAILED, STOPPED) for status in statuses):
+    if status in (FAILED, STOPPED):
         return "console", "去「任务控制台」看上次的日志"
     return None
 
 
 _NO_OUTPUT_NOTES = {
     "market_scan": ("本次**没有保存任何结果**：结果要整轮跑完才会写入文件，上面那些计数都没有保存下来。"
-                    "「信号」页看到的仍是上一次的结果（注意标题里的日期）。"
+                    "「信号」页看到的仍是上一次的结果（注意清单左上角的日期）。"
                     "重跑会从第 1 只开始、不会接着跑，耗时与完整跑一遍相同。"),
-    "daily_signal": "本次**没有保存任何结果**。「信号」页看到的仍是上一次的结果（注意标题里的日期）。",
+    "daily_signal": "本次**没有保存任何结果**。「信号」页看到的仍是上一次的结果（注意清单左上角的日期）。",
     "backtest": "本次**没有保存任何结果**。「回测报告」里看到的仍是上一次的结果。",
 }
 

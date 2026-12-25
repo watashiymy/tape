@@ -15,7 +15,6 @@ import pool
 import theme
 import ui
 from quant.data.pipeline import last_close
-from quant.data.symbols import load_symbols
 from quant.journal import schema
 from quant.report import fmt, kline
 from quant.strategy import strategy_label
@@ -56,10 +55,10 @@ def page_kline() -> None:
         return
 
     with _row_ending_right():
-        st.html(_quote(stock, names))
+        st.html(kline_panel.quote(stock, names))
         with st.container(horizontal=True, width="content", vertical_alignment="center"):
             _flipper(sym, symbols, names)
-            _pool_button(sym)
+            kline_panel.pool_button(sym, ADD_KEY)
             st.button(guide.KLINE_RECORD, key=RECORD_KEY, icon=":material/edit_note:",
                       help=guide.KLINE_RECORD_HELP, on_click=journal_ui.request_entry,
                       args=(_prefill(sym, names),))
@@ -122,17 +121,6 @@ def _default_symbol(symbols: Sequence[str]) -> str:
     return next((s for s in wanted if s in symbols), symbols[0])
 
 
-def _quote(stock: kline_panel.Stock, names: dict[str, str]) -> str:
-    close = last_close(stock.raw)
-    change = stock.bars["adj_close"].pct_change().iloc[-1]
-    # 停牌的票，收盘价和涨跌是停牌前那一天的。
-    asof = guide.KLINE_ASOF if close.day == close.updated else guide.KLINE_SUSPENDED
-    return theme.quote(names.get(stock.symbol) or stock.symbol, stock.symbol,
-                       kline.price_text(close.price), fmt.fmt_pct(change), fmt.signed_color(change),
-                       theme.pill(asof.format(day=f"{close.updated:%Y-%m-%d}"), "idle"),
-                       help=guide.KLINE_CHART_HELP)
-
-
 def _follow(stock: kline_panel.Stock, rules: dict[str, kline_panel.Rule]) -> None:
     """换了一只票、或者从别的表点过来，就换到该看的那个策略；之后使用者自己切的不去动它。"""
     if st.session_state.get(chart_link.FOLLOWED_KEY) == stock.symbol:
@@ -147,48 +135,18 @@ def _follow(stock: kline_panel.Stock, rules: dict[str, kline_panel.Rule]) -> Non
 
 
 def _prefill(sym: str, names: dict[str, str]) -> dict:
-    """从信号表点过来的，与那张表里的「记一笔」填得一样。"""
+    """从「信号」页过来的，与那里的「记一笔」填得一样。"""
     return dict(chart_link.clicked().prefills.get(sym)
                 or {"symbol": sym, "name": names.get(sym, ""), "why": journal_ui.FROM_CHART})
 
 
-def _pool_button(sym: str) -> None:
-    try:
-        inside = sym in pool.current(ui.CONFIG_PATH)
-    except pool.CONFIG_ERRORS:
-        return
-    st.button(guide.KLINE_IN_POOL if inside else guide.KLINE_ADD, key=ADD_KEY,
-              icon=":material/check:" if inside else ":material/add:", disabled=inside,
-              help=guide.POOL_ADD_HELP, on_click=_add_to_pool, args=(sym,))
-
-
-def _add_to_pool(sym: str) -> None:
-    try:
-        local = load_symbols(ui.SYMBOLS_PATH)
-        if local is None:
-            pool.flash("error", guide.POOL_NO_LISTING.format(symbol=sym))
-            return
-        pool.flash("ok", pool.add(sym, config_path=ui.CONFIG_PATH, allowed=set(local[0]["symbol"])))
-    except pool.WRITE_ERRORS as e:
-        pool.flash("error", f"加入 {sym} 失败：{e}")
-
-
 def _flipper(sym: str, symbols: list[str], names: dict[str, str]) -> None:
     title, listed = _flip_list(sym, symbols)
-    if not listed:
-        return
-    at = listed.index(sym)
-
-    def button(label: str, key: str, target: int, shortcut: str) -> None:
-        there = 0 <= target < len(listed)
-        tip = fmt.symbol_label(listed[target], names.get(listed[target])) if there else ""
-        st.button(label, key=key, disabled=not there, on_click=_show, shortcut=shortcut,
-                  args=(listed[target],) if there else (),
-                  help=guide.KLINE_FLIP_HELP.format(list=title, name=tip) if there else None)
-
-    button(guide.KLINE_PREV, PREV_KEY, at - 1, "Left")
-    st.html(theme.pager(at + 1, len(listed)), width="content")
-    button(guide.KLINE_NEXT, NEXT_KEY, at + 1, "Right")
+    if listed:
+        kline_panel.flipper(
+            listed.index(sym), len(listed), keys=(PREV_KEY, NEXT_KEY), go=lambda k: _show(listed[k]),
+            tip=lambda k: guide.KLINE_FLIP_HELP.format(
+                list=title, name=fmt.symbol_label(listed[k], names.get(listed[k]))))
 
 
 def _flip_list(sym: str, symbols: list[str]) -> tuple[str, list[str]]:

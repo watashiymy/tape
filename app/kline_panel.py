@@ -1,7 +1,7 @@
 """一张 K 线图要用的东西都在这里备齐，「个股K线」和「信号」两页共用。"""
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
@@ -13,10 +13,12 @@ import guide
 import journal_ui
 import kline_view
 import pool
+import theme
 import ui
 from quant.config import OverlaysCfg, load_overlays, load_settings
 from quant.data.cache import BarCache
-from quant.data.pipeline import prepare_bars
+from quant.data.pipeline import last_close, prepare_bars
+from quant.data.symbols import load_symbols
 from quant.journal import pnl, schema, stops, store
 from quant.report import fmt, kline, palette
 from quant.signal import scan_meta
@@ -86,13 +88,62 @@ def view(stock: Stock, rule: Rule | None) -> kline.StrategyView:
 
 def draw(stock: Stock, view: kline.StrategyView, *, strategy: str = "", freq: str = "D",
          adjusted: bool = True, run_trades: pd.DataFrame | None = None, around: date | None = None,
-         reserve: int = RESERVE) -> None:
-    """strategy：只标这个策略报的信号，空着就全标。"""
+         reserve: int = RESERVE, key: str = "kline", flip: Sequence[str] = ()) -> None:
+    """strategy：只标这个策略报的信号，空着就全标。reserve、flip 见 kline_view.render。"""
     marks = [*_run_marks(run_trades), *_signal_marks(stock.symbol, strategy),
              *_own_marks(stock.records)]
     kline_view.render(kline.spec(stock.bars, key=stock.symbol, freq=freq, adjusted=adjusted,
                                  view=view, marks=marks, levels=_levels(stock), around=around),
-                      reserve=reserve)
+                      reserve=reserve, key=key, flip=flip)
+
+
+def quote(stock: Stock, names: dict[str, str]) -> str:
+    close = last_close(stock.raw)
+    change = stock.bars["adj_close"].pct_change().iloc[-1]
+    # 停牌的票，收盘价和涨跌是停牌前那一天的。
+    asof = guide.KLINE_ASOF if close.day == close.updated else guide.KLINE_SUSPENDED
+    return theme.quote(names.get(stock.symbol) or stock.symbol, stock.symbol,
+                       kline.price_text(close.price), fmt.fmt_pct(change), fmt.signed_color(change),
+                       theme.pill(asof.format(day=f"{close.updated:%Y-%m-%d}"), "idle"),
+                       help=guide.KLINE_CHART_HELP)
+
+
+def flipper(at: int, total: int, *, keys: tuple[str, str], tip: Callable[[int], str],
+            go: Callable[[int], None]) -> None:
+    """上一只、第几只、下一只。tip、go 都收要去的是第几个。"""
+    def button(label: str, key: str, target: int, shortcut: str) -> None:
+        there = 0 <= target < total
+        st.button(label, key=key, disabled=not there, shortcut=shortcut, on_click=go,
+                  args=(target,), help=tip(target) if there else None)
+
+    button(guide.KLINE_PREV, keys[0], at - 1, "Left")
+    st.html(theme.pager(at + 1, total), width="content")
+    button(guide.KLINE_NEXT, keys[1], at + 1, "Right")
+
+
+def pool_button(symbol: str, key: str, *, scanned: bool = False) -> None:
+    """scanned：全市场扫描报出来的票本来就出自可选的范围，不用再拿清单核对。"""
+    try:
+        inside = symbol in pool.current(ui.CONFIG_PATH)
+    except pool.CONFIG_ERRORS:
+        return
+    st.button(guide.KLINE_IN_POOL if inside else guide.KLINE_ADD, key=key,
+              icon=":material/check:" if inside else ":material/add:", disabled=inside,
+              help=guide.POOL_ADD_HELP, on_click=_add_to_pool, args=(symbol, scanned))
+
+
+def _add_to_pool(symbol: str, scanned: bool) -> None:
+    try:
+        allowed = {symbol}
+        if not scanned:
+            local = load_symbols(ui.SYMBOLS_PATH)
+            if local is None:
+                pool.flash("error", guide.POOL_NO_LISTING.format(symbol=symbol))
+                return
+            allowed = set(local[0]["symbol"])
+        pool.flash("ok", pool.add(symbol, config_path=ui.CONFIG_PATH, allowed=allowed))
+    except pool.WRITE_ERRORS as e:
+        pool.flash("error", f"加入 {symbol} 失败：{e}")
 
 
 def _records(symbol: str) -> pd.DataFrame:

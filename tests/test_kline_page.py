@@ -12,7 +12,7 @@ from quant.data.symbols import save_symbols
 from quant.journal import schema, store
 from quant.report import fmt, palette
 from tests.conftest import (app_module, click_row_button, copy_app, element_path, element_slot,
-                            goto_page, make_bars, sits_on_the_right)
+                            goto_page, make_bars, select_in_table, sits_on_the_right)
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = "个股K线"
@@ -421,19 +421,24 @@ def _pager(at: AppTest) -> str:
     return _html(at, "qd-pager").removeprefix('<div class="qd-pager">').removesuffix("</div>")
 
 
-def _from_scan(root: Path, row: int = 0) -> AppTest:
-    day = f"{LAST:%Y-%m-%d}"
-    _scan(root, "".join(f"{day},{s},某股{s[-1]},{k},10,1,1.2e9,2\n" for s, k in (
-        ("000333", "donchian"), ("300001", "ma_cross"), ("600036", "ma_cross"), ("000651", "ma_cross"))))
-    at = click_row_button(_open(root, "信号"), "K线", row, "看图")
-    assert not at.exception, at.exception
-    return goto_page(at, PAGE)
-
-
 def _press(at: AppTest, key: str) -> AppTest:
     at = at.button(key=key).click().run()
     assert not at.exception, at.exception
     return at
+
+
+def _open_the_big_chart(at: AppTest, row: int = 0) -> AppTest:
+    """在「信号」页选中一行，再点「看大图」。"""
+    at = goto_page(_press(select_in_table(at, rows=[0], cells=[(row, "name")]), "signals_open"), PAGE)
+    assert not at.exception, at.exception
+    return at
+
+
+def _from_scan(root: Path, row: int = 0) -> AppTest:
+    day = f"{LAST:%Y-%m-%d}"
+    _scan(root, "".join(f"{day},{s},某股{s[-1]},{k},10,1,1.2e9,2\n" for s, k in (
+        ("000333", "donchian"), ("300001", "ma_cross"), ("600036", "ma_cross"), ("000651", "ma_cross"))))
+    return _open_the_big_chart(_open(root, "信号"), row)
 
 
 def test_the_buttons_flip_through_the_table_you_came_from(tmp_path):
@@ -530,11 +535,11 @@ def test_the_strategy_follows_where_you_came_from(tmp_path):
         assert _strategy(_open(tmp_path, symbol=symbol)) == want, f"{symbol}：按最近一笔买入的来源，没有就不换"
 
 
-def test_clicking_the_same_stock_again_brings_its_strategy_back(tmp_path):
+def test_opening_the_same_stock_again_brings_its_strategy_back(tmp_path):
     _config(tmp_path)
     _bars(tmp_path, "600519", "000333", "600036", "000651")
     at = _switch(_from_scan(tmp_path), "strategy", "tsmom")
-    at = goto_page(click_row_button(goto_page(at, "信号"), "K线", 0, "看图"), PAGE)
+    at = _open_the_big_chart(goto_page(at, "信号"))
     assert (_picked(at), _strategy(at)) == ("000333", "donchian")
 
 
@@ -593,12 +598,9 @@ def test_the_row_you_came_from_decides_which_strategy_is_filled_in(tmp_path):
     day = f"{LAST:%Y-%m-%d}"
     _signals(tmp_path, "".join(f"{day},{s},{k},BUY,10\n" for s in ("000333", "600519")
                                for k in ("ma_cross", "donchian", "tsmom")))
-    at = goto_page(click_row_button(_open(tmp_path, "信号"), "K线", 1, "看图"), PAGE)
-    assert not at.exception, at.exception
-    entry = _entry(at)
+    entry = _entry(_open_the_big_chart(_open(tmp_path, "信号"), 1))
     assert (entry["symbol"], entry["source"]) == ("000333", "donchian"), "点的是第二行"
-    at = goto_page(click_row_button(_open(tmp_path, "信号"), "K线", 1, "看图"), PAGE)
-    entry = _entry(_press(at, "kline_next"))
+    entry = _entry(_press(_open_the_big_chart(_open(tmp_path, "信号"), 1), "kline_next"))
     assert (entry["symbol"], entry["source"]) == ("600519", "ma_cross"), "没点过的票按它的第一行填"
 
 
