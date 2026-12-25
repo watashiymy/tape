@@ -356,6 +356,16 @@ def test_a_run_without_daily_values_cannot_be_compared_and_says_what_to_do(tmp_p
     assert not at.get("plotly_chart") and "qd-compare" not in _blob(at)
 
 
+def test_a_run_that_never_traded_can_be_compared_too(tmp_path):
+    _saved(tmp_path, OLD)
+    _saved(tmp_path, NEW)
+    for name in ("trades.csv", "open_trades.csv"):
+        file = tmp_path / "output" / NEW / name
+        file.write_text(file.read_text(encoding="utf-8").splitlines()[0] + "\n", encoding="utf-8")
+    got = _table(_select(_open(tmp_path), rows=[0, 1]))
+    assert got["交易次数"][:2] == ["0", "1"] and got["胜率"][:2] == [fmt.MISSING, "100.00%"], got
+
+
 def test_the_yearly_table_adds_up_to_the_total(tmp_path):
     metrics = _saved(tmp_path, NEW, first="2021-04-01", last="2023-09-28")
     at = _open(tmp_path)

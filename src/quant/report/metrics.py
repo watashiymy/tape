@@ -56,7 +56,7 @@ def window(equity: pd.Series, first: str, last: str) -> pd.Series:
 def period_metrics(equity: pd.Series, trips: pd.DataFrame) -> dict:
     """与 compute_metrics 同样的八项，只算 equity 这一段；交易的四项按卖出日落在这一段里的算。"""
     first, last = (d.date().isoformat() for d in equity.index[[0, -1]])
-    closed = trips[[isinstance(d, str) and first < d <= last for d in trips["sell_date"]]]
+    closed = trips.loc[[isinstance(d, str) and first < d <= last for d in trips["sell_date"]]]
     pnls, days = ([None if pd.isna(v) else float(v) for v in closed[name]] for name in ("pnl", "holding_days"))
     return {**compute_metrics(equity, []), **trade_stats(pnls, days)}
 

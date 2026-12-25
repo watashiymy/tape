@@ -138,6 +138,9 @@ def test_only_the_sales_inside_the_period_are_counted():
     assert both_ends["n_trades"] == 2, "头一天和最后一天卖出的都算"
     none = period_metrics(window(YEARS, "2023-12-29", "2024-02-01"), _trips())
     assert (none["n_trades"], none["win_rate"]) == (0, None), "还没卖的不算一笔"
+    never = period_metrics(YEARS, round_trips(_csv()))
+    assert (never["n_trades"], never["win_rate"]) == (0, None), "一笔成交都没有也算得出来"
+    assert never["total_return"] == pytest.approx(133.1 / 100 - 1)
     # 段头那天只是起点，那天卖出的盈亏已经在起点的净值里了。
     start = period_metrics(YEARS[YEARS.index >= "2023-03-01"], _trips())
     assert start["n_trades"] == 0
