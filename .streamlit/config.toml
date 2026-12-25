@@ -8,9 +8,20 @@ primaryColor = "#C8963E"
 backgroundColor = "#12141A"
 secondaryBackgroundColor = "#1A1D26"
 textColor = "#E8E4DC"
-font = "'PingFang SC', 'Noto Sans SC', 'Helvetica Neue', sans-serif"
+font = "'TAPE Digits', 'PingFang SC', 'Noto Sans SC', 'Helvetica Neue', sans-serif"
 headingFont = "'Songti SC', STSong, 'Noto Serif SC', serif"
 codeFont = "'IBM Plex Mono', Menlo, 'SF Mono', monospace"
+# 两个名字用同一套文件。TAPE Digits 只管 0–9：表格只认正文字体，要让表格里的数字换字体，只能把它排在 font 最前面。
+fontFaces = [
+    { family = "IBM Plex Mono", url = "app/static/fonts/IBMPlexMono-Regular.woff2", weight = 400 },
+    { family = "IBM Plex Mono", url = "app/static/fonts/IBMPlexMono-Medium.woff2", weight = 500 },
+    { family = "IBM Plex Mono", url = "app/static/fonts/IBMPlexMono-SemiBold.woff2", weight = 600 },
+    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-Regular.woff2", weight = 400, unicodeRange = "U+0030-0039" },
+    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-Medium.woff2", weight = 500, unicodeRange = "U+0030-0039" },
+    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-SemiBold.woff2", weight = 600, unicodeRange = "U+0030-0039" },
+]
+# 页面内容离右上角那一条的距离。
+paddingTop = "0.5rem"
 baseRadius = "0.25rem"
 buttonRadius = "0.25rem"
 borderColor = "#2A2E38"
@@ -22,11 +33,12 @@ codeBackgroundColor = "#1A1D26"
 codeTextColor = "#E8E4DC"  # 默认是绿字，而绿色在这里表示跌
 dataframeBorderColor = "#2A2E38"
 dataframeHeaderBackgroundColor = "#1A1D26"
-# 提示框和徽标的内置色：红 = 失败 / 涨，绿 = 成功 / 跌，警告用琥珀，st.info 用灰
+# 提示框和徽标的内置色：红 = 失败 / 涨，绿 = 成功 / 跌，黄 = 警告，st.info 用灰
 redColor = "#D94A4A"
 greenColor = "#3E9E7A"
 orangeColor = "#C8963E"
-yellowColor = "#C8963E"
+yellowColor = "#F5E147"
+yellowBackgroundColor = "#2D2305"
 blueColor = "#8C8778"
 grayColor = "#8C8778"
 
@@ -37,6 +49,8 @@ borderColor = "#2A2E38"
 [server]
 # 默认监听所有网卡，而面板能在本机执行脚本，所以只绑本机。
 address = "127.0.0.1"
+# 对外提供 app/static/ 里的文件，数字字体从那里取。
+enableStaticServing = true
 
 [browser]
 gatherUsageStats = false

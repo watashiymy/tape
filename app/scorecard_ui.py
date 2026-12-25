@@ -157,7 +157,7 @@ def _report(report: outcome.Report) -> None:
         st.caption(guide.SCORE_NOT_YET + _left_out(score, report.priced_to))
         return
     _numbers(score)
-    st.html(theme.notice(_verdict(score)))
+    st.html(theme.notice(_verdict(score), plain=True))
     st.caption(_left_out(score, report.priced_to))
 
 

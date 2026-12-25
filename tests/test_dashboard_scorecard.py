@@ -70,7 +70,7 @@ def _metrics(at) -> dict[str, str]:
 
 
 def _text(at) -> str:
-    html = [e.proto.body for e in at.get("html") if 'class="qd-notice"' in e.proto.body]
+    html = [e.proto.body for e in at.get("html") if '<div class="qd-notice' in e.proto.body]
     return "\n".join([*html, *(c.value for c in at.caption)])
 
 
@@ -88,6 +88,7 @@ def test_the_page_shows_signals_against_the_market(root):
     assert _metrics(at) == {"信号平均": "+5.00%", "同期对照": "+5.00%", "跑赢对照": "50%",
                             "统计条数": "2"}
     assert "差不多" in _text(at) and "样本还少" in _text(at)
+    assert "qd-notice-plain" in _text(at), "这是结论，不是提醒，圆点不用警告色"
     assert "没算进来 1 条：1 条次日开盘接近涨停、买不进。" in _text(at)
 
 

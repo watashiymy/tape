@@ -112,7 +112,7 @@ def page_head(page: str, *, help_center: bool = True) -> None:
 
 def metric_grid(metrics: dict, per_row: int = 4) -> None:
     if versus := fmt.versus_text(metrics):
-        st.html(theme.notice(versus, help=guide.RUNS_BENCHMARK_HELP))
+        st.html(theme.notice(versus, help=guide.RUNS_BENCHMARK_HELP, plain=True))
     items = list(fmt.METRIC_LABELS.items())
     for start in range(0, len(items), per_row):
         row = items[start:start + per_row]

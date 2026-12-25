@@ -22,6 +22,8 @@ UP_DIM = palette.UP_DIM
 DOWN_DIM = palette.DOWN_DIM
 PRIMARY_DIM = palette.PRIMARY_DIM
 MUTED_DIM = palette.MUTED_DIM
+WARN = palette.WARN
+WARN_DIM = palette.WARN_DIM
 
 PRIMARY_RAMP = palette.PRIMARY_RAMP
 
@@ -29,17 +31,13 @@ PALETTE = {
     "PRIMARY": PRIMARY, "BACKGROUND": BACKGROUND, "SURFACE": SURFACE, "TEXT": TEXT,
     "MUTED": MUTED, "HAIRLINE": HAIRLINE, "UP": UP, "DOWN": DOWN,
     "UP_DIM": UP_DIM, "DOWN_DIM": DOWN_DIM, "PRIMARY_DIM": PRIMARY_DIM,
-    "MUTED_DIM": MUTED_DIM,
+    "MUTED_DIM": MUTED_DIM, "WARN": WARN, "WARN_DIM": WARN_DIM,
     **{f"PRIMARY_RAMP_{i}": color for i, color in enumerate(PRIMARY_RAMP)},
 }
 
-# 只联网加载等宽字体：中文网络字体按 unicode-range 分片，用注入的 @import 加载不到，加了也没有效果。
-FONT_IMPORT = ("https://fonts.googleapis.com/css2"
-               "?family=IBM+Plex+Mono:wght@400;500"
-               "&display=swap")
-
 SERIF = '"Songti SC", STSong, "Noto Serif SC", serif'
-SANS = '"PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-serif'
+# 排第一的那个只含 0–9（见 config.toml 的 fontFaces），别的字落到后面的字体上。
+SANS = '"TAPE Digits", "PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-serif'
 MONO = palette.MONO
 
 BRAND = "TAPE"
@@ -62,9 +60,9 @@ BRAND_LOGO = ("data:image/svg+xml;base64,"
               + base64.b64encode(BRAND_SVG.encode("utf-8")).decode("ascii"))
 
 # 只写 .qd-* 的选择器，且一条规则的选择器不要跨行：tests/test_theme.py 按行检查，跨行的会漏检。
-CSS = f"""@import url("{FONT_IMPORT}");
-:root {{
+CSS = f""":root {{
   --qd-primary: {PRIMARY};
+  --qd-warn: {WARN};
   --qd-text: {TEXT};
   --qd-muted: {MUTED};
   --qd-hairline: {HAIRLINE};
@@ -319,6 +317,9 @@ CSS = f"""@import url("{FONT_IMPORT}");
   width: 0.36rem;
   height: 0.36rem;
   border-radius: 50%;
+  background: var(--qd-warn);
+}}
+.qd-notice-plain::before {{
   background: var(--qd-primary);
 }}
 .qd-notice + .qd-notice {{
@@ -502,8 +503,8 @@ CSS = f"""@import url("{FONT_IMPORT}");
   color: var(--qd-muted);
 }}
 .qd-pill-stale {{
-  color: {PRIMARY};
-  box-shadow: inset 0 0 0 1px {PRIMARY};
+  color: {WARN};
+  box-shadow: inset 0 0 0 1px {WARN};
 }}
 .qd-facts {{
   display: grid;
@@ -747,11 +748,13 @@ def callout(text: str) -> str:
     return f'<div class="qd-callout">{_tip_inline(_esc(text))}</div>'
 
 
-def notice(text: str, *, help: str = "") -> str:
+def notice(text: str, *, help: str = "", plain: bool = False) -> str:
+    """句首一个警告色的圆点。只是陈述、不用人处理的句子传 plain，圆点用品牌色。"""
     if not text.strip():
         return ""
     dot = help_dot(help, wide=True) if help else ""
-    return f'<div class="qd-notice">{_tip_inline(_esc(text))}{dot}</div>'
+    kind = " qd-notice-plain" if plain else ""
+    return f'<div class="qd-notice{kind}">{_tip_inline(_esc(text))}{dot}</div>'
 
 
 Fact = tuple[str, str, str | None]  # 名称、内容、内容的颜色；名称和内容可以有一个是空的

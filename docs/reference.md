@@ -449,7 +449,7 @@ tape/
 ├── config/settings.yaml   # 项目配置（进 git）
 ├── src/quant/             # 核心库：data / indicators / strategy / backtest / report / signal / journal / market / runner
 ├── scripts/               # 入口脚本
-├── app/                   # 面板：dashboard.py 只做装配，文案与实测数字集中在 guide.py
+├── app/                   # 面板：dashboard.py 只做装配，文案与实测数字集中在 guide.py，static/ 放字体
 ├── tests/                 # 离线为主，联网测试默认不跑
 ├── docs/                  # custom-strategy.md（自定义策略）、superpowers/specs/（每次改动的设计记录）
 ├── journal/               # 你的交易日志（不进 git）
@@ -516,6 +516,7 @@ tape/
 - **缓存的增量判据是"已请求过的起始日"**（`data/cache/<代码>.meta.json` 里的 `covered_start`），不是"缓存里最早那根 K 线的日期"——后者在起点落在非交易日时恒为真，会让每次都全量重拉。
 - **增量取数会回拉 5 天重叠**，用来覆盖盘中跑时写进缓存的那根未收盘 K 线。缓存疑似脏了就 `--refresh`。
 - **`.streamlit/config.toml` 里的 `client.toolbarMode = "viewer"` 别删**：它关掉了 Streamlit 的清缓存快捷键（单按 `c`），否则 Cmd+C 复制文字会弹 "Clear cache?"。
-- **面板的版式规矩**：页面上只留会变的东西，解释收进 `?`；操作按钮一律靠右；要在表格正上方靠右放可点的东西，先垫 `app/ui.py::toolbar_room`，否则会被表格自带的浮动工具条盖住。
+- **数字字体随仓库带着**：IBM Plex Mono，文件和许可证在 `app/static/fonts/`，在 `.streamlit/config.toml` 的 `fontFaces` 里登记。表格只认正文字体，所以同一套文件又登记了一个只管 0–9 的名字 `TAPE Digits`，排在正文字体最前面；删掉它不会报错，表格里的数字会换回系统字体。
+- **面板的版式规矩**：页面上只留会变的东西，解释收进 `?`；警告用黄色，琥珀色只作强调；操作按钮一律靠右；要在表格正上方靠右放可点的东西，先垫 `app/ui.py::toolbar_room`，否则会被表格自带的浮动工具条盖住。
 - **提交前跑全量测试**。做变异测试要加 `PYTHONDONTWRITEBYTECODE=1` 与 `-B`，并先删掉相关的 `__pycache__`——等长度改写源码会命中陈旧的 `.pyc`，结果不可信。
 - 每次改动的决策、理由与实测都在 `docs/superpowers/specs/`，按日期命名。

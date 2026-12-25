@@ -12,6 +12,11 @@ UP = "#D94A4A"
 DOWN = "#3E9E7A"
 NEUTRAL = "#8C8778"
 
+# 警告专用，别拿品牌的琥珀代替。取自 Radix Colors 深色的 yellow 第 11、3 档（MIT 许可）：
+# 橙色几档在红绿色弱的人眼里和琥珀分不开，黄色的分得开。
+WARN = "#F5E147"
+WARN_DIM = "#2D2305"
+
 HAIRLINE = "#2A2E38"
 UP_DIM = "#3A1F20"
 DOWN_DIM = "#16302A"

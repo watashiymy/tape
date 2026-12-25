@@ -184,6 +184,7 @@ def test_new_runs_show_benchmarks_and_old_ones_say_they_have_none(tmp_path):
     at = _open(tmp_path)
     blob = _blob(at)
     assert "跑输等权买入持有 40.0 个百分点，跑赢沪深300 5.0 个百分点" in blob
+    assert 'class="qd-notice qd-notice-plain"' in blob, "这是结论，不是提醒，圆点不用警告色"
     assert blob.count('class="qd-metric-sub"') == 8 and "不含成分股的分红" in blob
     assert not any("没有存下同期基准" in c.value for c in at.caption)
 

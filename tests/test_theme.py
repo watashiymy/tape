@@ -78,7 +78,8 @@ def test_config_toml_maps_the_builtin_colors_onto_the_palette():
     cfg = _theme_cfg()
     assert cfg["redColor"] == palette.UP
     assert cfg["greenColor"] == palette.DOWN
-    assert cfg["orangeColor"] == cfg["yellowColor"] == palette.PRIMARY
+    assert cfg["orangeColor"] == palette.PRIMARY
+    assert (cfg["yellowColor"], cfg["yellowBackgroundColor"]) == (palette.WARN, palette.WARN_DIM)
     assert cfg["blueColor"] == cfg["grayColor"] == palette.NEUTRAL
     assert cfg["linkColor"] == palette.PRIMARY
     assert cfg["codeTextColor"] == palette.TEXT
@@ -92,6 +93,30 @@ def test_config_toml_borders_are_hairlines_and_corners_are_small():
     assert cfg["dataframeHeaderBackgroundColor"] == palette.SURFACE
     assert cfg["showWidgetBorder"] is True
     assert cfg["baseRadius"] == cfg["buttonRadius"] == "0.25rem"
+
+
+def test_pages_start_close_under_the_top_bar():
+    assert 0 < float(_theme_cfg()["paddingTop"].removesuffix("rem")) <= 1
+
+
+def _contrast(a: str, b: str) -> float:
+    def luminance(color: str) -> float:
+        parts = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    low, high = sorted((luminance(a), luminance(b)))
+    return (high + 0.05) / (low + 0.05)
+
+
+@pytest.mark.parametrize("background", ["BACKGROUND", "SURFACE", "SIDEBAR", "WARN_DIM"])
+def test_the_warning_color_is_readable_on_every_dark_background(background):
+    assert _contrast(palette.WARN, getattr(palette, background)) >= 4.5
+
+
+@pytest.mark.parametrize("other", ["PRIMARY", "UP", "DOWN"])
+def test_the_warning_color_differs_in_brightness_from_amber_red_and_green(other):
+    # 红绿色弱的人分不出色相，只能靠明暗；琥珀和红、绿之间的比值都不到 1.8。
+    assert _contrast(palette.WARN, getattr(palette, other)) >= 1.8
 
 
 def test_every_theme_key_is_an_option_streamlit_actually_has():
@@ -126,7 +151,7 @@ def test_direction_colors_come_from_fmt_not_redefined():
 
 @pytest.mark.parametrize("name", [
     "PRIMARY", "BACKGROUND", "SURFACE", "TEXT", "HAIRLINE",
-    "UP", "DOWN", "UP_DIM", "DOWN_DIM", "PRIMARY_DIM", "MUTED_DIM",
+    "UP", "DOWN", "UP_DIM", "DOWN_DIM", "PRIMARY_DIM", "MUTED_DIM", "WARN", "WARN_DIM",
 ])
 def test_theme_colors_are_forwarded_from_the_shared_palette(name):
     assert getattr(theme, name) is getattr(palette, name)
@@ -178,25 +203,39 @@ def test_css_has_no_animation():
         assert banned not in theme.CSS, f"CSS 里出现动画声明 {banned}"
 
 
-def test_font_import_only_loads_the_latin_mono_family():
-    assert "fonts.googleapis.com" in theme.FONT_IMPORT
-    assert "IBM+Plex+Mono" in theme.FONT_IMPORT
-    for cjk in ("Noto+Serif+SC", "Noto+Sans+SC"):
-        assert cjk not in theme.FONT_IMPORT, \
-            f"@import 还挂着加载不到的 CJK 网络字体 {cjk}"
+def test_the_number_font_ships_with_the_app_and_nothing_comes_from_the_network():
+    faces = _theme_cfg()["fontFaces"]
+    assert tomllib.loads(CONFIG.read_text(encoding="utf-8"))["server"]["enableStaticServing"] is True
+    for face in faces:
+        # 网址里的 app/static/ 指主脚本旁边的 static 目录，正好和仓库里的路径一样。
+        assert face["url"].startswith("app/static/")
+        assert (ROOT / face["url"]).read_bytes()[:4] == b"wOF2", face
+    assert "SIL OPEN FONT LICENSE" in (ROOT / "app/static/fonts/OFL.txt").read_text(encoding="utf-8")
+    for outside in ("@import", "http:", "https:"):
+        assert outside not in theme.CSS, f"样式里还在引用外面的东西: {outside}"
+
+
+def test_the_number_font_covers_every_weight_and_the_digits_only_name():
+    faces = _theme_cfg()["fontFaces"]
+    digits = _families(theme.SANS)[0]
+    got = {(f["family"], f["weight"]): f["url"].rsplit("-", 1)[1] for f in faces}
+    assert got == {(family, weight): f"{name}.woff2" for family in ("IBM Plex Mono", digits)
+                   for weight, name in ((400, "Regular"), (500, "Medium"), (600, "SemiBold"))}
+    # 不限定范围的话，中文之外的字全会变成等宽体。
+    assert {f.get("unicodeRange") for f in faces if f["family"] == digits} == {"U+0030-0039"}
 
 
 @pytest.mark.parametrize("stack,first,generic", [
-    ("SERIF", "Songti SC", "serif"),
-    ("SANS", "PingFang SC", "sans-serif"),
+    ("SERIF", ["Songti SC"], "serif"),
+    ("SANS", ["TAPE Digits", "PingFang SC"], "sans-serif"),
 ])
 def test_cjk_stacks_lead_with_the_system_font(stack, first, generic):
-    value = getattr(theme, stack)
-    assert value.startswith(f'"{first}"'), f"{stack} 首选应是系统字体 {first}"
-    assert value.rstrip().endswith(generic), f"{stack} 必须以通用族 {generic} 收尾"
+    families = _families(getattr(theme, stack))
+    assert families[:len(first)] == first, f"{stack} 里的汉字应该先用系统字体"
+    assert families[-1] == generic, f"{stack} 必须以通用族 {generic} 收尾"
 
 
-def test_mono_keeps_the_network_family_with_offline_fallback():
+def test_mono_leads_with_the_bundled_family_and_keeps_a_system_fallback():
     assert theme.MONO.startswith('"IBM Plex Mono"'), "MONO 首选应是 IBM Plex Mono"
     assert "Menlo" in theme.MONO, "MONO 缺系统兜底 Menlo"
     assert theme.MONO.rstrip().endswith("monospace"), "MONO 必须以通用族收尾"
@@ -224,7 +263,7 @@ def test_inject_is_the_single_entry_and_uses_st_html(monkeypatch):
     assert len(styles) == 1, f"样式应恰好注入一次: {len(styles)}"
     assert len(calls) == 1, f"inject 不该再发第二件东西（热键 JS 已删）: {len(calls)}"
     assert styles[0].endswith("</style>")
-    assert theme.FONT_IMPORT in styles[0]
+    assert theme.CSS in styles[0]
 
 
 def test_dashboard_injects_the_theme():
@@ -265,6 +304,11 @@ def test_pill_escapes_its_tooltip():
 @pytest.mark.parametrize("kind", ["running", "success", "failed", "idle"])
 def test_every_pill_kind_has_a_css_rule(kind):
     assert f".qd-pill-{kind} {{" in theme.CSS
+
+
+def test_the_mark_of_old_data_is_in_the_warning_color():
+    rule = theme.CSS.split(".qd-pill-stale {")[1].split("}")[0]
+    assert rule.count(palette.WARN) == 2, rule
 
 
 def test_page_head_is_the_title_with_a_help_dot_and_a_pill():
@@ -733,8 +777,17 @@ def test_notice_is_quiet_by_design():
     body = rules[".qd-notice"]
     assert "background" not in body and "border" not in body, body
     assert "color: var(--qd-text)" in body
-    assert "background: var(--qd-primary)" in rules[".qd-notice::before"]
+    assert "background: var(--qd-warn)" in rules[".qd-notice::before"]
     assert "margin-top" in rules[".qd-notice + .qd-notice"]
+
+
+def test_a_plain_notice_keeps_the_brand_colored_dot():
+    html = theme.notice("信号平均和对照差不多。", plain=True)
+    assert html == '<div class="qd-notice qd-notice-plain">信号平均和对照差不多。</div>'
+    assert "background: var(--qd-primary)" in _css_rules()[".qd-notice-plain::before"]
+    # 两条规则的优先级相同，写在后面的才生效。
+    heads = [h for h, _ in _css_rule_pairs()]
+    assert heads.index(".qd-notice-plain::before") > heads.index(".qd-notice::before")
 
 
 def test_a_notice_anchors_its_tip_to_the_row_not_to_the_dot():
