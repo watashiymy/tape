@@ -31,12 +31,13 @@ class Donchian(Strategy):
         entry = (c > upper) & amt_ok
         exit_ = c < lower
 
-        pos = pd.Series(0, index=df.index, dtype=int)
+        pos: list[int] = []
         holding = False
-        for i in range(len(df)):
-            if holding and exit_.iloc[i]:
+        # 先取成列表：逐行用 .iloc 取数慢几十倍，「信号池」页要一次算上百只票。
+        for enters, exits in zip(entry.tolist(), exit_.tolist()):
+            if holding and exits:
                 holding = False
-            elif not holding and entry.iloc[i]:
+            elif not holding and enters:
                 holding = True
-            pos.iloc[i] = int(holding)
-        return pos
+            pos.append(int(holding))
+        return pd.Series(pos, index=df.index, dtype=int)

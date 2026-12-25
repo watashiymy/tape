@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 from quant.config import OverlaysCfg
@@ -32,21 +34,19 @@ def trend_gate(df: pd.DataFrame, n: int) -> pd.Series:
 
 def atr_trailing_stop(df: pd.DataFrame, base: pd.Series, *, n: int, k: float) -> pd.Series:
     """收盘价跌破「入场以来最高价 − k×ATR」就离场，之后保持空仓，直到基础信号重新从 0 变 1。"""
-    close = df["adj_close"]
     band = k * atr(df, n)
     held = False
     blocked = False
     peak = 0.0
-    out = [0] * len(df)
-    for i in range(len(df)):
-        if int(base.iloc[i]) == 0:
+    out: list[int] = []
+    # 先取成列表：逐行用 .iloc 取数慢几十倍，「信号池」页要一次算上百只票。
+    for wanted, c, b in zip(base.tolist(), df["adj_close"].tolist(), band.tolist(), strict=True):
+        if wanted == 0:
             held, blocked = False, False
         elif not blocked:
-            c = float(close.iloc[i])
             peak = c if not held else max(peak, c)  # 每次入场重新算，不沿用上一轮的高点
             held = True
-            b = band.iloc[i]
-            if pd.notna(b) and c < peak - b:
+            if not math.isnan(b) and c < peak - b:
                 held, blocked = False, True
-        out[i] = int(held)
+        out.append(int(held))
     return pd.Series(out, index=df.index, dtype=int, name=base.name)
