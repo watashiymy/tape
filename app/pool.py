@@ -92,10 +92,6 @@ def fetch_listing(symbols_path: str | Path) -> tuple[pd.DataFrame, date]:
     raise RuntimeError("最近两个交易日的清单都拉不到：" + "；".join(reasons))
 
 
-def options(df: pd.DataFrame) -> list[str]:
-    return [f"{s} {n}" for s, n in zip(df["symbol"], df["name"])]
-
-
 def symbol_of(option: str) -> str:
     parts = str(option).split()
     if not parts:

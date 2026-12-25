@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+from collections.abc import Iterable
 from pathlib import Path
 
 import streamlit as st
@@ -52,18 +53,23 @@ def _changed_at(path: Path) -> int:
 
 @st.cache_resource(show_spinner=False, max_entries=4)
 def _labels(cache_dir: Path, stamp: tuple[int, ...], first: tuple[str, ...]) -> list[str]:
-    """每只本地有行情的票一行：代码、名称、拼音首字母；信号池里的排在前面。
-
-    下拉框只拿看得见的字去匹配，所以首字母（多音字的几种读法都算）得写在选项里。
-    """
+    """每只本地有行情的票一行，信号池里的排在前面。"""
     if not cache_dir.is_dir():
         return []
     local = {name[:6] for name in os.listdir(cache_dir) if _BARS.fullmatch(name)}
     names = ui.symbol_names(quiet=True)
     pooled = [s for s in dict.fromkeys(first) if s in local]
+    return labels((sym, names.get(sym)) for sym in [*pooled, *sorted(local.difference(pooled))])
+
+
+def labels(stocks: Iterable[tuple[str, str | None]]) -> list[str]:
+    """搜股票的下拉框用的选项：代码、名称、拼音首字母。
+
+    下拉框只拿看得见的字去匹配，所以首字母（多音字的几种读法都算）得写在选项里。
+    """
     out = []
-    for sym in [*pooled, *sorted(local.difference(pooled))]:
-        label = fmt.symbol_label(sym, names.get(sym))
+    for sym, name in stocks:
+        label = fmt.symbol_label(sym, name)
         out.append(" ".join(filter(None, (label, *initials(label[7:])))))
     # 补成一样长：下拉框把短的排在前面，不补的话输 6005 第一个不是信号池里的 600519，回车就去错了地方。
     width = max(map(len, out), default=0)

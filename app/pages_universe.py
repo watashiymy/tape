@@ -9,6 +9,7 @@ import streamlit as st
 
 import guide
 import pool
+import stock_search
 import theme
 import ui
 from quant import market
@@ -105,7 +106,7 @@ def _add_block(symbols: tuple[str, ...]) -> None:
                    guide.POOL_FETCH_FAILED)
         return
     listing, as_of = local
-    choices = [o for o in pool.options(listing) if pool.symbol_of(o) not in set(symbols)]
+    choices = [o for o in _options(listing) if pool.symbol_of(o) not in symbols]
     said = guide.POOL_AS_OF.format(day=as_of, n=len(choices))
     if is_fresh(as_of, date.today()):
         st.caption(said)
@@ -117,12 +118,17 @@ def _add_block(symbols: tuple[str, ...]) -> None:
         return
     with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="bottom"):
         picked = st.selectbox(
-            "搜索代码或名称", choices, index=None, key=pool.PICK_KEY,
-            placeholder="输入代码或名称筛选，例如 600519 / 茅台", help=guide.POOL_PICK_HELP)
+            guide.SEARCH_LABEL, choices, index=None, key=pool.PICK_KEY,
+            placeholder=guide.SEARCH_PLACEHOLDER, help=guide.POOL_PICK_HELP)
         add = st.button("加入信号池", key=pool.ADD_BUTTON_KEY, icon=":material/add:",
                         disabled=picked is None)
     if add:
         _do_add(picked, listing)
+
+
+@st.cache_data(show_spinner=False, max_entries=2)
+def _options(listing: pd.DataFrame) -> list[str]:
+    return stock_search.labels(zip(listing["symbol"], listing["name"]))
 
 
 def _fetch_row(said: str, label: str, icon: str, tip: str, failed: str) -> None:

@@ -194,11 +194,8 @@ def test_remove_rejects_a_symbol_that_is_not_in_the_pool(tmp_path):
         pool.remove("601318", config_path=path)
 
 
-def test_options_are_code_plus_name_so_you_can_search_by_either():
-    df = pd.DataFrame([("600519", "贵州茅台"), ("000333", "美的集团")],
-                      columns=["symbol", "name"])
-    assert pool.options(df) == ["600519 贵州茅台", "000333 美的集团"]
-    assert pool.symbol_of("600519 贵州茅台") == "600519"
+def test_symbol_of_reads_the_code_at_the_front_of_an_option():
+    assert pool.symbol_of("600519 贵州茅台 GZMT ") == "600519"
 
 
 def test_symbol_of_rejects_anything_that_is_not_a_six_digit_code():
@@ -353,6 +350,15 @@ def test_the_universe_page_survives_a_missing_config(tmp_path):
     assert "settings.yaml" in _texts(at)
 
 
+def _choices(at) -> list[str]:
+    return [o.rstrip() for o in at.selectbox(key=pool.PICK_KEY).options]
+
+
+def _pick(at, symbol: str):
+    box = at.selectbox(key=pool.PICK_KEY)
+    return box.set_value(next(o for o in box.options if o.startswith(symbol))).run()
+
+
 def test_the_add_box_only_fetches_the_pool_when_asked(tmp_path, fake_provider):
     _config(tmp_path, ("600519",))
     at = _at(tmp_path)
@@ -364,9 +370,8 @@ def test_the_add_box_only_fetches_the_pool_when_asked(tmp_path, fake_provider):
 
     assert not at.exception, at.exception
     assert fake_provider.calls == 1
-    labels = at.selectbox(key=pool.PICK_KEY).options
-    assert "000333 美的集团" in labels, labels
-    assert "600519 贵州茅台" not in labels, "已在池中的标的不该再出现在候选里"
+    assert "000333 美的集团 MDJT" in _choices(at), _choices(at)
+    assert not [o for o in _choices(at) if o.startswith("600519")], "已在池中的标的不该再出现在候选里"
     assert any("2026-08-27" in t.value for t in at.get("toast")), [t.value for t in at.get("toast")]
 
 
@@ -377,7 +382,7 @@ def test_a_fetched_listing_is_kept_for_the_next_visit(tmp_path, fake_provider):
     at = _at(tmp_path)
 
     assert not at.exception, at.exception
-    assert "000333 美的集团" in at.selectbox(key=pool.PICK_KEY).options, "换个窗口打开又要等 2–4 分钟"
+    assert "000333 美的集团 MDJT" in _choices(at), "换个窗口打开又要等 2–4 分钟"
     assert fake_provider.calls == 1
 
 
@@ -388,7 +393,7 @@ def test_a_local_listing_can_be_searched_right_away(tmp_path, fake_provider):
     at = _at(tmp_path)
 
     assert not at.exception, at.exception
-    assert at.selectbox(key=pool.PICK_KEY).options == ["000333 美的集团"]
+    assert _choices(at) == ["000333 美的集团 MDJT"]
     assert app_module("guide").POOL_AS_OF.format(day=as_of, n=1) in [c.value for c in at.main.caption]
     assert pool.LOAD_BUTTON_KEY not in [b.key for b in at.button], "清单是新的，没什么要更新的"
     assert fake_provider.calls == 0
@@ -409,14 +414,14 @@ def test_a_listing_older_than_a_week_still_works_and_offers_an_update(tmp_path, 
     assert sits_on_the_right(at, pool.LOAD_BUTTON_KEY)
     assert fake_provider.calls == 0, "没点「更新清单」就联网了"
 
-    at = at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团").run()
+    at = _pick(at, "000333")
     at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
     assert load_settings(path).universe == ("600519", "000333"), "旧清单里的票加不进去"
 
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
     assert not at.exception, at.exception
     assert fake_provider.calls == 1
-    assert "600036 招商银行" in at.selectbox(key=pool.PICK_KEY).options
+    assert "600036 招商银行 ZSYH ZSYX" in _choices(at)
     assert load_symbols(_listing_path(tmp_path))[1] == date(2026, 8, 27)
 
 
@@ -430,7 +435,7 @@ def test_an_update_that_fails_says_why_and_keeps_the_old_listing(tmp_path, fake_
     assert not at.exception, at.exception
     said = _notices(at)
     assert "网络不可达" in said and "仍用旧的" in said, said
-    assert at.selectbox(key=pool.PICK_KEY).options == ["000333 美的集团"]
+    assert _choices(at) == ["000333 美的集团 MDJT"]
 
 
 @pytest.mark.parametrize("days_old", [None, 40])
@@ -485,9 +490,13 @@ def test_the_candidate_list_says_how_fresh_it_is_in_plain_sight(tmp_path, fake_p
     at = _at(tmp_path)
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
     guide = app_module("guide")
-    choices = len(at.selectbox(key=pool.PICK_KEY).options)
+    choices = len(_choices(at))
     assert guide.POOL_AS_OF.format(day="2026-08-27", n=choices) in [c.value for c in at.main.caption]
-    assert at.selectbox(key=pool.PICK_KEY).proto.help == guide.POOL_PICK_HELP
+    box = at.selectbox(key=pool.PICK_KEY)
+    assert box.proto.help == guide.POOL_PICK_HELP
+    sidebar = guide.SEARCH_LABEL, guide.SEARCH_PLACEHOLDER
+    assert (box.label, box.placeholder) == sidebar, "和侧栏的搜索框是同一种搜法，写的也该一样"
+    assert len({len(o) for o in box.options}) == 1, "长短不一的话，短的会排到前面去"
     assert "不再列出" not in _texts(at)
 
 
@@ -508,7 +517,7 @@ def test_a_corrupt_local_listing_is_named_instead_of_silently_refetching(tmp_pat
 
     assert not at.exception, at.exception
     assert "symbols.parquet" not in _texts(at), "重拉一份之后，坏文件应该已经换掉了"
-    assert "000333 美的集团" in at.selectbox(key=pool.PICK_KEY).options
+    assert "000333 美的集团 MDJT" in _choices(at)
 
 
 def test_the_listing_is_not_refetched_on_every_interaction(tmp_path, fake_provider):
@@ -529,7 +538,7 @@ def test_picking_a_symbol_and_adding_it_writes_the_config(tmp_path, fake_provide
     at = _at(tmp_path)
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
 
-    at = at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团").run()
+    at = _pick(at, "000333")
     at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
 
     assert not at.exception, at.exception
@@ -557,7 +566,7 @@ def test_the_page_degrades_to_read_only_when_the_pool_cannot_be_fetched(tmp_path
 
     fake_provider.fail_with = None
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
-    assert "601318 中国平安" in at.selectbox(key=pool.PICK_KEY).options, "再点一次应该能重试"
+    assert "601318 中国平安 ZGPA" in _choices(at), "再点一次应该能重试"
     assert _notices(at) == ""
 
 
@@ -599,7 +608,7 @@ def test_the_add_box_reports_the_rollback_instead_of_crashing_the_page(tmp_path,
     before = path.read_bytes()
     at = _at(tmp_path)
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
-    at = at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团").run()
+    at = _pick(at, "000333")
     _break_the_write_check(monkeypatch)
 
     at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
@@ -653,7 +662,7 @@ def test_adding_from_the_search_box_leaves_settings_yaml_byte_identical(tmp_path
     at = _at(tmp_path)
     at = at.button(key=pool.LOAD_BUTTON_KEY).click().run()
 
-    at = at.selectbox(key=pool.PICK_KEY).set_value("000333 美的集团").run()
+    at = _pick(at, "000333")
     at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
 
     assert not at.exception, at.exception
