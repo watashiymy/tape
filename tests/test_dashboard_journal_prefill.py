@@ -134,13 +134,13 @@ def test_a_sell_signal_prefills_the_shares_held_now_and_can_be_saved(root):
     assert _values(at)[1] is None and not _note(at), "记完之后股数与说明都该清掉"
 
 
-@pytest.mark.parametrize("sold", [False, True], ids=["从没买过", "已经卖完"])
+@pytest.mark.parametrize("sold", [None, 1000.0, 1200.0], ids=["从没买过", "已经卖完", "卖得比买的多"])
 def test_a_sell_signal_without_a_holding_leaves_the_shares_empty(root, sold):
     _calendar(root, FRI, date(2026, 8, 31))
     _signal(root, FRI, "sell")
     if sold:
         _trade(root, "buy", 1000.0, date(2026, 8, 3))
-        _trade(root, "sell", 1000.0, date(2026, 8, 10))
+        _trade(root, "sell", sold, date(2026, 8, 10))
     at = _record(root)
     assert _values(at) == (MON, None)
     assert "账上没有它的持仓" in _note(at)
@@ -221,6 +221,12 @@ def test_records_that_need_fixing_are_the_only_ones_listed(root):
     at = at.button(key="journal_filter_clear").click().run()
     assert "筛出" not in _captions(at), "清除之后又被筛回来了"
 
+    at.date_input(key="journal_filter_start").set_value(TODAY)
+    at = at.run()
+    assert "筛出 0 / 2 条" in _captions(at), "前提：之前筛过别的"
+    at.query_params["why"], at.query_params["symbol"] = "records", "000333"
+    assert "筛出 1 / 2 条" in _captions(at.run()), "之前筛的没清掉，要看的那条出不来"
+
 
 @pytest.mark.parametrize("why, symbol", [("records", "999999"), ("stop", ""), ("别的", "000333")],
                          ids=["账上没有这只", "没带代码", "不认识的来由"])
@@ -228,6 +234,7 @@ def test_a_link_that_does_not_fit_the_ledger_changes_nothing_harmful(root, why, 
     _trade(root, "buy", 1000.0, date(2026, 8, 3))
     at = _follow(root, why, symbol)
     assert _form(at)[0] == "" and at.multiselect(key="journal_filter_symbols").value == []
+    assert not at.toast, [t.value for t in at.toast]
 
 
 def test_coming_from_the_chart_does_not_bring_back_an_old_note(root):

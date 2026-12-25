@@ -1,11 +1,14 @@
 import json
 import shutil
 import sys
+from datetime import date
 from pathlib import Path
 
+import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from quant.data.symbols import save_symbols
 from quant.report import fmt
 from quant.runner import jobs, process
 from tests.conftest import copy_app, goto_page, sits_on_the_right
@@ -190,6 +193,17 @@ def test_empty_cells_in_tables_use_our_dash(tmp_path):
     at = _open(tmp_path)
     tables = [t for t in at.get("dataframe") if "pnl" in t.value.columns]
     assert [t.proto.placeholder for t in tables] == [fmt.MISSING]
+
+
+def test_trades_and_skipped_orders_name_the_stock(tmp_path):
+    _run_dir(tmp_path, "tsmom_20260901_100000")
+    (tmp_path / "output" / "tsmom_20260901_100000" / "skipped.csv").write_text(
+        "date,symbol,reason\n2016-04-05,600036,涨停无法买入\n", encoding="utf-8")
+    (tmp_path / "data").mkdir()
+    save_symbols(pd.DataFrame({"symbol": ["000333", "600036"], "name": ["美的集团", "招商银行"]}),
+                 date(2026, 9, 1), tmp_path / "data" / "symbols.parquet")
+    names = [list(t.value["name"]) for t in _open(tmp_path).get("dataframe") if "name" in t.value.columns]
+    assert names == [["美的集团"], ["招商银行"]]
 
 
 def test_the_overfitting_warning_lives_in_the_help_dot(tmp_path):

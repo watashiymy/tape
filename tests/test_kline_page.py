@@ -256,6 +256,19 @@ def test_a_holding_without_a_planned_stop_says_so(tmp_path):
     assert [s["name"] for s in _spec(at)["layout"]["shapes"]] == ["成本"]
 
 
+@pytest.mark.parametrize("row, marked", [
+    (("sell", 100, 10.7), {"你的卖出"}), (("buy", None, 10.5), set()), (("buy", 100, None), set()),
+], ids=["没有买入的卖出", "股数空着", "成交价空着"])
+def test_a_record_that_needs_fixing_does_not_break_the_chart(tmp_path, row, marked):
+    _config(tmp_path)
+    _bars(tmp_path, "600519")
+    kind, shares, price = row
+    _record(tmp_path, "600519", kind, 60, shares, price, fee=None)
+    at = _open(tmp_path)
+    assert {t["name"] for t in _traces(at) if t["name"].startswith("你的")} == marked
+    assert not _facts(at) and not _spec(at)["layout"].get("shapes"), "手上没有这只，不该写成本"
+
+
 def test_an_unreadable_ledger_costs_the_marks_not_the_chart(tmp_path):
     _config(tmp_path)
     _bars(tmp_path, "600519")
@@ -442,6 +455,21 @@ def test_recording_from_the_chart_fills_in_the_code(tmp_path):
     _bars(tmp_path, "600519", "000333")
     assert _entry(_open(tmp_path, symbol="000333")) == {
         "symbol": "000333", "kind": "buy", "source": "discretionary", "note": ""}
+
+
+def test_the_row_you_came_from_decides_which_strategy_is_filled_in(tmp_path):
+    _config(tmp_path, universe=("600519", "000333"))
+    _bars(tmp_path, "600519", "000333")
+    day = f"{LAST:%Y-%m-%d}"
+    _signals(tmp_path, "".join(f"{day},{s},{k},BUY,10\n" for s in ("000333", "600519")
+                               for k in ("ma_cross", "donchian", "tsmom")))
+    at = goto_page(click_row_button(_open(tmp_path, "信号"), "K线", 1, "看图"), PAGE)
+    assert not at.exception, at.exception
+    entry = _entry(at)
+    assert (entry["symbol"], entry["source"]) == ("000333", "donchian"), "点的是第二行"
+    at = goto_page(click_row_button(_open(tmp_path, "信号"), "K线", 1, "看图"), PAGE)
+    entry = _entry(_press(at, "kline_next"))
+    assert (entry["symbol"], entry["source"]) == ("600519", "ma_cross"), "没点过的票按它的第一行填"
 
 
 def test_recording_a_scanned_stock_from_its_chart_keeps_the_strategy_that_reported_it(tmp_path):

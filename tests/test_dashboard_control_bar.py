@@ -268,7 +268,7 @@ def _bar_notices(at: AppTest) -> list[str]:
 
 @pytest.mark.parametrize("page", READONLY_PAGES)
 def test_control_bar_says_why_the_last_run_failed(page, tmp_path):
-    job = PAGE_JOBS[page][-1]
+    job = PAGE_JOBS[page][0]
     _fake_run(tmp_path, job, "failed", exit_code=1,
               log="Traceback (most recent call last):\nModuleNotFoundError: No module named 'baostock'\n")
     at = _page(tmp_path, page)
@@ -278,6 +278,9 @@ def test_control_bar_says_why_the_last_run_failed(page, tmp_path):
     started = view.started_text(process.read_state(job, tmp_path / "output" / "runs"),
                                 datetime.now().date())
     assert f"「{jobs.JOBS[job].label}」上次没跑成（{started}）：缺少运行组件 baostock" in said[0], said
+    order = _htmls(at)
+    assert order.index(said[0]) > max(i for i, h in enumerate(order) if 'class="qd-strip"' in h), \
+        "原因要排在所有任务行之后，排在中间会把下面的开始按钮顶下去"
 
 
 @pytest.mark.parametrize("status, code", [("success", 0), ("stopped", -15)])

@@ -1343,7 +1343,8 @@ def test_ledger_problems_are_listed_before_every_number(tmp_path):
 def test_ledger_problems_are_a_quiet_card_with_one_link_per_stock(tmp_path):
     root = _root(tmp_path)
     _journal(root, _buy(shares=100.0), _sell(shares=500.0),
-             _sell(symbol="600036", name="招商银行"))
+             _sell(symbol="600036", name="招商银行"),
+             _buy(symbol="600519", name="贵州茅台", kind="adjust", shares=50.0, price=None))
     at = _page(root, REPORT_PAGE)
     assert not at.exception, at.exception
     guide = _guide()
@@ -1352,8 +1353,9 @@ def test_ledger_problems_are_a_quiet_card_with_one_link_per_stock(tmp_path):
     (card,) = _cards(at)
     blocks = [b for b in _notices(at) if any(e is b for e in _walk(card))]
     links = [el for el in _walk(card) if getattr(el, "type", "") == "page_link"]
-    assert len(blocks) == len(_notices(at)) == len(links) == 2, "那几句话不在带边框的那一块里，或者没有各占一行"
-    for block, link, name, symbol in zip(blocks, links, ("美的集团", "招商银行"), ("000333", "600036")):
+    assert len(blocks) == len(_notices(at)) == len(links) == 3, "那几句话不在带边框的那一块里，或者没有各占一行"
+    for block, link, name, symbol in zip(blocks, links, ("美的集团", "招商银行", "贵州茅台"),
+                                         ("000333", "600036", "600519")):
         assert block.proto.body.count('class="qd-notice"') == 1 and f"{name}（{symbol}）" in block.proto.body
         assert (link.proto.label, link.proto.page) == (guide.JOURNAL_MISSED_LINK, "journal")
         assert dict(parse_qsl(link.proto.query_string)) == {"why": "missed", "symbol": symbol}
@@ -3355,6 +3357,18 @@ def test_there_is_nothing_to_confirm_when_the_previous_version_is_the_same(tmp_p
     at = _ask_restore(_page(root))
     assert _guide().JOURNAL_RESTORE_SAME in _dialog_text(at), _dialog_text(at)
     assert at.button(key=jui.RESTORE_OK_KEY).disabled and not at.button(key=jui.RESTORE_CANCEL_KEY).disabled
+
+
+def test_nothing_is_asked_once_the_previous_version_is_gone(tmp_path):
+    root = _root(tmp_path)
+    path = _three_kinds_of_change(root)
+    at = _page(root)
+    before = path.read_bytes()
+    store.backup_path(path).unlink()
+    at = _ask_restore(at)
+    assert not at.exception, at.exception
+    assert _dialog(at) is None and at.button(key=jui.RESTORE_KEY).disabled
+    assert path.read_bytes() == before
 
 
 def test_a_previous_version_that_cannot_be_read_is_said_before_confirming(tmp_path):

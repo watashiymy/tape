@@ -134,15 +134,16 @@ def test_your_own_trades_are_marked_in_words_and_colors():
     assert not any(t.showlegend for t in words.values())
 
 
-def test_your_mark_stays_clear_of_the_signal_and_the_backtest_mark_on_the_same_day():
+@pytest.mark.parametrize("backtest, signal", [(True, False), (False, True), (True, True)])
+def test_your_mark_keeps_the_same_distance_from_whatever_is_already_on_that_day(backtest, signal):
     df = _bars()
     day = df.index[100]
-    fig = charts.kline_chart(df, [_own(day)], "x", own=[_own(day)],
-                             signals=[SignalMark(day, "buy", "双均线交叉（信号跟踪）")])
-    ys = [_marks(fig, name).y[0] for name in ("回测买入", "买入信号", "你的买入")]
-    assert ys == sorted(ys, reverse=True) and len(set(ys)) == 3, ys
     alone = _marks(charts.kline_chart(df, [], "x", own=[_own(day)]), "你的买入").y[0]
-    assert alone > ys[-1], "没有别的标记时应当贴近 K 线"
+    fig = charts.kline_chart(df, [_own(day)] if backtest else [], "x", own=[_own(day)],
+                             signals=[SignalMark(day, "buy", "双均线交叉（信号跟踪）")] if signal else [])
+    outermost = min(t.y[0] for t in fig.data if t.name in ("回测买入", "买入信号"))
+    assert outermost < df.loc[day, "low"]
+    assert outermost - _marks(fig, "你的买入").y[0] == pytest.approx(df.loc[day, "low"] - alone)
 
 
 def test_trades_the_chart_has_no_bar_for_are_left_out():
@@ -185,11 +186,14 @@ def _dates(fig) -> list[str]:
 def test_the_chart_can_stop_around_an_old_day():
     df = _bars(400)
     day = df.index[150]
-    fig = charts.kline_chart(df, [Trade("600519", "buy", df.index[k], 20.0, 100, 5.0) for k in (20, 150, 380)],
-                             "600519", span="120", around=day, levels=[PriceLevel("成本", 20.0, palette.PRIMARY)])
+    trades = [_own(df.index[k]) for k in (20, 150, 380)]
+    fig = charts.kline_chart(df, trades, "600519", span="120", around=day, own=trades,
+                             signals=[SignalMark(t.date, "buy", "双均线交叉（信号跟踪）") for t in trades],
+                             levels=[PriceLevel("成本", float(df.loc[day, "close"]), palette.PRIMARY)])
     shown = _dates(fig)
     assert len(shown) == 120 and shown[60] == f"{day:%Y-%m-%d}", "那一天要在正中间"
-    assert list(_marks(fig, "回测买入").x) == [f"{day:%Y-%m-%d}"], "窗口外的成交堆到了头尾两根上"
+    for name in ("回测买入", "买入信号", "你的买入"):
+        assert list(_marks(fig, name).x) == [f"{day:%Y-%m-%d}"], f"窗口外的{name}堆到了头尾两根上"
     assert not fig.layout.shapes, "现在的成本价不该画在几百天前的价格上"
     assert fig.layout.uirevision != charts.kline_chart(df, [], "600519", span="120").layout.uirevision
 
