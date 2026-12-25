@@ -153,5 +153,8 @@ def _latest_signals(files: list, names: dict[str, str]) -> None:
         st.write("无")
         return
     hist = pd.concat(frames, ignore_index=True)
-    ui.data_table(fmt.for_display(fmt.with_names(hist, names)), fmt.signal_column_config(), "无",
-                  color_columns=ui.SIGNAL_COLOR_COLUMNS)
+    ui.data_table(
+        chart_link.table(fmt.for_display(fmt.with_names(hist, names))),
+        {**fmt.signal_column_config(),
+         chart_link.COLUMN: chart_link.column(tuple(hist["symbol"]), chart_link.HISTORY_CLICK_KEY)},
+        "无", color_columns=ui.SIGNAL_COLOR_COLUMNS)

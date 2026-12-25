@@ -3,9 +3,10 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from quant.config import load_settings
+from quant.journal import schema, store
 from quant.report import fmt
 from tests.conftest import app_module, click_row_button, copy_app, goto_page
-from tests.test_kline_page import LAST, _bars, _config, _picked, _scan, _signals
+from tests.test_kline_page import DAYS, LAST, _bars, _config, _picked, _scan, _signals
 from tests.test_kline_page import _open as open_page
 
 DAY = "2026-05-08"
@@ -150,20 +151,32 @@ def test_the_console_shows_the_same_merged_table(tmp_path, monkeypatch):
     assert drawn[0]["amount"].tolist() == [12.0, 9.0, 105.0]
 
 
-@pytest.mark.parametrize("table", ["signal", "scan"])
+@pytest.mark.parametrize("table", ["signal", "history", "scan", "holdings"])
 def test_the_chart_button_opens_that_row(tmp_path, table):
     _config(tmp_path)
     _bars(tmp_path, "600519", "000333", "600036")
     day = f"{LAST:%Y-%m-%d}"
+    page, nth = "信号", 0
     if table == "signal":
         _signals(tmp_path, f"{day},600519,ma_cross,BUY,10\n{day},600036,donchian,SELL,10\n")
-    else:
+    elif table == "history":
+        nth = 1
+        for stock, on in (("600519", DAYS[-1]), ("000333", DAYS[-2]), ("600036", DAYS[-3])):
+            _signals(tmp_path, f"{on:%Y-%m-%d},{stock},ma_cross,BUY,10\n", on)
+    elif table == "scan":
         _scan(tmp_path, f"{day},000333,美的集团,ma_cross,10,1,1.2e9,2\n"
                         f"{day},000333,美的集团,donchian,10,1,1.2e9,2\n"
                         f"{day},600036,招商银行,ma_cross,10,1,2.2e9,2\n")
-    at = open_page(tmp_path, "信号")
+    else:
+        page = "持仓与盈亏"
+        costs = load_settings(tmp_path / "config" / "settings.yaml").costs
+        for stock in ("600519", "600036", "000333"):
+            store.append_trade(schema.apply_defaults(
+                dict(date=DAYS[-1].date(), symbol=stock, kind="buy", shares=100.0, price=10.0,
+                     source="discretionary"), costs=costs), tmp_path / store.TRADES_PATH)
+    at = open_page(tmp_path, page)
     link = app_module("chart_link")
-    at = click_row_button(at, link.COLUMN, 1, link.LABEL)
+    at = click_row_button(at, link.COLUMN, 1, link.LABEL, dataframe=nth)
     assert not at.exception, at.exception
     assert _picked(at) == "600036"
     assert at.query_params["symbol"] in ("600036", ["600036"])

@@ -18,12 +18,14 @@ HELP = "打开「个股K线」看这只票，均线、通道、成交量和信�
 
 SCAN_CLICK_KEY = "scan_chart_click"
 SIGNAL_CLICK_KEY = "signal_chart_click"
+HISTORY_CLICK_KEY = "history_chart_click"
+POSITIONS_CLICK_KEY = "positions_chart_click"
 JUMP_KEY = "chart_jump"
 
 
-def table(df: pd.DataFrame) -> pd.DataFrame:
+def table(df: pd.DataFrame, after: str = "") -> pd.DataFrame:
     out = df.copy()
-    after = "name" if "name" in out.columns else "symbol"
+    after = after or ("name" if "name" in out.columns else "symbol")
     out.insert(out.columns.get_loc(after) + 1, COLUMN, [LABEL] * len(out))
     return out
 

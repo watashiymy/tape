@@ -4,6 +4,7 @@ from collections import Counter
 
 import streamlit as st
 
+import chart_link
 import guide
 import journal_ui
 import pool
@@ -123,8 +124,11 @@ def _positions_section(report: pnl.PnlReport, held: list[stops_ui.Holding]) -> N
     st.html(theme.section("当前持仓"))
     if _pool_notice(held):
         ui.toolbar_room()
-    ui.data_table(journal_ui.positions_table(report.positions, ui.CACHE_DIR),
-                  journal_ui.positions_columns(),
+    table = journal_ui.positions_table(report.positions, ui.CACHE_DIR)
+    ui.data_table(chart_link.table(table, after=journal_ui.FLOAT_PNL_COLUMN),
+                  {**journal_ui.positions_columns(),
+                   chart_link.COLUMN: chart_link.column(tuple(table[journal_ui.SYMBOL_COLUMN]),
+                                                        chart_link.POSITIONS_CLICK_KEY)},
                   "当前没有持仓（还没记过买入，或者都已经卖光了）。")
 
 
