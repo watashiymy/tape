@@ -13,6 +13,7 @@ class LastClose:
     price: float = float("nan")
     day: date | None = None  # price 是哪个交易日的收盘价
     updated: date | None = None  # 行情更新到哪天。停牌期间它照常往后走，day 停在停牌前
+    change: float | None = None  # day 那天比前一个有成交的交易日涨跌多少，0.05 = 5%
 
 
 def traded(df: pd.DataFrame) -> pd.DataFrame:
@@ -24,11 +25,19 @@ def last_close(raw: pd.DataFrame | None) -> LastClose:
     if raw is None or raw.empty or not {"close", "trade_status", "volume"} <= set(raw.columns):
         return LastClose()
     df = raw.sort_index()
-    closes = traded(df)["close"].dropna()
+    bars = traded(df).dropna(subset=["close"])
     updated = df.index[-1].date()
-    if closes.empty:
+    if bars.empty:
         return LastClose(updated=updated)
-    return LastClose(float(closes.iloc[-1]), closes.index[-1].date(), updated)
+    return LastClose(float(bars["close"].iloc[-1]), bars.index[-1].date(), updated, _day_change(bars))
+
+
+def _day_change(bars: pd.DataFrame) -> float | None:
+    if len(bars) < 2 or "adj_factor" not in bars.columns:
+        return None
+    # 要用复权价：真实价格在除权那天会跳低，算出来是一天大跌。
+    before, last = (bars["close"] * bars["adj_factor"]).iloc[-2:]
+    return float(last / before - 1)
 
 
 def prepare_bars(raw: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:

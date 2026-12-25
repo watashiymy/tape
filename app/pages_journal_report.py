@@ -11,6 +11,7 @@ import pool
 import stops_ui
 import theme
 import ui
+from quant import market
 from quant.journal import analytics, pnl, store
 from quant.report import charts, minicharts
 
@@ -25,9 +26,9 @@ def page_journal_report() -> None:
 
     report = pnl.compute_pnl(trades)
     held = stops_ui.holdings(report.positions)
-    ui.notice_card([*stops_ui.notice_rows(held, behind=guide.JOURNAL_PRICES_BEHIND, record=True),
+    ui.notice_card([*stops_ui.notice_rows(held, behind=guide.JOURNAL_PRICES_BEHIND),
                     *_ledger_problems(report)])
-    _positions_section(report, held)
+    _positions_section(held)
     _dashboard_section(report, trades, held)
     matches_tab, source_tab = st.tabs(["平仓明细", "来源对比"])
     with matches_tab:
@@ -75,7 +76,7 @@ def _price_day_pill(held: list[stops_ui.Holding]) -> str:
 
 
 def _dashboard_section(report: pnl.PnlReport, trades, held: list[stops_ui.Holding]) -> None:
-    st.html(theme.section("仪表盘", _price_day_pill(held), help=guide.JOURNAL_PNL_HINT, help_wide=True))
+    st.html(theme.section("仪表盘", help=guide.JOURNAL_PNL_HINT, help_wide=True))
     prices = {h.symbol: h.quote.price for h in held}
     metrics, unpriced = journal_ui.dashboard_metrics(report.summary,
                                                      report.positions, prices)
@@ -126,21 +127,22 @@ def _weight_texts(row: dict) -> tuple[str, str, str, str]:
     return name, f"{row['weight']:.1%}", f"{row['value']:,.0f} 元", flag
 
 
-def _positions_section(report: pnl.PnlReport, held: list[stops_ui.Holding]) -> None:
-    st.html(theme.section("当前持仓"))
+def _positions_section(held: list[stops_ui.Holding]) -> None:
+    st.html(theme.section("当前持仓", _price_day_pill(held)))
     if _pool_notice(held):
         ui.toolbar_room()
-    table = journal_ui.positions_table(report.positions, ui.CACHE_DIR)
-    ui.data_table(chart_link.table(table, after=journal_ui.FLOAT_PNL_COLUMN),
-                  {**journal_ui.positions_columns(),
-                   chart_link.COLUMN: chart_link.column(tuple(table[journal_ui.SYMBOL_COLUMN]),
+    table = chart_link.table(journal_ui.positions_table(held, market.now().date()), after=journal_ui.DAYS_COLUMN)
+    ui.data_table(table,
+                  {**journal_ui.positions_columns(table),
+                   journal_ui.STOP_COLUMN: stops_ui.stop_column(held),
+                   chart_link.COLUMN: chart_link.column([h.symbol for h in held],
                                                         chart_link.POSITIONS_CLICK_KEY)},
-                  "当前没有持仓（还没记过买入，或者都已经卖光了）。")
+                  "当前没有持仓（还没记过买入，或者都已经卖光了）。", styler=stops_ui.paint(table))
 
 
 def _matches_section(report: pnl.PnlReport) -> None:
-    ui.data_table(journal_ui.matches_table(report.matches),
-                  journal_ui.matches_columns(),
+    table = journal_ui.matches_table(report.matches)
+    ui.data_table(table, journal_ui.matches_columns(table),
                   "还没有已平仓的交易。", help=guide.TABLE_HINTS["closings"],
                   color_columns=("盈亏",))
 

@@ -12,7 +12,6 @@ import streamlit as st
 
 from quant.config import Costs
 from quant.data.cache import BarCache
-from quant.data.pipeline import last_close
 from quant.journal import analytics, export, pnl, schema, stops, store
 from quant.market.session import Calendar
 from quant.report import fmt
@@ -81,6 +80,8 @@ CLEAR_KEY = "journal_clear_form"
 FROM_CHART, FROM_STOP, MISSED_BUY, LOOK_UP = "chart", "stop", "missed", "records"
 WHY_PARAM, SYMBOL_PARAM = "why", "symbol"
 
+MONEY_FORMAT = "%,.2f"
+
 DELETE_COLUMN = "删除"
 DELETE_LABEL = ":material/delete:"
 DELETE_WIDTH = 48
@@ -95,15 +96,18 @@ WEIGHTS_DONUT_KEEP = 5
 
 SYMBOL_COLUMN = "代码"
 NAME_COLUMN = "名称"
-SHARES_COLUMN = "股数"
-COST_COLUMN = "持仓成本"
-UNIT_COST_COLUMN = "单位成本"
 PRICE_COLUMN = "最新价"
-PRICE_DAY_COLUMN = "价格日期"
+FLOAT_PNL_COLUMN = "浮动盈亏"
+GAIN_COLUMN = "盈亏%"
+CHANGE_COLUMN = "涨跌"
+ROOM_COLUMN = "离止损%"
+DAYS_COLUMN = "持有天数"
+SHARES_COLUMN = "股数"
+UNIT_COST_COLUMN = "单位成本"
 STOP_COLUMN = "计划止损"
 STOP_UNSET = "没填"
-FLOAT_PNL_COLUMN = "浮动盈亏"
-ISSUE_COLUMN = "数据一致性"
+PRICE_DAY_COLUMN = "价格日期"
+DIRECTION_COLUMNS = (FLOAT_PNL_COLUMN, GAIN_COLUMN, CHANGE_COLUMN)
 
 LOG_LABELS = {
     "trade_id": "记录号", "date": "日期", "time": "时刻", "symbol": "代码",
@@ -114,11 +118,6 @@ LOG_LABELS = {
 
 EDITOR_ORDER = (DELETE_COLUMN, "date", "symbol", "name", "kind", "shares", "price", "amount",
                 "source", "reason", "stop_plan", "fee", "tax", "time", "note", "trade_id")
-
-ISSUE_LABELS = {
-    pnl.OVERSELL: "卖出超过持仓", pnl.ADJUST_WITHOUT_POSITION: "调整时无持仓",
-    pnl.NEGATIVE_SHARES: "股数为负", pnl.UNUSABLE_ROW: "有记录读不出",
-}
 
 CACHE_ERRORS = (RuntimeError, OSError, ValueError)
 
@@ -481,7 +480,29 @@ def describe_trade(row: Mapping) -> str:
     return " ".join(part.replace(" ", "\u00a0") for part in parts if part)
 
 
-def editor_columns(ids: Sequence[str] = ()) -> dict:
+def number_width(values: Iterable[float], shown: str) -> int | None:
+    """表格只量前 9 行和最后一行来定列宽，比平均长出一倍的还不算。没量到的数更长时，截掉的是开头几位，
+    看着还像个完整的数。这时返回够用的宽度；别的时候返回 None，让表格自己定，宽窗口里才会跟着变宽。
+    """
+    places = next((n for n in (2, 3) if f".{n}f" in shown), 0)
+    spec = f"{'+' if '+' in shown else ''},.{places}f"
+    lengths = [1 if pd.isna(v) else len(f"{v:{spec}}") + shown.count("%%") for v in values]
+    measured, longest = lengths[:9] + lengths[9:][-1:], max(lengths, default=0)
+    if longest in measured and (len(lengths) <= 5 or longest < 2 * sum(measured) / len(measured)):
+        return None
+    return round(longest * 8.4) + 18 if lengths else None
+
+
+def number_style(table: pd.DataFrame | None, name: str, shown: str) -> dict:
+    return {"format": shown, "width": None if table is None else number_width(table[name], shown)}
+
+
+def price_format(prices: Iterable[float]) -> str:
+    """分几次成交的均价有三位小数，只显示两位的话，乘上股数和「金额」对不上。"""
+    return MONEY_FORMAT if all(pd.isna(p) or round(p, 2) == p for p in prices) else "%,.3f"
+
+
+def editor_columns(ids: Sequence[str] = (), table: pd.DataFrame | None = None) -> dict:
     click_key = delete_click_key(ids)
     columns: dict = {
         DELETE_COLUMN: st.column_config.ButtonColumn(
@@ -504,10 +525,11 @@ def editor_columns(ids: Sequence[str] = ()) -> dict:
             help="系统生成的记录编号，改删都靠它定位；"
                  "「持仓与盈亏」页的平仓明细也用它指回这里的某一笔。"),
     }
+    formats = {"shares": "localized", "price": price_format(() if table is None else table["price"])}
     for name in ("shares", "price", "amount", "fee", "tax", "stop_plan"):
-        digits = "%.3f" if name in ("price", "stop_plan") else "%.2f"
-        # 别给数字列设宽度：放不下时截掉的是左边，1,234,500 会显示成 234500.00，看不出少了一位。
-        columns[name] = st.column_config.NumberColumn(LOG_LABELS[name], format=digits)
+        # 宽度不能写成固定的数：放不下时截掉的是左边，1,234,500 会显示成 234,500，看不出少了一位。
+        columns[name] = st.column_config.NumberColumn(
+            LOG_LABELS[name], **number_style(table, name, formats.get(name, MONEY_FORMAT)))
     return columns
 
 
@@ -593,6 +615,44 @@ def save_edits(edited: pd.DataFrame, *, path: str | Path, today: date) -> bool:
         return False
     flash("ok", f"已保存：改了 {changed} 行。改错了可以点「恢复上一版」换回。")
     return True
+
+
+def change_stop(symbol: str, stop: float | None, *, path: str | Path, cache_dir: str | Path) -> bool:
+    """还没卖完的每一笔都改按 stop 止损。stop 是现在的价位，None 和 0 都是不设止损。"""
+    stop = round(stop, 2) if stop else None
+    raw = bars(symbol, cache_dir)
+    try:
+        with store.locked(path):
+            # 在锁里重新读，理由同 save_edits。
+            current = store.load_trades(path)
+            position = next((p for p in pnl.compute_pnl(current).positions if p.symbol == symbol and p.lots), None)
+            if position is None:
+                flash("error", "止损价没有改：账上已经没有这只票的持仓了，可能在别处卖出或删掉了。")
+                return False
+            position = stops.replan(position, stop, raw)
+            merged = store.apply_edits(current, pd.DataFrame(
+                [{"trade_id": lot.trade_id, "stop_plan": lot.stop_plan} for lot in position.lots]))
+            changed = _changed_rows(current, merged, ())
+            if changed:
+                store.save_trades(merged, path)
+    except (OSError, ValueError, RuntimeError) as e:
+        flash("error", f"止损价没有改：保存失败（{type(e).__name__}: {e}）。{spent_note(e)}")
+        return False
+    flash("ok", f"{_stop_now(position, stops.check(position, raw))}改错了，到「记账」页点「恢复上一版」换回。"
+          if changed else "止损价没有变。")
+    return True
+
+
+def _stop_now(position: pnl.Position, check: stops.StopCheck | None) -> str:
+    name = holding_label(position)
+    if check is None:
+        return f"{name}不设止损价了，跌多少都不再提醒。"
+    said = f"{name}的止损价改成 {exact(check.stop)} 了"
+    if check.room is None:
+        return f"{said}。"
+    if check.room < 0:
+        return f"{said}，它比最新价还高，按跌破算。"
+    return f"{said}，最新价再跌 {check.room:.2%} 就到。"
 
 
 def only_in_backup(trades: pd.DataFrame, path: str | Path) -> list[dict]:
@@ -727,66 +787,59 @@ def joined(labels: Sequence[str]) -> str:
     return names if names.endswith("）") else f"{names} "
 
 
-def _stop_text(position: pnl.Position, check: stops.StopCheck | None) -> str:
-    if position.shares <= 0:
-        return fmt.MISSING
-    return STOP_UNSET if check is None else exact(check.stop)
+def _points(ratio: float | None) -> float:
+    return math.nan if ratio is None else ratio * 100
 
 
-def positions_table(positions: Iterable, cache_dir: str | Path) -> pd.DataFrame:
-    rows = []
-    for position in positions:
-        raw = bars(position.symbol, cache_dir)
-        quote = last_close(raw)
-        floating = quote.price * position.shares - position.cost
-        codes = list(dict.fromkeys(i.code for i in position.issues))
-        rows.append({
-            SYMBOL_COLUMN: position.symbol,
-            NAME_COLUMN: position.name or fmt.MISSING,
-            SHARES_COLUMN: position.shares,
-            COST_COLUMN: fmt.fmt_amount(position.cost, decimals=2),
-            UNIT_COST_COLUMN: fmt.fmt_amount(position.unit_cost, decimals=4),
-            # 给字符串不给浮点数：NumberColumn 会把缺值画成 None 这个词。
-            PRICE_COLUMN: fmt.fmt_amount(quote.price, decimals=2),
-            FLOAT_PNL_COLUMN: fmt.fmt_amount(floating, decimals=2),
-            PRICE_DAY_COLUMN: f"{quote.day}" if quote.day else fmt.MISSING,
-            STOP_COLUMN: _stop_text(position, stops.check(position, raw)),
-            ISSUE_COLUMN: "、".join(ISSUE_LABELS.get(c, c) for c in codes)
-                          or fmt.MISSING,
-        })
-    return pd.DataFrame(rows, columns=[SYMBOL_COLUMN, NAME_COLUMN, SHARES_COLUMN,
-                                       COST_COLUMN, UNIT_COST_COLUMN, PRICE_COLUMN,
-                                       FLOAT_PNL_COLUMN, PRICE_DAY_COLUMN, STOP_COLUMN,
-                                       ISSUE_COLUMN])
+def positions_table(held: Iterable, today: date) -> pd.DataFrame:
+    """held 是 stops_ui.holdings 给的。数字存成数，点表头才能按大小排；比率换成百分点。"""
+    rows = [{
+        SYMBOL_COLUMN: h.symbol,
+        NAME_COLUMN: h.position.name or h.symbol,
+        PRICE_COLUMN: h.quote.price,
+        FLOAT_PNL_COLUMN: h.floating,
+        GAIN_COLUMN: _points(h.gain),
+        CHANGE_COLUMN: _points(h.quote.change),
+        ROOM_COLUMN: _points(h.stop.room if h.stop else None),
+        DAYS_COLUMN: h.position.days_held(today),
+        SHARES_COLUMN: round(h.position.shares),
+        UNIT_COST_COLUMN: h.position.unit_cost,
+        STOP_COLUMN: exact(h.stop.stop) if h.stop else STOP_UNSET,
+        PRICE_DAY_COLUMN: f"{h.quote.day}" if h.quote.day else fmt.MISSING,
+    } for h in held]
+    # 每天在变、拿来做决定的几列放前面，窄窗口里不用横着滚就看得到。
+    table = pd.DataFrame(rows, columns=[
+        SYMBOL_COLUMN, NAME_COLUMN, PRICE_COLUMN, FLOAT_PNL_COLUMN, GAIN_COLUMN, CHANGE_COLUMN, ROOM_COLUMN,
+        DAYS_COLUMN, SHARES_COLUMN, UNIT_COST_COLUMN, STOP_COLUMN, PRICE_DAY_COLUMN])
+    # 都是同一天的时候，标题旁边的「价格截至」已经说了。
+    several_days = len(set(table[PRICE_DAY_COLUMN]) - {fmt.MISSING}) > 1
+    return table if several_days else table.drop(columns=PRICE_DAY_COLUMN)
 
 
-def positions_columns() -> dict:
+def positions_columns(table: pd.DataFrame | None = None) -> dict:
+    text = st.column_config.TextColumn
+
+    def number(name: str, shown: str, help: str | None = None):
+        return st.column_config.NumberColumn(name, help=help, **number_style(table, name, shown))
+
     return {
-        SYMBOL_COLUMN: st.column_config.TextColumn(SYMBOL_COLUMN, width="small"),
-        NAME_COLUMN: st.column_config.TextColumn(NAME_COLUMN, width="small"),
-        SHARES_COLUMN: st.column_config.NumberColumn(SHARES_COLUMN, format="localized",
-                                                     alignment="right"),
-        COST_COLUMN: st.column_config.TextColumn(COST_COLUMN, alignment="right"),
-        UNIT_COST_COLUMN: st.column_config.TextColumn(
-            UNIT_COST_COLUMN, alignment="right",
-            help="持仓成本 ÷ 股数，留四位小数：送股摊薄之后两位小数会把每股几厘的差抹掉。"),
-        PRICE_COLUMN: st.column_config.TextColumn(
-            PRICE_COLUMN, alignment="right",
-            help=f"最近一个有成交的交易日的收盘价，是哪天的看「{PRICE_DAY_COLUMN}」。"
-                 "还没有行情的标的显示 —。"),
-        FLOAT_PNL_COLUMN: st.column_config.TextColumn(
-            FLOAT_PNL_COLUMN, alignment="right",
-            help="（最新价 × 股数）− 持仓成本。最新价拿不到时显示 —，不按 0 算。"),
-        PRICE_DAY_COLUMN: st.column_config.TextColumn(
-            PRICE_DAY_COLUMN,
-            help="「最新价」是哪天的收盘价。停牌的股票停在停牌前最后一天。"),
-        STOP_COLUMN: st.column_config.TextColumn(
-            STOP_COLUMN, alignment="right",
-            help="记账时填的计划止损价，收盘跌破它会提醒。分几次买、填的不一样时，取最高的那个；"
-                 "买入之后除过权的，已按比例折到现在的价位。写着「没填」的不会提醒。"),
-        ISSUE_COLUMN: st.column_config.TextColumn(
-            ISSUE_COLUMN, help="账上对不上的地方（卖出超过持仓、调整时没有持仓等）。"
-                               "是哪一笔、怎么处理，见页面上方那几行。"),
+        SYMBOL_COLUMN: text(SYMBOL_COLUMN, width=66),
+        NAME_COLUMN: text(NAME_COLUMN),
+        PRICE_COLUMN: number(PRICE_COLUMN, MONEY_FORMAT, "最近一个有成交的交易日的收盘价。还没有行情的显示 —。"),
+        FLOAT_PNL_COLUMN: number(FLOAT_PNL_COLUMN, MONEY_FORMAT,
+                                 "最新价 × 股数，减去买入花的钱（含佣金和税）。没有最新价时显示 —，不按 0 算。"),
+        GAIN_COLUMN: number(GAIN_COLUMN, "%+.2f%%", "浮动盈亏占成本的百分之几。"),
+        CHANGE_COLUMN: number(CHANGE_COLUMN, "%+.2f%%",
+                              "最新价那天比前一个交易日涨跌多少。按复权价算，除权那天不会显示成大跌。"),
+        ROOM_COLUMN: number(ROOM_COLUMN, "%.2f%%",
+                            "最新价再跌百分之几就到计划止损价，负数是已经跌破。"
+                            "没填止损价、或者买入之后还没有收盘价的显示 —。"),
+        DAYS_COLUMN: number(DAYS_COLUMN, "%d",
+                            "从还没卖完的最早一笔算起，和「平均持仓天数」同一种算法，数的是自然日。"),
+        SHARES_COLUMN: number(SHARES_COLUMN, "localized"),
+        UNIT_COST_COLUMN: number(UNIT_COST_COLUMN, MONEY_FORMAT, "每股花了多少钱，含佣金和税。"),
+        PRICE_DAY_COLUMN: text(PRICE_DAY_COLUMN, width=95,
+                               help="「最新价」是哪天的收盘价。停牌的股票停在停牌前最后一天。"),
     }
 
 
@@ -914,7 +967,7 @@ MATCH_COLUMNS = ("卖出日", "代码", "名称", "股数", "成本", "卖出净
 def matches_table(matches: Iterable) -> pd.DataFrame:
     rows = [{
         "卖出日": f"{m.sell_date}", "代码": m.symbol, "名称": m.name or fmt.MISSING,
-        "股数": m.shares, "成本": m.cost, "卖出净额": m.proceeds, "盈亏": m.pnl,
+        "股数": round(m.shares), "成本": m.cost, "卖出净额": m.proceeds, "盈亏": m.pnl,
         "持仓天数": m.holding_days,
         "建仓来源": SOURCE_LABELS.get(m.buy_source, m.buy_source or fmt.MISSING),
         "买入日": f"{m.buy_date}", "买入记录号": m.buy_trade_id,
@@ -923,17 +976,12 @@ def matches_table(matches: Iterable) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=list(MATCH_COLUMNS))
 
 
-def matches_columns() -> dict:
-    money = ("成本", "卖出净额", "盈亏")
+def matches_columns(table: pd.DataFrame | None = None) -> dict:
     columns = {name: st.column_config.TextColumn(name, width="small")
-               for name in ("代码", "名称", "建仓来源", "买入记录号", "卖出记录号")}
+               for name in ("代码", "名称", "买入记录号", "卖出记录号")}
     for name in ("卖出日", "买入日"):
         columns[name] = st.column_config.TextColumn(name, width=95)
-    columns["股数"] = st.column_config.NumberColumn("股数", format="localized",
-                                                   alignment="right")
-    for name in money:
-        columns[name] = st.column_config.NumberColumn(name, format="localized",
-                                                      alignment="right", width="medium")
-    columns["持仓天数"] = st.column_config.NumberColumn("持仓天数", format="%d",
-                                                    alignment="right")
+    for name, shown in (("股数", "localized"), ("成本", MONEY_FORMAT), ("卖出净额", MONEY_FORMAT),
+                        ("盈亏", MONEY_FORMAT), ("持仓天数", "%d")):
+        columns[name] = st.column_config.NumberColumn(name, alignment="right", **number_style(table, name, shown))
     return columns

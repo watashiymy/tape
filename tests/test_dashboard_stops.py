@@ -13,10 +13,12 @@ from quant.journal import schema, store
 from quant.market.store import MarketStore
 from quant.report import fmt
 from quant.runner import process
-from tests.conftest import copy_app, goto_page, make_bars
+from tests.conftest import (action_button_keys, copy_app, goto_page, make_bars, path_to_element,
+                            sits_on_the_right)
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME, REPORT, SIGNALS, CONSOLE = "市场概览", "持仓与盈亏", "信号", "任务控制台"
+OWN_LINKS = ("持仓明细", "信号明细", "扫描明细", "去运行")  # 首页「我的持仓与信号」那几行自己的链接
 COSTS = Costs(commission_rate=0.00025, commission_min=5.0, slippage=0.001,
               stamp_tax=(StampTaxRule(rate=0.0005),))
 MIDEA, MOUTAI, CMB = ("000333", "美的集团"), ("600519", "贵州茅台"), ("600036", "招商银行")
@@ -78,6 +80,11 @@ def _links(at: AppTest) -> dict[str, str]:
     return {el.proto.label: el.proto.page for el in at.main.get("page_link")}
 
 
+def _buttons(at: AppTest) -> list[str]:
+    """止损提醒那几行上的按钮。"""
+    return [key for key in action_button_keys(at) if key.startswith("stop_")]
+
+
 def _table(at: AppTest) -> pd.DataFrame:
     [frame] = [f.value for f in at.get("dataframe") if "计划止损" in f.value.columns]
     return frame.set_index("代码")
@@ -93,8 +100,21 @@ def test_home_names_the_holding_that_closed_below_its_planned_stop(root):
     at = _open(root)
     [notice] = _notices(at)
     assert "<b>美的集团（000333）跌破了计划止损价</b>" in notice, notice
-    assert f"{fmt.cn_month_day(_today())}收盘 71.50，止损价 73.00，已连续 2 个交易日低于它。" in notice, notice
-    assert _links(at)["看持仓"] == "positions"
+    assert f"{fmt.cn_month_day(_today())}收盘 71.50，止损价 73.00，已连续 2 个交易日。" in notice, notice
+
+
+@pytest.mark.parametrize("page", [HOME, SIGNALS, REPORT])
+def test_a_breach_can_be_dealt_with_on_the_spot(root, page):
+    _below(root)
+    at = _open(root, page)
+    assert _buttons(at) == ["stop_seen_000333", "stop_change_000333"]
+    assert [at.button(key=key).label for key in _buttons(at)] == ["知道了", "改止损"]
+    assert all(sits_on_the_right(at, key) for key in _buttons(at))
+    [link] = [el for el in at.main.get("page_link") if el.proto.label == "去记账"]
+    assert link.proto.page == "journal"
+    assert dict(parse_qsl(link.proto.query_string)) == {"why": "stop", "symbol": "000333"}
+    beside = list(path_to_element(at, link)[-1].children.values())
+    assert [getattr(el, "key", None) for el in beside[:-1]] == _buttons(at) and beside[-1] is link
 
 
 def test_the_first_day_below_is_called_the_first_day(root):
@@ -120,17 +140,19 @@ QUIET = {
 def test_home_stays_quiet_when_there_is_nothing_to_act_on(root, state):
     QUIET[state](root)
     at = _open(root)
-    assert _notices(at) == [] and "看持仓" not in _links(at)
+    assert _notices(at) == [] and _buttons(at) == []
 
 
-def test_several_breaches_share_one_block_and_one_explanation(root):
-    _below(root)
+def test_several_breaches_get_a_row_each_and_one_explanation(root):
     _trade(root, MOUTAI, _weekday(1), stop_plan=1400.0, price=1450.0)
     _prices(root, MOUTAI, 1450.0, 1388.0)
-    [block] = _notices(_open(root))
-    assert block.count('<div class="qd-notice">') == 2, block
-    assert "贵州茅台（600519）跌破了计划止损价" in block and "收盘 1,388.00，止损价 1,400.00" in block, block
-    assert block.count('class="qd-help-tip"') == 1, block
+    _below(root)
+    at = _open(root)
+    deeper, other = _notices(at)
+    assert "美的集团（000333）跌破了计划止损价" in deeper, "跌破得更多的那只该排在前面"
+    assert "贵州茅台（600519）跌破了计划止损价" in other and "收盘 1,388.00，止损价 1,400.00" in other, other
+    assert [b.count('class="qd-help-tip"') for b in (deeper, other)] == [0, 1]
+    assert _buttons(at) == ["stop_seen_000333", "stop_change_000333", "stop_seen_600519", "stop_change_600519"]
 
 
 def test_a_stop_is_shown_in_todays_price_after_an_ex_rights_day(root):
@@ -138,7 +160,7 @@ def test_a_stop_is_shown_in_todays_price_after_an_ex_rights_day(root):
     _prices(root, MIDEA, 75.0, 35.0, 34.0, factors=(1.0, 2.0, 2.0))
     at = _open(root)
     [notice] = _notices(at)
-    assert "收盘 34.00，止损价 73.00（除权后折合 36.50），已连续 2 个交易日低于它" in notice, notice
+    assert "收盘 34.00，止损价 36.50（已按除权折算），已连续 2 个交易日" in notice, notice
     assert _table(_open(root, REPORT)).loc["000333", "计划止损"] == "36.50"
 
 
@@ -149,7 +171,9 @@ def test_old_prices_are_called_old_instead_of_passing_as_checked(root):
     [notice] = _notices(at)
     assert (f"持仓的价格只更新到 {fmt.cn_month_day(_weekday(20))}，之后有没有跌破计划止损价还没核对。"
             in notice), notice
-    assert _links(at)["去更新"] == "signals"
+    assert "点右上角的「更新」补上。" in notice, notice
+    assert "signals" not in {page for label, page in _links(at).items() if label not in OWN_LINKS}, _links(at)
+    assert _buttons(at) == []
 
 
 @pytest.mark.parametrize("known, expected", [(True, 1), (False, 0)], ids=["有日历", "没有日历"])
@@ -205,7 +229,7 @@ def test_the_signals_page_repeats_the_breach_and_survives_a_broken_ledger(root):
     _below(root)
     at = _open(root, SIGNALS)
     [notice] = _notices(at)
-    assert "跌破了计划止损价" in notice and _links(at)["看持仓"] == "positions"
+    assert "跌破了计划止损价" in notice, notice
     _broken_ledger(root)
     assert _notices(_open(root, SIGNALS)) == []
 
@@ -226,6 +250,7 @@ def test_the_console_puts_the_breach_under_the_tracking_result(root):
     at = _open(root, CONSOLE)
     [notice] = _notices(at)
     assert "跌破了计划止损价" in notice, notice
+    assert _buttons(at) == ["stop_seen_000333", "stop_change_000333"]
 
 
 def test_the_report_page_links_the_breach_to_the_ledger_and_dates_its_prices(root):
@@ -235,7 +260,7 @@ def test_the_report_page_links_the_breach_to_the_ledger_and_dates_its_prices(roo
     assert _links(at)["去记账"] == "journal"
     assert any(f"价格截至 {_today()}<" in e.proto.body for e in at.get("html"))
     row = _table(at).loc["000333"]
-    assert (row["最新价"], row["价格日期"], row["计划止损"]) == ("71.50", f"{_today()}", "73.00")
+    assert (row["最新价"], row["计划止损"]) == (71.5, "73.00")
 
 
 def test_each_breach_on_the_report_page_has_its_own_way_to_record_the_sell(root):
@@ -276,7 +301,8 @@ def test_an_oversold_leftover_of_zero_shares_is_not_treated_as_a_holding(root):
     at = _open(root, REPORT)
     [notice] = _notices(at)
     assert "卖出 500 股" in notice and "只更新到" not in notice, notice
-    assert _table(at).loc["000333", "计划止损"] == fmt.MISSING
+    assert not [f for f in at.get("dataframe") if "计划止损" in f.value.columns], "0 股的一行还在当前持仓里"
+    assert any("当前没有持仓" in m.value for m in at.main.markdown)
 
 
 def test_a_suspended_stock_keeps_its_last_traded_day_and_is_not_called_out_of_date(root):
@@ -289,4 +315,4 @@ def test_a_suspended_stock_keeps_its_last_traded_day_and_is_not_called_out_of_da
     _calendar(root)
     at = _open(root, REPORT)
     assert _notices(at) == []
-    assert _table(at).loc["000333", "价格日期"] == f"{_weekday(2)}"
+    assert any(f"价格截至 {_weekday(2)}<" in e.proto.body for e in at.get("html"))

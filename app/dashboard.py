@@ -14,6 +14,7 @@ import guide  # noqa: E402
 import journal_ui  # noqa: E402
 import stock_search  # noqa: E402
 import theme  # noqa: E402
+import stops_ui  # noqa: E402
 import ui  # noqa: E402
 import pages_guide  # noqa: E402
 from pages_backtest import page_backtest  # noqa: E402
@@ -98,4 +99,5 @@ with st.sidebar:
 if nav is not ENTRY_PAGE:
     # 「记账」页的确认框还挂着就切到别的页时，要在这里撤掉，否则回来时它会自己弹出来。
     journal_ui.forget_asked()
+stops_ui.forget_elsewhere(getattr(nav, "url_path", ""))
 nav.run()

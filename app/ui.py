@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -225,8 +225,7 @@ def market_store() -> MarketStore:
 
 
 PageLink = tuple[str, str, str]  # 页面键、链接文字、图标
-# 提示的 HTML，后面三项同 PageLink，最后可以再带一份网址参数
-NoticeRow = tuple[str, str, str, str] | tuple[str, str, str, str, dict]
+NoticeRow = tuple  # notice_row 的参数，从提示的 HTML 起按次序给，后面几项可以不给
 
 
 def notice_card(rows: Sequence[NoticeRow]) -> None:
@@ -237,11 +236,19 @@ def notice_card(rows: Sequence[NoticeRow]) -> None:
             notice_row(*row)
 
 
-def notice_row(html: str, page: str, label: str, icon: str, query: dict | None = None) -> None:
-    body, action = st.columns([4, 1], vertical_alignment="center")
-    body.html(html)
-    with action.container(horizontal=True, horizontal_alignment="right"):
-        st.page_link(page_ref(page), label=label, icon=icon, query_params=query)
+def notice_row(html: str, page: str = "", label: str = "", icon: str = "", query: dict | None = None,
+               actions: Callable[[], None] | None = None) -> None:
+    """右边先是 actions 画的按钮，最右是链接；两样都不给就只有一句话。"""
+    with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
+        # 句子要放在单独的容器里：直接放的话，句子一长，按钮会掉到下一行的左边。
+        st.container().html(html)
+        if not page and actions is None:
+            return
+        with st.container(horizontal=True, vertical_alignment="center", width="content"):
+            if actions is not None:
+                actions()
+            if page:
+                st.page_link(page_ref(page), label=label, icon=icon, query_params=query)
 
 
 def resolve(path_str: str) -> Path:

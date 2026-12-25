@@ -63,9 +63,11 @@ class Closing:
 
 
 @dataclass(frozen=True)
-class StopPlan:
+class OpenLot:
+    """还没卖完的一笔买入。"""
+    trade_id: str
     bought: date
-    price: float
+    stop_plan: float | None = None  # 按买入那天的价位记的
 
 
 @dataclass(frozen=True)
@@ -76,8 +78,16 @@ class Position:
     cost: float
     unit_cost: float | None
     issues: tuple[Inconsistency, ...] = ()
-    stop_plans: tuple[StopPlan, ...] = ()  # 只含还没卖完、又填了计划止损价的买入
-    since: date | None = None  # 还没卖完的批次里最早的那天
+    lots: tuple[OpenLot, ...] = ()  # 从早到晚
+
+    @property
+    def since(self) -> date | None:
+        """还没卖完的最早一笔是哪天买的。"""
+        return self.lots[0].bought if self.lots else None
+
+    def days_held(self, today: date) -> int | None:
+        """和 Match.holding_days 一样数自然日。"""
+        return (today - self.since).days if self.since else None
 
 
 @dataclass(frozen=True)
@@ -361,9 +371,8 @@ def _position(book: _Book) -> Position:
         symbol=book.symbol, name=book.name, shares=shares, cost=cost,
         unit_cost=round(book.cost / book.shares, 4) if book.shares > _EPS else None,
         issues=tuple(book.issues),
-        stop_plans=tuple(StopPlan(lot.day, lot.stop_plan) for lot in book.lots
-                         if _usable(lot.stop_plan)),
-        since=min((lot.day for lot in book.lots), default=None))
+        lots=tuple(OpenLot(lot.trade_id, lot.day, lot.stop_plan if _usable(lot.stop_plan) else None)
+                   for lot in book.lots))
 
 
 def _source(row) -> str:

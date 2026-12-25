@@ -21,7 +21,7 @@ import pandas as pd
 from quant import market
 from quant.data.cache import BarCache
 from quant.data.pipeline import last_close
-from quant.journal import pnl, stops, store
+from quant.journal import pnl, stop_seen, stops, store
 from quant.market import trend
 from quant.market.session import Calendar, guess_closed_day, last_closed_day, weekdays_between
 from quant.market.store import MarketStore
@@ -324,8 +324,9 @@ def look(root: Path, day: date) -> Found:
         return Found(buys=buys, sells=sells, ledger_unreadable=True)
     breached, unchecked = [], []
     cache = BarCache(root / "data" / "cache")
+    seen = stop_seen.load(root / stop_seen.SEEN_PATH)
     for position in positions:
-        if position.shares <= 0 or not position.stop_plans:
+        if not any(lot.stop_plan for lot in position.lots):
             continue
         name = position.name or position.symbol
         try:
@@ -338,8 +339,9 @@ def look(root: Path, day: date) -> Found:
             unchecked.append(name)
             continue
         check = stops.check(position, bars)
+        known = stops.unchanged(seen.get(position.symbol), stops.situation(position, bars))
         # 停牌的那几天价格没变，跌破那天已经提醒过。
-        if check.days_below and check.day == day:
+        if check.days_below and check.day == day and not known:
             breached.append(name)
     return Found(tuple(breached), tuple(unchecked), buys, sells)
 

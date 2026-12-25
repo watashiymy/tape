@@ -1017,28 +1017,6 @@ def test_price_range_survives_a_corrupt_cache_file(tmp_path):
     assert jui.price_range("000333", D_BUY, cache) is None
 
 
-def test_positions_table_shows_a_dash_instead_of_a_fake_zero_price(tmp_path):
-    from quant.journal.pnl import Position
-
-    rows = jui.positions_table(
-        (Position(symbol="000333", name="美的集团", shares=1000.0,
-                  cost=71517.88, unit_cost=71.5179),), tmp_path / "nowhere")
-    assert rows.loc[0, jui.PRICE_COLUMN] == "—"
-    assert rows.loc[0, jui.FLOAT_PNL_COLUMN] == "—"
-
-
-def test_positions_table_computes_the_floating_pnl_from_the_cached_close(tmp_path):
-    from quant.journal.pnl import Position
-
-    _cache(tmp_path, close=76.0)
-    rows = jui.positions_table(
-        (Position(symbol="000333", name="美的集团", shares=1000.0,
-                  cost=71517.88, unit_cost=71.5179),), tmp_path / "data" / "cache")
-    assert rows.loc[0, jui.PRICE_COLUMN] == "76.00"
-    # 1000 × 76.00 − 71,517.88 = 4,482.12
-    assert rows.loc[0, jui.FLOAT_PNL_COLUMN] == "4,482.12"
-
-
 def test_summary_metrics_never_render_none_or_nan():
     from quant.journal.pnl import compute_pnl
 
@@ -1289,13 +1267,11 @@ def test_ledger_problems_are_a_quiet_card_with_one_link_per_stock(tmp_path):
         assert block.proto.body.count('class="qd-notice"') == 1 and f"{name}（{symbol}）" in block.proto.body
         assert (link.proto.label, link.proto.page) == (guide.JOURNAL_MISSED_LINK, "journal")
         assert dict(parse_qsl(link.proto.query_string)) == {"why": "missed", "symbol": symbol}
-        row = path_to_element(at, link)
-        column = next(n for n in reversed(row) if getattr(n, "type", "") == "column")
-        columns = list(row[row.index(column) - 1].children.values())
-        assert columns[-1] is column and column.weight <= 0.25, [c.weight for c in columns]
-        assert any(e is block for e in _walk(columns[0])), "链接和它说的那句话不在同一行"
-        assert row[-1].proto.flex_container.justify == row[-1].proto.flex_container.JUSTIFY_END
-        assert all("vertical_alignment: CENTER" in str(c.proto) for c in columns), [str(c.proto) for c in columns]
+        *_, row, actions = path_to_element(at, link)
+        flex, (said, last) = row.proto.flex_container, row.children.values()
+        assert any(e is block for e in _walk(said)) and last is actions, "链接和它说的那句话不在同一行"
+        assert (flex.direction, flex.justify, flex.align) == (flex.HORIZONTAL, flex.JUSTIFY_END, flex.ALIGN_CENTER)
+        assert actions.proto.width_config.use_content, "链接那一格要随内容宽，剩下的都留给那句话"
     # 1024 宽时这一栏只有一百来像素，字多了放不下
     for label in (guide.JOURNAL_FIX_LINK, guide.JOURNAL_MISSED_LINK, guide.JOURNAL_LOOK_UP_LINK,
                   guide.JOURNAL_OUTSIDE_POOL_LINK):
@@ -1381,7 +1357,7 @@ def test_nothing_on_the_report_page_speaks_in_the_engines_words(tmp_path, state)
     for word in REPORT_JARGON:
         assert word not in text, f"页面上还有「{word}」：…{text[max(0, text.index(word) - 40):text.index(word) + 40]}…"
     columns = jui.positions_columns() | jui.matches_columns() | jui.by_source_columns()
-    helps = "".join(str(c.get("help") or "") for c in columns.values())
+    helps = "".join(str(c.get("help") or "") for c in columns.values()) + _guide().STOP_COLUMN_HELP
     for word in REPORT_JARGON:
         assert word not in helps, f"列头说明里还有「{word}」"
 

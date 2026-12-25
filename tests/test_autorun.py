@@ -9,7 +9,7 @@ import pandas as pd
 import pytest
 
 from quant.config import Costs, StampTaxRule
-from quant.journal import schema, store
+from quant.journal import pnl, schema, stop_seen, stops, store
 from quant.market.breadth import COLUMNS
 from quant.market.session import Calendar
 from quant.market.store import MarketStore
@@ -266,6 +266,18 @@ def test_looking_for_news(tmp_path):
     _hold(tmp_path, "600036", "招商银行", 75.0, 60.0, until=THU)
     _hold(tmp_path, "000651", "格力电器", 75.0, 60.0, stop=None)
     assert autorun.look(tmp_path, FRI) == autorun.Found(("美的集团",), ("招商银行",), 1, 2)
+
+
+def test_an_acknowledged_breach_is_no_longer_news_until_something_changes(tmp_path):
+    _signals(tmp_path, FRI)
+    _hold(tmp_path, "000333", "美的集团", 75.0, 69.0)
+    _hold(tmp_path, "600519", "贵州茅台", 75.0, 69.0)
+    (position, _) = pnl.compute_pnl(store.load_trades(tmp_path / store.TRADES_PATH)).positions
+    bars = pd.read_parquet(tmp_path / "data" / "cache" / "000333.parquet")
+    stop_seen.remember("000333", stops.situation(position, bars), tmp_path / stop_seen.SEEN_PATH)
+    assert autorun.look(tmp_path, FRI).breached == ("贵州茅台",)
+    _hold(tmp_path, "000333", "美的集团", 75.0, 69.0)
+    assert autorun.look(tmp_path, FRI).breached == ("美的集团", "贵州茅台"), "又买了一笔"
 
 
 def test_prices_after_the_day_in_question_do_not_count(tmp_path):

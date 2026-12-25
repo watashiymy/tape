@@ -6,6 +6,7 @@ from datetime import date
 
 import streamlit as st
 
+import chart_link
 import guide
 import journal_ui
 import stops_ui
@@ -18,6 +19,9 @@ from quant.market.session import Calendar
 from quant.signal import latest
 
 NAMES_SHOWN = 3
+HOLDINGS_SHOWN = 5
+HOLDINGS_COLUMNS = [journal_ui.NAME_COLUMN, journal_ui.PRICE_COLUMN, journal_ui.CHANGE_COLUMN,
+                    journal_ui.GAIN_COLUMN, journal_ui.ROOM_COLUMN]
 
 
 @dataclass(frozen=True)
@@ -54,10 +58,22 @@ def section(ledger: Ledger | None, calendar: Calendar | None) -> None:
     rows = [_holdings_row(ledger, calendar), _signals_row(signals, ledger, calendar),
             _scan_row(scan, calendar)]
     st.html(theme.section(guide.HOME_MINE_TITLE, help=guide.HOME_MINE_HELP, help_wide=True))
+    if ledger is not None and any(h.quote.day for h in ledger.held):
+        _holdings_table(ledger.held, stale=rows[0].stale)
     with st.container(gap="xsmall"):
         for row in rows:
             ui.notice_row(theme.fact_row(row.title, row.facts, asof=row.asof, pill_html=row.pill,
                                          stale=row.stale), *row.link)
+
+
+def _holdings_table(held: Sequence[stops_ui.Holding], *, stale: bool) -> None:
+    table = journal_ui.positions_table(held[:HOLDINGS_SHOWN], market.now().date())[HOLDINGS_COLUMNS]
+    table = chart_link.table(table, after=HOLDINGS_COLUMNS[-1])
+    # 看图那一列给全部持仓，不止列出来的几只：点过去之后「下一只」要翻得到其余的。
+    ui.data_table(table, {**journal_ui.positions_columns(),
+                          chart_link.COLUMN: chart_link.column([h.symbol for h in held],
+                                                               chart_link.POSITIONS_CLICK_KEY)}, "",
+                  styler=stops_ui.paint(table, directions=not stale))
 
 
 def lag_pill(late: lag.Lag, wrap: str = "{lag}") -> str:
@@ -84,7 +100,8 @@ def _holdings_row(ledger: Ledger | None, calendar: Calendar | None) -> Row:
     if not held:
         return Row(title, [("", guide.HOME_MINE_NO_HOLDINGS, None)], to_report)
 
-    count = ("", guide.HOME_MINE_COUNT.format(n=len(held)), None)
+    count = guide.HOME_MINE_COUNT if len(held) <= HOLDINGS_SHOWN else guide.HOME_MINE_COUNT_CUT
+    count = ("", count.format(n=len(held), shown=HOLDINGS_SHOWN), None)
     metrics, unpriced = journal_ui.dashboard_metrics(
         ledger.report.summary, ledger.report.positions, {h.symbol: h.quote.price for h in held})
     if unpriced == len(held):

@@ -128,7 +128,7 @@ def test_st_period_warns_but_keeps_rows():
 
 def test_last_close_pairs_the_price_with_the_day_it_was_traded():
     raw = make_bars([_row("2026-09-01", 10.0), _row("2026-09-02", 11.0)])
-    assert last_close(raw) == LastClose(11.0, date(2026, 9, 2), date(2026, 9, 2))
+    assert last_close(raw) == LastClose(11.0, date(2026, 9, 2), date(2026, 9, 2), pytest.approx(0.1))
 
 
 def test_last_close_of_a_suspended_stock_keeps_both_dates():
@@ -144,8 +144,26 @@ def test_last_close_does_not_depend_on_the_row_order():
     assert last_close(raw).price == 11.0
 
 
+def test_the_day_change_uses_adjusted_prices_so_an_ex_rights_day_is_not_a_crash():
+    raw = make_bars([_row("2026-09-01", 20.0), _row("2026-09-02", 10.2, adj_factor=2.0)])
+    assert last_close(raw).change == pytest.approx(0.02), "10 送 10 之后收 10.20，是涨 2%"
+
+
+def test_the_day_change_skips_suspended_days():
+    raw = make_bars([_row("2026-09-01", 10.0), _row("2026-09-02", 10.0, trade_status=0, volume=0),
+                     _row("2026-09-03", 9.5), _row("2026-09-04", 9.5, trade_status=0, volume=0)])
+    got = last_close(raw)
+    assert (got.day, got.change) == (date(2026, 9, 3), pytest.approx(-0.05))
+
+
+def test_the_day_change_is_unknown_when_it_cannot_be_worked_out():
+    two = make_bars([_row("2026-09-01", 10.0), _row("2026-09-02", 11.0)])
+    for raw in (two.iloc[:1], two.drop(columns="adj_factor")):
+        assert last_close(raw).change is None and last_close(raw).price > 0
+
+
 @pytest.mark.parametrize("raw", [None, pd.DataFrame(), pd.DataFrame({"close": [1.0]}, index=pd.to_datetime(["2026-09-01"]))],
                          ids=["没有缓存", "空表", "缺列"])
 def test_last_close_without_usable_bars_is_unknown(raw):
     got = last_close(raw)
-    assert pd.isna(got.price) and got.day is None and got.updated is None
+    assert pd.isna(got.price) and got.change is None and got.day is None and got.updated is None

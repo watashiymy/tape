@@ -313,7 +313,7 @@ def _editor(filtered):
     shown = journal_ui.editor_frame(filtered)
     # 不能给 key：带 key 时改动按行号记，换成行数相同的另一批筛选结果，没保存的改动会落到别的交易上。
     edited = st.data_editor(shown, column_config=journal_ui.editor_columns(
-                                [str(t) for t in shown["trade_id"]]),
+                                [str(t) for t in shown["trade_id"]], shown),
                             column_order=journal_ui.EDITOR_ORDER,
                             num_rows="fixed", hide_index=True, width="stretch",
                             disabled=["trade_id"], placeholder=fmt.MISSING)

@@ -4,13 +4,14 @@ from pathlib import Path
 import pytest
 
 from quant import config
-from quant.journal import store
+from quant.journal import stop_seen, store
 
 ROOT = Path(__file__).resolve().parent.parent
 
 USER_DATA = (
     "journal/trades.csv",
     "journal/trades.csv.bak",
+    "journal/stop_seen.json",
     "config/universe.local.yaml",
 )
 
@@ -42,9 +43,21 @@ def test_leftover_temp_files_beside_the_journal_are_ignored_too(tmp_path):
         assert proc.returncode == 0, f"{rel} 没有被忽略：它是一整本真实交易记录"
 
 
+def test_what_writing_the_seen_record_leaves_behind_is_ignored_too(tmp_path, monkeypatch):
+    names = []
+    with monkeypatch.context() as patch:
+        patch.setattr(stop_seen.os, "replace", lambda made, _target: names.append(Path(made).name))
+        stop_seen.remember("000333", {}, tmp_path / stop_seen.SEEN_PATH.name)
+    names += [left.name for left in tmp_path.iterdir()]
+    assert len(names) == 2, f"应该是一个临时文件加一个锁文件：{names}"
+    for name in names:
+        rel = f"{stop_seen.SEEN_PATH.parent.as_posix()}/{name}"
+        assert _git("check-ignore", rel).returncode == 0, f"{rel} 没有被忽略：里面是持有哪些股票、止损价填了多少"
+
+
 def test_the_journal_directory_itself_is_not_ignored():
     proc = _git("check-ignore", "journal/")
-    assert proc.returncode != 0, "journal/ 整个目录被忽略了：只该忽略里面那两个文件"
+    assert proc.returncode != 0, "journal/ 整个目录被忽略了：只该忽略里面那几个文件"
 
 
 def test_settings_yaml_is_still_tracked():
@@ -64,6 +77,7 @@ def test_the_ignore_rules_name_the_files_not_the_whole_config_dir():
 def test_the_code_and_the_ignore_rules_talk_about_the_same_paths():
     assert str(store.TRADES_PATH) == "journal/trades.csv"
     assert str(store.backup_path(store.TRADES_PATH)) == "journal/trades.csv.bak"
+    assert str(stop_seen.SEEN_PATH) == "journal/stop_seen.json"
     assert str(config.local_universe_path(Path("config/settings.yaml"))) \
         == "config/universe.local.yaml"
 

@@ -67,8 +67,8 @@ def test_holdings_come_before_every_total_and_chart(tmp_path):
     assert seen == ["当前持仓", "表 代码", "仪表盘", "图", "表 卖出日", "图", "表 来源"], seen
     held = at.get("dataframe")[0].value
     assert held["计划止损"].tolist() == ["65.00"]
-    order = list(held.columns)
-    assert order.index("浮动盈亏") < order.index("K线"), "排在前面会把浮动盈亏挤出窄窗口"
+    assert list(held.columns[:7]) == ["代码", "名称", "最新价", "浮动盈亏", "盈亏%", "涨跌", "离止损%"], \
+        "窄窗口里只看得全前七列"
 
 
 @pytest.mark.parametrize("wins, losses", [(1, 0), (0, 1), (12, 7)])
