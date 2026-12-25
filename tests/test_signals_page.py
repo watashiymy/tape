@@ -187,6 +187,17 @@ def test_a_header_sorts_and_the_next_button_follows_what_is_on_screen(scanned):
     assert _symbols(at) == list(STOCKS) and _header(at, "amount") == "成交额"
 
 
+def test_every_header_click_gets_a_selection_unlike_the_last_one(scanned):
+    """连着两次发一样的，浏览器会当没收到：那一列一直选着，再点也没有反应。"""
+    at = _open(scanned, PAGE)
+    sent = [str(_chosen(at))]
+    for column in ("amount", "amount", "amount", "name", "name", "in_pool", "in_pool"):
+        at = _sort(at, column)
+        assert _now(at)[1] == 0 and _chosen(at)["cells"], "没有选中的格子，表格不会滚回第一行"
+        sent.append(str(_chosen(at)))
+    assert all(a != b for a, b in zip(sent, sent[1:])), sent
+
+
 def test_text_sorts_from_the_front_and_another_header_starts_afresh(scanned):
     at = _sort(_open(scanned, PAGE), "symbol")
     assert _symbols(at) == ["000333", "000651", "600036"] and _header(at, "symbol").endswith("↑")

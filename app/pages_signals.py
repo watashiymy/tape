@@ -229,7 +229,7 @@ def _list(view: str, rows: pd.DataFrame) -> int:
     ids, key = _ids(rows), list_key(view)
     picked = st.session_state.get(PICKED_KEY, {}).get(view)
     at = ids.index(picked) if picked in ids else 0
-    _tick(key, at)
+    _tick(view, at)
     table, config = _table(view, rows)
     ordered = st.session_state.get(ORDER_KEY, {}).get(view)
     if ordered and ordered[0] in config:
@@ -244,13 +244,17 @@ def _list(view: str, rows: pd.DataFrame) -> int:
     return at
 
 
-def _tick(key: str, at: int) -> None:
+def _tick(view: str, at: int) -> None:
     """让表格里打勾的是第 at 行。格子要一起设，表格才会滚到那一行。"""
+    key = list_key(view)
     chosen = (st.session_state.get(key) or {}).get("selection") or {"rows": [0], "columns": [], "cells": []}
     cells = chosen["cells"]
     if chosen["rows"] == [at] and not chosen["columns"] and (not cells or cells[0][0] == at):
         return
     column = cells[0][1] if cells else "name"
+    if chosen["columns"] and cells and cells[0][0] == at:
+        # 连点表头时，发的和上次一样浏览器就不理，那一列会一直选着，再点没有反应。所以换一格。
+        column = next(c for c in (*chosen["columns"], *COLUMNS[view]) if c != column)
     st.session_state[key] = {"selection": {"rows": [at], "columns": [], "cells": [(at, column)]}}
 
 

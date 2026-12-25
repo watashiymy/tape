@@ -66,13 +66,14 @@ def _open(root: Path) -> AppTest:
     return at
 
 
-def _select(at: AppTest, rows=(), cell: int | None = None) -> AppTest:
-    """AppTest 点不了表格，照前端的格式塞一份选择：rows 是勾着的行，cell 是刚点的那一行。"""
+def _select(at: AppTest, rows=None, cell: int | None = None, column: str = "总收益") -> AppTest:
+    """AppTest 点不了表格，照前端的格式塞一份选择：rows 是勾着的行，不给就是没动过勾；cell 是选中的那一格。"""
     states = at._tree.get_widget_states()
     state: WidgetState = states.widgets.add()
     state.id = at.get("dataframe")[0].proto.id
     state.string_value = json.dumps({"selection": {
-        "rows": list(rows), "columns": [], "cells": [] if cell is None else [[cell, "总收益"]]}})
+        "rows": list(_ticked(at) if rows is None else rows), "columns": [],
+        "cells": [] if cell is None else [[cell, column]]}})
     at._run(widget_state=states)
     assert not at.exception, at.exception
     return at
@@ -80,6 +81,10 @@ def _select(at: AppTest, rows=(), cell: int | None = None) -> AppTest:
 
 def _ticked(at: AppTest) -> list[int]:
     return at.session_state["bt_runs"]["selection"]["rows"]
+
+
+def _cell(at: AppTest) -> list[tuple[int, str]]:
+    return at.session_state["bt_runs"]["selection"]["cells"]
 
 
 def _blob(at: AppTest) -> str:
@@ -156,31 +161,61 @@ def test_two_ticks_are_compared_and_a_third_replaces_the_later_one(tmp_path):
     assert _pair(at) == [fmt.run_label(NEW), fmt.run_label(MID)] and _ticked(at) == [0, 1]
     at = _select(at, rows=[1])
     assert _titles(at)[0] == fmt.run_label(MID)
-    at = _select(at)
-    assert _titles(at)[0] == fmt.run_label(MID) and _ticked(at) == [1], "全取消了也得有一份可看"
+
+
+def test_another_pair_can_be_picked_after_unticking_the_one_that_was_open(tmp_path):
+    for name in (OLD, MID, NEW):
+        _saved(tmp_path, name)
+    at = _select(_select(_open(tmp_path), cell=2), rows=[], cell=0, column="策略")
+    assert _titles(at)[0] == fmt.run_label(OLD), "勾全去掉时浏览器会自己选中第一格，不算点了第一行"
+    assert _ticked(at) == [] and _cell(at) == [], "勾不补回去；选中的格子要清掉，不然再点那一格没有反应"
+    at = _select(at, rows=[1])
+    assert _titles(at)[0] == fmt.run_label(MID) and _ticked(at) == [1]
+    assert _pair(_select(at, rows=[0, 1])) == [fmt.run_label(MID), fmt.run_label(NEW)]
+
+
+def test_a_cell_left_selected_is_not_a_click_when_another_row_is_ticked(tmp_path):
+    for name in (OLD, MID, NEW):
+        _saved(tmp_path, name)
+    at = _select(_open(tmp_path), cell=1)
+    assert _cell(at) == [(1, "总收益")], "选中的格子留着，方向键才能接着往下翻"
+    at = _select(at, cell=1, column="夏普")
+    assert _titles(at)[0] == fmt.run_label(MID)
+    at = _select(at, rows=[1, 2], cell=1, column="夏普")
+    assert _pair(at) == [fmt.run_label(MID), fmt.run_label(OLD)]
+    assert _cell(at) == [], "并排比的时候再点那一格，要能回到只看那一次"
+    assert _titles(_select(at, cell=1, column="夏普"))[0] == fmt.run_label(MID)
 
 
 def test_the_first_tick_stays_first_wherever_it_sits_in_the_table(tmp_path):
     for name in (OLD, NEW):
         _saved(tmp_path, name)
-    at = _select(_select(_open(tmp_path), rows=[0], cell=1), rows=[0, 1])
+    at = _select(_select(_open(tmp_path), cell=1), rows=[0, 1])
     assert _pair(at) == [fmt.run_label(OLD), fmt.run_label(NEW)]
 
 
-@pytest.mark.parametrize("before, ticked, clicked, now", [
-    ([], ["c"], [], ["c"]),
-    (["c"], ["c", "a"], [], ["c", "a"]),
-    (["a"], ["c", "a"], [], ["a", "c"]),
-    (["c", "a"], ["c", "b", "a"], [], ["c", "b"]),
-    (["c", "a"], ["a", "b", "c"], [], ["c", "b"]),
-    (["c", "a"], ["a"], [], ["a"]),
-    (["c", "a"], [], [], ["c"]),
-    (["c", "a"], ["c", "a"], ["b"], ["b"]),
-    (["c", "a"], ["c", "a"], ["a"], ["a"]),
+@pytest.mark.parametrize("shown, before, now, then", [
+    ("", ("", ""), ("c", ""), ("c", "c", "")),
+    ("c", ("c", ""), ("ac", ""), ("ca", "ca", "")),
+    ("a", ("a", ""), ("ac", ""), ("ac", "ac", "")),
+    ("ca", ("ac", ""), ("abc", ""), ("cb", "cb", "")),
+    ("ca", ("ac", ""), ("a", ""), ("a", "a", "")),
+    ("ca", ("ac", ""), ("", ""), ("c", "", "")),
+    ("c", ("", ""), ("a", ""), ("a", "a", "")),
+    ("ca", ("ca", ""), ("ac", "b"), ("b", "b", "b")),
+    ("ca", ("ca", ""), ("ac", "a"), ("a", "a", "a")),
+    ("c", ("c", ""), ("", "a"), ("c", "", "")),
+    ("c", ("c", "c"), ("ac", "c"), ("ca", "ca", "")),
+    ("c", ("c", "c"), ("c", ""), ("c", "c", "")),
 ])
-def test_what_a_tick_or_a_click_means(tmp_path, before, ticked, clicked, now):
+def test_what_a_tick_or_a_click_means(tmp_path, shown, before, now, then):
+    """每一项是（勾着的行, 选中的格子在哪一行）；then 是（要看的, 该留的勾, 该留的格子）。"""
+    def marks(ticked, cell):
+        return list(ticked), [(name, "总收益") for name in cell]
+
     _open(tmp_path)
-    assert app_module("backtest_runs").choose(before, ticked, clicked) == now
+    got, (ticked, cells) = app_module("backtest_runs").choose(list(shown), marks(*before), marks(*now))
+    assert ("".join(got), "".join(ticked), "".join(name for name, _ in cells)) == then
 
 
 def test_a_run_that_just_finished_takes_over(tmp_path):
@@ -191,7 +226,7 @@ def test_a_run_that_just_finished_takes_over(tmp_path):
     _saved(tmp_path, NEW)
     at.run()
     assert _titles(at)[0] == fmt.run_label(NEW) and _ticked(at) == [0]
-    at = _select(at, rows=[0], cell=2)
+    at = _select(at, cell=2)
     assert _titles(at.run())[0] == fmt.run_label(OLD), "只抢这一次，之后听用户的"
 
 

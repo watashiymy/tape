@@ -15,28 +15,36 @@ from quant.report import fmt
 from quant.report.metrics import round_trips
 
 SHOWN_KEY = "bt_shown"
-_TABLE, _NAMES, _NEWEST, _TOUCHED = "bt_runs", "bt_run_names", "bt_newest", "bt_touched"
+_TABLE, _NAMES, _NEWEST, _TOUCHED, _MARKS = "bt_runs", "bt_run_names", "bt_newest", "bt_touched", "bt_marks"
 _VISIBLE_ROWS = 6
 _ROW_HEIGHT = 35
 # 多露出半行，看得出下面还有。
 _TABLE_HEIGHT = int(_ROW_HEIGHT * (_VISIBLE_ROWS + 1.5))
 
+Marks = tuple[list[str], list[tuple[str, str]]]  # 表上勾着的行，和选中的那一格（行、列）
 
-def choose(before: Sequence[str], ticked: Sequence[str], clicked: Sequence[str]) -> list[str]:
-    """点哪一行就只看哪一行；勾选最多留两行，先勾的那一行不动，再勾别的就换掉后一行。"""
-    if clicked:
-        return [clicked[0]]
-    kept = [name for name in before if name in ticked]
-    now = [*kept, *(name for name in ticked if name not in kept)]
-    if not now:
-        return list(before[:1])
-    return now if len(now) <= 2 else [now[0], now[-1]]
+
+def choose(shown: Sequence[str], before: Marks, now: Marks) -> tuple[list[str], Marks]:
+    """返回要看的一次或两次，和表上该留的勾与格子。
+
+    点一行就只看那一行。勾选最多留两行，先勾的不动，再勾别的就换掉后一行；勾全去掉时，报告留在原来那次。
+    """
+    ticked, cells = now
+    # 勾没变才算点了那一行：勾选时浏览器会把之前点过的格子一起发来，勾全去掉时还会自己选中第一格。
+    if cells and cells != before[1] and set(ticked) == set(before[0]):
+        return [cells[0][0]], ([cells[0][0]], cells)
+    kept = [name for name in shown if name in ticked]
+    picked = [*kept, *(name for name in ticked if name not in kept)]
+    if len(picked) > 2:
+        picked = [picked[0], picked[-1]]
+    return picked or list(shown[:1]), (picked, [])
 
 
 def _on_select() -> None:
     names, picked = st.session_state[_NAMES], st.session_state[_TABLE]["selection"]
-    st.session_state[SHOWN_KEY] = choose(st.session_state.get(SHOWN_KEY, ()), [names[i] for i in picked["rows"]],
-                                         [names[row] for row, _ in picked["cells"]])
+    now = [names[i] for i in picked["rows"]], [(names[i], column) for i, column in picked["cells"]]
+    st.session_state[SHOWN_KEY], st.session_state[_MARKS] = choose(
+        st.session_state.get(SHOWN_KEY, ()), st.session_state.get(_MARKS, ([], [])), now)
     st.session_state[_TOUCHED] = True
 
 
@@ -45,12 +53,19 @@ def pick(runs: list[Path]) -> list[Path]:
     names = [run.name for run in runs]
     touched = st.session_state.pop(_TOUCHED, False)
     shown = [name for name in st.session_state.get(SHOWN_KEY, ()) if name in names]
+    ticked, cells = st.session_state.get(_MARKS, ([], []))
+    on_screen = (st.session_state.get(_TABLE) or {}).get("selection")
     if not shown or (st.session_state.get(_NEWEST, names[0]) != names[0] and not touched):
-        shown = names[:1]
-    st.session_state[SHOWN_KEY], st.session_state[_NEWEST], st.session_state[_NAMES] = shown, names[0], names
+        shown, on_screen = names[:1], None
+    if on_screen is None:
+        ticked, cells = shown, []
+    ticked, cells = [name for name in ticked if name in names], [cell for cell in cells if cell[0] in names]
+    st.session_state[SHOWN_KEY], st.session_state[_MARKS] = shown, (ticked, cells)
+    st.session_state[_NEWEST], st.session_state[_NAMES] = names[0], names
 
-    wanted = {"rows": sorted(map(names.index, shown)), "columns": [], "cells": []}
-    if dict((st.session_state.get(_TABLE) or {}).get("selection") or {}) != wanted:
+    wanted = {"rows": sorted(map(names.index, ticked)), "columns": [],
+              "cells": [(names.index(name), column) for name, column in cells]}
+    if dict(on_screen or {}) != wanted:
         st.session_state[_TABLE] = {"selection": wanted}
     st.html(theme.help_line(guide.RUNS_TABLE_TITLE.format(n=len(runs)), guide.TABLE_HINTS["runs"], wide=True))
     st.dataframe(ui.runs_overview(runs), key=_TABLE, on_select=_on_select,
