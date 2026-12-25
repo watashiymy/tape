@@ -99,6 +99,10 @@ _CANDLE_LINE_WIDTH = 1
 _MARKER_PAD = 0.012
 # 比 _MARKER_PAD 大：同一根 K 线上又有信号又有回测成交时，两个标记不叠在一起。
 _SIGNAL_PAD = 0.03
+# 占窗口内价格高低差的比例，不是占股价的比例：价格波动小的票，按股价算会离 K 线很远。
+_OWN_GAP = 0.045
+# 价位线离窗口内的价格超过高低差的一半就不画：y 轴会跟着撑开，K 线被压成一条。
+_LEVEL_REACH = 0.5
 
 _SHARES_PER_WAN_HANDS = 1_000_000
 KLINE_VOLUME_HEIGHT = 640
@@ -183,7 +187,7 @@ def _marker_trace(bars: pd.DataFrame, placed: list[tuple[pd.Timestamp, Trade]], 
         ys.append(bar["low"] * (1 - _MARKER_PAD) if buying else bar["high"] * (1 + _MARKER_PAD))
         xs.append(_cat(x))
         custom.append([_cat(t.date), t.price, t.shares])
-    verb = "买入" if buying else "卖出"
+    verb = "回测买入" if buying else "回测卖出"
     return go.Scatter(
         x=xs, y=ys, mode="markers", name=verb, customdata=custom,
         marker=dict(symbol="triangle-up" if buying else "triangle-down", size=11,
@@ -206,6 +210,14 @@ class SignalMark:
     day: pd.Timestamp
     action: str  # buy / sell
     note: str
+
+
+@dataclass(frozen=True)
+class PriceLevel:
+    name: str
+    price: float
+    color: str
+    dash: str = "dashdot"
 
 
 def strategy_lines(df: pd.DataFrame, strategies: Iterable[Strategy]) -> list[PriceLine]:
@@ -250,6 +262,55 @@ def _signal_trace(bars: pd.DataFrame, placed: list[tuple[pd.Timestamp, SignalMar
         hovertemplate=f"{name}<br>%{{customdata[0]}}<extra></extra>")
 
 
+def price_text(price: float) -> str:
+    text = f"{price:,.3f}"
+    return text[:-1] if text.endswith("0") else text
+
+
+def _own_traces(bars: pd.DataFrame, placed: list[tuple[pd.Timestamp, Trade]], *, action: str,
+                taken: dict[pd.Timestamp, float]) -> list[go.Scatter]:
+    """taken 是同一根 K 线上别的标记已经占到多远，自己的标记排在它外面。"""
+    buying = action == "buy"
+    notes: dict[pd.Timestamp, list[str]] = {}
+    for x, t in placed:
+        notes.setdefault(x, []).append(f"{_cat(t.date)}　{t.shares:,.0f} 股 @ {price_text(t.price)}")
+    gap = (bars["high"].max() - bars["low"].min()) * _OWN_GAP
+    ys = [bars.loc[x, "low"] * (1 - taken.get(x, 0.0)) - gap if buying
+          else bars.loc[x, "high"] * (1 + taken.get(x, 0.0)) + gap for x in notes]
+    xs, name = [_cat(x) for x in notes], "你的买入" if buying else "你的卖出"
+    return [
+        go.Scatter(x=xs, y=ys, mode="markers", name=name, legendgroup=name,
+                   customdata=[["<br>".join(lines)] for lines in notes.values()],
+                   marker=dict(symbol="square", size=17, color=palette.UP if buying else palette.DOWN,
+                               line=dict(color=palette.BACKGROUND, width=1)),
+                   hovertemplate=f"{name}<br>%{{customdata[0]}}<extra></extra>"),
+        # 字单独画一层：和方块写在一起的话，图例里会多出一个「Aa」。
+        go.Scatter(x=xs, y=ys, mode="text", text=["买" if buying else "卖"] * len(xs), name=name,
+                   legendgroup=name, showlegend=False, hoverinfo="skip",
+                   textposition="middle center", textfont=dict(size=11, color=palette.BACKGROUND)),
+    ]
+
+
+def _add_levels(fig: go.Figure, bars: pd.DataFrame, levels: Sequence[PriceLevel]) -> None:
+    low, high = bars["low"].min(), bars["high"].max()
+    reach = (high - low) * _LEVEL_REACH
+    drawn = sorted((lv for lv in levels if low - reach <= lv.price <= high + reach),
+                   key=lambda lv: lv.price)
+    for i, level in enumerate(drawn):
+        fig.add_shape(type="line", name=level.name, xref="paper", x0=0, x1=1, yref="y",
+                      y0=level.price, y1=level.price, layer="below",
+                      line=dict(color=level.color, dash=level.dash, width=1.2))
+        # 两条线挨得近时名字会叠在一起，所以高的写在线上面，低的写在线下面。
+        side = "middle" if len(drawn) == 1 else "bottom" if i else "top"
+        fig.add_annotation(xref="paper", x=1, xanchor="left", xshift=6, yref="y", y=level.price,
+                           yanchor=side, showarrow=False, align="left",
+                           text=f"{level.name}<br>{price_text(level.price)}",
+                           font=dict(size=_LABEL_FONT_PX, color=palette.TEXT))
+    if drawn:
+        widest = max(_text_px(text) for lv in drawn for text in (lv.name, price_text(lv.price)))
+        fig.update_layout(margin_r=round(widest) + _LABEL_GAP_PX)
+
+
 def _volume_trace(bars: pd.DataFrame) -> go.Bar:
     rising = bars["close"] >= bars["open"]
     return go.Bar(x=[_cat(d) for d in bars.index], y=bars["volume"] / _SHARES_PER_WAN_HANDS,
@@ -260,7 +321,8 @@ def _volume_trace(bars: pd.DataFrame) -> go.Bar:
 
 def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
                 freq: str = "D", span: str = "all", lines: Sequence[PriceLine] = (),
-                signals: Sequence[SignalMark] = (), volume: bool = False,
+                signals: Sequence[SignalMark] = (), own: Sequence[Trade] = (),
+                levels: Sequence[PriceLevel] = (), volume: bool = False,
                 show_title: bool = True) -> go.Figure:
     """用原始价，不用复权价：图上看到的就是真实价位。"""
     full = resample_bars(df, freq)
@@ -294,6 +356,13 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
         for action in ("buy", "sell"):
             if picked := [(x, s) for x, s in flagged if s.action == action]:
                 fig.add_trace(_signal_trace(bars, picked, action=action))
+        mine = [(x, t) for t in own if df.index[0] <= t.date <= df.index[-1]
+                and (x := _bar_for(full.index, t.date)) >= first]
+        for action in ("buy", "sell"):
+            if picked := [(x, t) for x, t in mine if t.action == action]:
+                taken = {x: _MARKER_PAD for x, t in placed if t.action == action}
+                taken |= {x: _SIGNAL_PAD for x, s in flagged if s.action == action}
+                fig.add_traces(_own_traces(bars, picked, action=action, taken=taken))
     fig.update_layout(
         height=550,
         xaxis=dict(type="category", categoryorder="category ascending",
@@ -310,12 +379,14 @@ def kline_chart(df: pd.DataFrame, trades: list[Trade], title: str, *,
         fig.update_layout(title=dict(text=title, x=0, xanchor="left"))
     else:
         fig.update_layout(legend=dict(x=0, xanchor="left"), margin=dict(t=60, b=30, l=50, r=20))
+    if len(bars):
+        _add_levels(fig, bars, levels)
     if volume and "volume" in bars.columns:
         fig.add_trace(_volume_trace(bars))
         fig.update_layout(
             height=KLINE_VOLUME_HEIGHT, bargap=0.25,
-            # 日期横着写、最多六个：窗口窄时 plotly 会把它们斜过来，底边放不下就被裁掉。
-            xaxis=dict(anchor="y2", tickangle=0, nticks=6),
+            # 日期横着写、最多五个：窗口窄时 plotly 会把它们斜过来，底边放不下就被裁掉；六个会挤到一起。
+            xaxis=dict(anchor="y2", tickangle=0, nticks=5),
             yaxis=dict(domain=[0.24, 1.0]),
             # 纵向钉死：在 K 线上滚轮缩放时，成交量的零点不能跟着跑。
             yaxis2=dict(domain=[0.0, 0.18], anchor="x", rangemode="tozero", fixedrange=True,

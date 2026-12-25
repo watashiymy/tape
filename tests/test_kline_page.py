@@ -5,13 +5,18 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
+from quant.config import Costs, StampTaxRule
 from quant.data.cache import BarCache
+from quant.journal import schema, store
+from quant.report import palette
 from tests.conftest import app_module, copy_app, goto_page, make_bars
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = "个股K线"
 DAYS = pd.bdate_range("2026-01-05", periods=90)
 LAST = DAYS[-1]
+COSTS = Costs(commission_rate=0.00025, commission_min=5.0, slippage=0.001,
+              stamp_tax=(StampTaxRule(rate=0.0005),))
 SCAN_HEADER = "date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"
 SIGNAL_HEADER = "date,symbol,strategy,action,close\n"
 
@@ -70,11 +75,25 @@ def _picked(at: AppTest):
     return at.selectbox(key="kline_symbol").value
 
 
-def _traces(at: AppTest) -> list[dict]:
+def _spec(at: AppTest) -> dict:
     charts = [e for e in at.get("component_instance")
               if e.proto.component_name.endswith(".tape_kline")]
     assert len(charts) == 1, "页面上没有 K 线图"
-    return json.loads(charts[0].proto.json_args)["spec"]["data"]
+    return json.loads(charts[0].proto.json_args)["spec"]
+
+
+def _traces(at: AppTest) -> list[dict]:
+    return _spec(at)["data"]
+
+
+def _record(root: Path, symbol: str, kind: str, day: int, shares: float, price: float, **over) -> None:
+    row = dict(date=DAYS[day].date(), symbol=symbol, kind=kind, shares=shares, price=price,
+               fee=0.0, tax=0.0, source="discretionary") | over
+    store.append_trade(schema.apply_defaults(row, costs=COSTS), root / store.TRADES_PATH)
+
+
+def _facts(at: AppTest) -> list[str]:
+    return [b for e in at.get("html") if (b := e.proto.body).startswith('<div class="qd-facts')]
 
 
 def _warnings(at: AppTest) -> str:
@@ -198,3 +217,49 @@ def test_other_pages_can_link_here(tmp_path):
     _config(tmp_path)
     _open(tmp_path, "信号")
     assert app_module("ui").page_ref("kline").url_path == "kline"
+
+
+def test_your_trades_cost_and_planned_stop_are_on_the_chart_while_you_hold(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333")
+    _record(tmp_path, "600519", "buy", 60, 300, 10.5, stop_plan=10.2)
+    _record(tmp_path, "600519", "sell", 80, 100, 10.7)
+    _record(tmp_path, "000333", "buy", 70, 500, 10.0)
+    at = _open(tmp_path, symbol="600519")
+    marks = {t["name"]: t["x"] for t in _traces(at) if t["name"].startswith("你的") and t["mode"] == "markers"}
+    assert marks == {"你的买入": [f"{DAYS[60]:%Y-%m-%d}"], "你的卖出": [f"{DAYS[80]:%Y-%m-%d}"]}
+    assert {(s["name"], s["y0"]) for s in _spec(at)["layout"]["shapes"]} == {("成本", 10.5), ("止损", 10.2)}
+    [facts] = _facts(at)
+    for text in ("200 股", "10.50", "10.20", "78.00（+3.71%）", palette.UP):
+        assert text in facts, facts
+
+
+def test_a_stock_you_sold_out_keeps_the_marks_but_not_the_levels(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519")
+    _record(tmp_path, "600519", "buy", 60, 100, 10.5, stop_plan=10.2)
+    _record(tmp_path, "600519", "sell", 80, 100, 10.7)
+    at = _open(tmp_path)
+    assert {"你的买入", "你的卖出"} <= {t["name"] for t in _traces(at)}
+    assert not _facts(at) and not _spec(at)["layout"].get("shapes")
+
+
+def test_a_holding_without_a_planned_stop_says_so(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519")
+    _record(tmp_path, "600519", "buy", 60, 100, 10.5)
+    at = _open(tmp_path)
+    [facts] = _facts(at)
+    assert "没填" in facts, facts
+    assert [s["name"] for s in _spec(at)["layout"]["shapes"]] == ["成本"]
+
+
+def test_an_unreadable_ledger_costs_the_marks_not_the_chart(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519")
+    path = tmp_path / store.TRADES_PATH
+    path.parent.mkdir(parents=True)
+    path.write_text("不是账本\n", encoding="utf-8")
+    at = _open(tmp_path)
+    assert _traces(at)[0]["type"] == "candlestick"
+    assert not [t for t in _traces(at) if t["name"].startswith("你的")]

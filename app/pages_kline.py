@@ -9,6 +9,7 @@ import streamlit as st
 
 import chart_link
 import guide
+import journal_ui
 import kline_view
 import pool
 import theme
@@ -16,7 +17,8 @@ import ui
 from quant.backtest.portfolio import Trade
 from quant.config import load_settings
 from quant.data.cache import BarCache
-from quant.data.pipeline import prepare_bars
+from quant.data.pipeline import last_close, prepare_bars
+from quant.journal import pnl, schema, stops, store
 from quant.report import charts, fmt, palette
 from quant.signal import scan_meta
 from quant.strategy import build_strategies, strategy_label
@@ -62,8 +64,14 @@ def page_kline() -> None:
     st.html(theme.section(fmt.symbol_label(sym, names.get(sym)),
                           theme.pill(guide.KLINE_ASOF.format(day=f"{updated:%Y-%m-%d}"), "idle"),
                           help=guide.KLINE_CHART_HELP, help_wide=True))
+    records = _records(sym)
+    position = next((p for p in pnl.compute_pnl(records).positions if p.shares > 0), None)
+    stop = stops.check(position, raw) if position else None
+    if position:
+        st.html(theme.fact_row("", _holding_facts(position, stop, last_close(raw).price)))
     fig = charts.kline_chart(df, trades, sym, freq=freq, span=span, lines=_lines(df),
-                             signals=_signal_marks(sym), volume=True, show_title=False)
+                             signals=_signal_marks(sym), own=_own_trades(records),
+                             levels=_holding_levels(position, stop), volume=True, show_title=False)
     kline_view.render(fig, config=charts.KLINE_CONFIG, bg=palette.SURFACE)
 
 
@@ -138,6 +146,49 @@ def _symbol_summary(rows: pd.DataFrame) -> None:
              ("已平仓盈亏", fmt.fmt_amount(s["pnl"]), fmt.signed_color(s["pnl"])))
     for col, (label, value, color) in zip(st.columns(len(cards)), cards):
         col.html(theme.metric(label, value, color))
+
+
+def _records(sym: str) -> pd.DataFrame:
+    try:
+        trades = store.load_trades(ui.JOURNAL_PATH)
+    except RuntimeError:
+        return pd.DataFrame(columns=schema.COLUMNS)  # 首页和「持仓与盈亏」页会说账本读不出来
+    return trades[trades["symbol"].astype(str).str.strip() == sym]
+
+
+def _own_trades(records: pd.DataFrame) -> list[Trade]:
+    out = []
+    for row in records.to_dict("records"):
+        day = schema.parse_date(row["date"])
+        shares, price = schema.to_number(row["shares"]), schema.to_number(row["price"])
+        if row["kind"] in journal_ui.TRADE_KINDS and day and (shares or 0) > 0 and (price or 0) > 0:
+            out.append(Trade(row["symbol"], row["kind"], pd.Timestamp(day), price, shares, 0.0))
+    return out
+
+
+def _holding_facts(position: pnl.Position, stop: stops.StopCheck | None,
+                   price: float) -> list[theme.Fact]:
+    floating = price * position.shares - position.cost
+    return [
+        (guide.KLINE_HOLDING,
+         guide.KLINE_HOLDING_SHARES.format(n=journal_ui.exact(position.shares, least=0)), None),
+        (guide.KLINE_HOLDING_COST, charts.price_text(position.unit_cost), None),
+        (guide.KLINE_HOLDING_STOP,
+         charts.price_text(stop.stop) if stop else journal_ui.STOP_UNSET, None),
+        (guide.KLINE_HOLDING_FLOATING,
+         f"{fmt.fmt_amount(floating, decimals=2)}（{fmt.fmt_pct(floating / position.cost)}）",
+         fmt.signed_color(floating)),
+    ]
+
+
+def _holding_levels(position: pnl.Position | None,
+                    stop: stops.StopCheck | None) -> list[charts.PriceLevel]:
+    levels = []
+    if position:
+        levels.append(charts.PriceLevel(guide.KLINE_COST_LINE, position.unit_cost, palette.PRIMARY))
+    if stop:
+        levels.append(charts.PriceLevel(guide.KLINE_STOP_LINE, stop.stop, palette.TEXT))
+    return levels
 
 
 def _lines(df: pd.DataFrame) -> list[charts.PriceLine]:

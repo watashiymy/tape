@@ -121,7 +121,7 @@ def test_buy_sell_markers_sit_outside_the_candle_and_carry_the_trade():
     ]
     fig = kline_chart(df, trades, "TEST")
     buy, sell = fig.data[1], fig.data[2]
-    assert buy.name == "买入" and sell.name == "卖出"
+    assert buy.name == "回测买入" and sell.name == "回测卖出"
     assert [pd.Timestamp(x) for x in buy.x] == [pd.Timestamp("2024-01-03")]
     assert [pd.Timestamp(x) for x in sell.x] == [pd.Timestamp("2024-01-06")]
     assert buy.y[0] < df.loc["2024-01-03", "low"], "买入标注必须在那根 K 线的最低价之下"
@@ -287,7 +287,7 @@ def test_trades_before_the_window_are_dropped_not_piled_onto_the_first_bar():
         fig = kline_chart(df, trades, "T", span="3")
     finally:
         del charts.KLINE_SPANS["3"]
-    assert [tr.name for tr in fig.data] == ["T", "卖出"], "窗口外的买入不该出现"
+    assert [tr.name for tr in fig.data] == ["T", "回测卖出"], "窗口外的买入不该出现"
     assert fig.data[1].x[0] == "2024-01-10"
 
 
@@ -300,7 +300,7 @@ def test_weekly_trade_earlier_in_the_first_visible_week_is_kept():
     finally:
         del charts.KLINE_SPANS["1"]
     assert list(fig.data[0].x) == ["2024-01-11"]
-    assert fig.data[1].name == "卖出" and fig.data[1].x[0] == "2024-01-11"
+    assert fig.data[1].name == "回测卖出" and fig.data[1].x[0] == "2024-01-11"
     assert fig.data[1].customdata[0][0] == "2024-01-08"
 
 

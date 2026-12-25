@@ -467,6 +467,9 @@ CSS = f"""@import url("{FONT_IMPORT}");
   line-height: 1.7;
   color: var(--qd-text);
 }}
+.qd-facts-untitled {{
+  grid-template-columns: 1fr;
+}}
 .qd-facts-title {{
   color: var(--qd-muted);
 }}
@@ -695,9 +698,9 @@ def fact_row(title: str, facts: Sequence[Fact], *, asof: str = "", pill_html: st
         parts.append(f"<span>{name}{text}</span>")
     if asof or pill_html:
         parts.append(f'<span class="qd-facts-asof">{_esc(asof)}{pill_html}</span>')
-    cls = "qd-facts qd-stale" if stale else "qd-facts"
-    return (f'<div class="{cls}"><span class="qd-facts-title">{_esc(title)}</span>'
-            f'<span class="qd-facts-body">{"".join(parts)}</span></div>')
+    cls = "qd-facts" + ("" if title else " qd-facts-untitled") + (" qd-stale" if stale else "")
+    head = f'<span class="qd-facts-title">{_esc(title)}</span>' if title else ""
+    return f'<div class="{cls}">{head}<span class="qd-facts-body">{"".join(parts)}</span></div>'
 
 
 def record_lines(lines) -> str:

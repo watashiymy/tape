@@ -2,9 +2,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from quant.backtest.portfolio import Trade
 from quant.data.pipeline import prepare_bars
 from quant.report import charts, palette
-from quant.report.charts import SignalMark
+from quant.report.charts import PriceLevel, SignalMark
 from quant.strategy.donchian import Donchian
 from quant.strategy.ma_cross import MaCross
 from quant.strategy.tsmom import TSMomentum
@@ -107,3 +108,71 @@ def test_volume_is_in_wan_hands_on_its_own_fixed_axis():
 def test_nothing_extra_is_drawn_by_default():
     fig = charts.kline_chart(_bars(), [], "x")
     assert [t.type for t in fig.data] == ["candlestick"]
+
+
+def _own(day, action="buy", shares=100, price=20.0) -> Trade:
+    return Trade("x", action, pd.Timestamp(day), price, shares, 0.0)
+
+
+def _marks(fig, name):
+    return next(t for t in fig.data if t.name == name and t.mode == "markers")
+
+
+def test_your_own_trades_are_marked_in_words_and_colors():
+    df = _bars()
+    buy, sell = df.index[100], df.index[110]
+    fig = charts.kline_chart(df, [], "x", own=[
+        _own(buy, price=20.5), _own(buy, shares=200, price=20.125), _own(sell, "sell")])
+    bought, sold = _marks(fig, "你的买入"), _marks(fig, "你的卖出")
+    assert list(bought.x) == [f"{buy:%Y-%m-%d}"], "同一天两笔应画成一个标记"
+    assert "100 股 @ 20.50" in bought.customdata[0][0] and "200 股 @ 20.125" in bought.customdata[0][0]
+    assert bought.marker.color == palette.UP and sold.marker.color == palette.DOWN
+    assert bought.y[0] < df.loc[buy, "low"] and sold.y[0] > df.loc[sell, "high"]
+    words = {t.name: t for t in fig.data if t.type == "scatter" and t.mode == "text"}
+    assert list(words["你的买入"].text) == ["买"] and list(words["你的卖出"].text) == ["卖"]
+    assert list(words["你的买入"].y) == list(bought.y), "字没有落在方块上"
+    assert not any(t.showlegend for t in words.values())
+
+
+def test_your_mark_stays_clear_of_the_signal_and_the_backtest_mark_on_the_same_day():
+    df = _bars()
+    day = df.index[100]
+    fig = charts.kline_chart(df, [_own(day)], "x", own=[_own(day)],
+                             signals=[SignalMark(day, "buy", "双均线交叉（信号跟踪）")])
+    ys = [_marks(fig, name).y[0] for name in ("回测买入", "买入信号", "你的买入")]
+    assert ys == sorted(ys, reverse=True) and len(set(ys)) == 3, ys
+    alone = _marks(charts.kline_chart(df, [], "x", own=[_own(day)]), "你的买入").y[0]
+    assert alone > ys[-1], "没有别的标记时应当贴近 K 线"
+
+
+def test_trades_the_chart_has_no_bar_for_are_left_out():
+    df = _bars(200)
+    outside = [_own(df.index[10]), _own(df.index[0] - pd.Timedelta(days=9)),
+               _own(df.index[-1] + pd.Timedelta(days=1))]
+    fig = charts.kline_chart(df, [], "x", span="120", own=outside)
+    assert not [t for t in fig.data if t.name == "你的买入"]
+    fig = charts.kline_chart(df, [], "x", own=outside)
+    assert list(_marks(fig, "你的买入").x) == [f"{df.index[10]:%Y-%m-%d}"]
+
+
+def test_price_levels_run_across_the_chart_and_are_named_at_the_right_edge():
+    df = _bars()
+    mid = float(df["close"].iloc[-1])
+    fig = charts.kline_chart(df, [], "x", show_title=False, levels=[
+        PriceLevel("成本", mid, palette.PRIMARY), PriceLevel("止损", mid * 0.99, palette.TEXT)])
+    lines = {shape.name: shape for shape in fig.layout.shapes}
+    assert lines["成本"].y0 == lines["成本"].y1 == mid
+    assert (lines["成本"].xref, lines["成本"].x0, lines["成本"].x1) == ("paper", 0, 1)
+    labels = {a.text.split("<br>")[0]: a for a in fig.layout.annotations}
+    assert labels["成本"].text == f"成本<br>{charts.price_text(mid)}"
+    assert (labels["成本"].yanchor, labels["止损"].yanchor) == ("bottom", "top"), "挨得近时名字会叠在一起"
+    assert fig.layout.margin.r > charts._text_px(charts.price_text(mid)), "右边留的空放不下价格"
+
+
+def test_a_level_far_from_the_visible_prices_does_not_squash_the_candles():
+    df = _bars()
+    low, high = df["low"].min(), df["high"].max()
+    near, far = high + (high - low) * 0.4, high + (high - low) * 0.6
+    fig = charts.kline_chart(df, [], "x", levels=[PriceLevel("近", near, palette.TEXT),
+                                                  PriceLevel("远", far, palette.TEXT)])
+    assert [shape.name for shape in fig.layout.shapes] == ["近"]
