@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -8,16 +9,19 @@ import pandas as pd
 import streamlit as st
 import yaml
 from quant import filelock
-from quant.config import load_settings, local_universe_path, universe_source
+from quant.config import OverlaysCfg, Settings, load_settings, local_universe_path, universe_source
 from quant.config_edit import write_local_universe
 from quant.data.cache import BarCache
 from quant.data.pipeline import LastClose, last_close
 from quant.data.symbols import save_symbols
-from quant.report import fmt
+from quant.report import fmt, palette
+from quant.signal.state import State, states, tracked_bars
+from quant.strategy import build_strategies, strategy_label
 from quant.universe import add_symbol, remove_symbol, validate_symbol
 
 ACTION_COLUMN = "操作"
 REMOVE_LABEL = "− 移除"
+HOLDING, FLAT = "持有", "空仓"
 
 REMOVE_CLICK_KEY = "universe_remove_click"
 
@@ -99,24 +103,86 @@ def symbol_of(option: str) -> str:
     return validate_symbol(parts[0])
 
 
-def latest_close(symbol: str, cache_dir: str | Path) -> LastClose:
+@dataclass(frozen=True)
+class Stock:
+    symbol: str
+    close: LastClose = LastClose()
+    states: tuple[State, ...] = ()  # 空的：本地没有行情，或者历史还没拉全
+
+
+def stocks(settings: Settings, cache_dir: str | Path) -> list[Stock]:
+    """信号池里每只票的最新价和各策略的状态，次序就是信号池的次序。"""
+    cache = BarCache(cache_dir)
+    return [Stock(s, *_read(str(cache_dir), s, cache.stamp(s),
+                            settings.strategies, settings.overlays, settings.start))
+            for s in settings.universe]
+
+
+@st.cache_data(show_spinner=False, max_entries=1000)
+def _read(cache_dir: str, symbol: str, stamp: tuple[int, ...], strategies: dict[str, dict],
+          overlays: OverlaysCfg, start: date) -> tuple[LastClose, tuple[State, ...]]:
+    """stamp 只为进缓存的键。结果取决于什么，就得列成参数：漏掉一样，那样东西变了页面还显示旧的。"""
+    cache = BarCache(cache_dir)
     try:
-        return last_close(BarCache(cache_dir).load(symbol))
+        raw = cache.load(symbol)
+        covered = cache.load_meta(symbol).get("covered_start")
     except (RuntimeError, OSError, ValueError):
-        return LastClose()
+        return LastClose(), ()
+    return last_close(raw), states(tracked_bars(raw, covered, start), build_strategies(strategies),
+                                   overlays=overlays)
 
 
-def pool_table(symbols: Sequence[str], names: dict[str, str],
-               cache_dir: str | Path) -> pd.DataFrame:
-    quotes = [latest_close(s, cache_dir) for s in symbols]
+def states_day(rows: Iterable[Stock]) -> date | None:
+    """状态算到哪天。看行情更新到哪天，不看最后成交日：停牌的票状态没变，不算旧。"""
+    return max((r.close.updated for r in rows if r.states), default=None)
+
+
+def lagging(rows: Sequence[Stock]) -> list[int]:
+    """行情比 states_day() 旧的是哪几行。"""
+    day = states_day(rows)
+    return [i for i, r in enumerate(rows) if day and r.close.updated and r.close.updated < day]
+
+
+def state_text(state: State, today: date) -> str:
+    if not state.holding:
+        return FLAT
+    if state.since is None:
+        return HOLDING
+    since = f"{state.since}" if state.since.year != today.year else f"{state.since:%m-%d}"
+    return f"{HOLDING} · {since} 起"
+
+
+def state_width(texts: Iterable[str]) -> int:
+    """策略列的宽度，像素。不能交给表格自己量：一列里只有一两格写着「持有 · …」时，
+    它按多数的短格子定宽，那一两格的日期会被截掉。
+    """
+    return 162 if any(len(t) > len(f"{HOLDING} · 12-03 起") for t in texts) else 122
+
+
+def pool_table(rows: Sequence[Stock], names: dict[str, str], strategies: Iterable[str],
+               today: date) -> pd.DataFrame:
+    said = [{s.strategy: state_text(s, today) for s in r.states} for r in rows]
     return pd.DataFrame({
-        "代码": list(symbols),
-        "名称": [names.get(s) or fmt.MISSING for s in symbols],
+        ACTION_COLUMN: [REMOVE_LABEL] * len(rows),
+        "代码": [r.symbol for r in rows],
+        "名称": [names.get(r.symbol) or fmt.MISSING for r in rows],
+        **{strategy_label(key): [s.get(key, fmt.MISSING) for s in said] for key in strategies},
         # 给字符串不给浮点数：NumberColumn 会把缺值画成 None 这个词。
-        "最新价": [fmt.fmt_amount(q.price, decimals=2) for q in quotes],
-        "价格日期": [f"{q.day}" if q.day else fmt.MISSING for q in quotes],
-        ACTION_COLUMN: [REMOVE_LABEL] * len(symbols),
+        "最新价": [fmt.fmt_amount(r.close.price, decimals=2) for r in rows],
+        "价格日期": [f"{r.close.day}" if r.close.day else fmt.MISSING for r in rows],
     })
+
+
+def paint(table: pd.DataFrame, strategies: Iterable[str],
+          old: Collection[int]) -> "pd.io.formats.style.Styler":
+    """持有用主色，空仓用灰，不用涨跌的红和绿；old 里的那几行除了按钮都是灰的。"""
+    gray = f"color: {palette.NEUTRAL};"
+    css = pd.DataFrame("", index=table.index, columns=table.columns)
+    for label in map(strategy_label, strategies):
+        css[label] = [f"color: {palette.PRIMARY};" if text.startswith(HOLDING) else gray
+                      for text in table[label]]
+    css.loc[css.index[list(old)], css.columns != ACTION_COLUMN] = gray
+    return table.style.apply(lambda _: css, axis=None)
 
 
 def flash(level: str, text: str) -> None:

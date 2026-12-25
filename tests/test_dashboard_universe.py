@@ -209,17 +209,18 @@ def test_symbol_of_rejects_anything_that_is_not_a_six_digit_code():
 def test_pool_table_shows_code_name_and_latest_close(tmp_path):
     from quant.report import fmt
 
+    settings = load_settings(_config(tmp_path, ("600519", "000333")))
     cache = tmp_path / "cache"
     cache.mkdir()
     flat = {"open": 1.0, "high": 1.0, "low": 1.0, "volume": 1, "amount": 1.0}
     make_bars([{"date": "2026-08-26", "close": 1520.5, **flat},
                {"date": "2026-08-27", "close": 1600.0, **flat}]).to_parquet(cache / "600519.parquet")
 
-    quote = pool.latest_close("600519", cache)
-    assert (quote.price, quote.day) == (1600.0, date(2026, 8, 27)), "取的是最后一根"
-    assert pd.isna(pool.latest_close("000333", cache).price), "没缓存就是 NaN，不许编 0"
+    rows = pool.stocks(settings, cache)
+    assert (rows[0].close.price, rows[0].close.day) == (1600.0, date(2026, 8, 27)), "取的是最后一根"
+    assert pd.isna(rows[1].close.price), "没缓存就是 NaN，不许编 0"
 
-    table = pool.pool_table(("600519", "000333"), {"600519": "贵州茅台"}, cache)
+    table = pool.pool_table(rows, {"600519": "贵州茅台"}, (), date(2026, 8, 28))
 
     assert list(table["代码"]) == ["600519", "000333"]
     assert list(table["名称"]) == ["贵州茅台", fmt.MISSING]
@@ -232,12 +233,14 @@ def test_pool_table_shows_code_name_and_latest_close(tmp_path):
 def test_a_corrupt_cache_file_leaves_the_price_blank_instead_of_crashing(tmp_path):
     from quant.report import fmt
 
+    settings = load_settings(_config(tmp_path, ("600519",)))
     cache = tmp_path / "cache"
     cache.mkdir()
     (cache / "600519.parquet").write_bytes("这不是 parquet".encode())
 
-    assert pd.isna(pool.latest_close("600519", cache).price), "缓存坏了也不许编一个 0 出来"
-    table = pool.pool_table(("600519",), {}, cache)
+    rows = pool.stocks(settings, cache)
+    assert pd.isna(rows[0].close.price), "缓存坏了也不许编一个 0 出来"
+    table = pool.pool_table(rows, {}, (), date(2026, 8, 28))
     assert list(table["最新价"]) == list(table["价格日期"]) == [fmt.MISSING]
 
 

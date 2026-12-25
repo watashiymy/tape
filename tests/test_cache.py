@@ -52,6 +52,20 @@ def test_load_meta_corrupt_json_raises_with_symbol_and_path(tmp_path):
     assert str(p) in str(ei.value)
 
 
+def test_the_stamp_changes_whenever_either_file_does(tmp_path):
+    cache = BarCache(tmp_path)
+    seen = [cache.stamp("600519")]
+    cache.save("600519", make_bars([_row("2024-01-02", 10.0)]))
+    seen.append(cache.stamp("600519"))
+    cache.save_meta("600519", {"covered_start": "2016-01-01"})
+    seen.append(cache.stamp("600519"))
+    cache.save("600519", make_bars([_row("2024-01-02", 10.0)]))
+    seen.append(cache.stamp("600519"))
+    assert len(set(seen)) == 4, seen
+    assert cache.stamp("600519") == seen[-1], "文件没动，键就不该变"
+    assert cache.stamp("000333") == seen[0], "没有文件时也要给得出键"
+
+
 def test_save_and_load_roundtrip(tmp_path):
     cache = BarCache(tmp_path)
     df = make_bars([_row("2024-01-02", 10.0), _row("2024-01-03", 11.0)])

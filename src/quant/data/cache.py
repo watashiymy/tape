@@ -19,6 +19,12 @@ class BarCache:
     def _meta_path(self, symbol: str) -> Path:
         return self.cache_dir / f"{symbol}.meta.json"
 
+    def stamp(self, symbol: str) -> tuple[int, ...]:
+        """给缓存当键：这只票的本地行情一变，它就变。"""
+        # 两个文件都要看：save() 之后才 save_meta()，只看行情文件的话，夹在中间算出的旧结果会一直留着。
+        paths = (self._path(symbol), self._meta_path(symbol))
+        return tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)
+
     def load_meta(self, symbol: str) -> dict:
         p = self._meta_path(symbol)
         if not p.exists():

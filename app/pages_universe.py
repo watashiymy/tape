@@ -1,22 +1,28 @@
 from __future__ import annotations
 
+from collections.abc import Iterable, Sequence
+from dataclasses import replace
 from datetime import date
 
+import pandas as pd
 import streamlit as st
 
 import guide
 import pool
 import theme
 import ui
+from quant import market
+from quant.config import Settings, load_settings
 from quant.data.symbols import is_fresh, load_symbols
 from quant.runner import process, view
+from quant.strategy import build_strategies, strategy_label
 
 
 def page_universe() -> None:
     ui.page_head("信号池")
     pool.show_flash()
     try:
-        symbols = pool.current(ui.CONFIG_PATH)
+        settings = load_settings(ui.CONFIG_PATH)
         source = pool.source(ui.CONFIG_PATH)
     except pool.CONFIG_ERRORS as e:
         st.error(f"读不到信号池配置 `{ui.CONFIG_PATH}`（{type(e).__name__}: {e}）。"
@@ -24,19 +30,60 @@ def page_universe() -> None:
                  "里的 universe 至少有 1 只标的（上面的原因里写着到底是哪个文件）；"
                  "本页在此期间不做任何修改。")
         return
+    settings = _without_broken_strategies(settings)
+    rows = pool.stocks(settings, ui.CACHE_DIR)
     note = guide.pool_source_note(source)
-    pill = theme.pill(guide.POOL_DEFAULT_PILL, "idle", tooltip=note) if note else ""
-    st.html(theme.section(f"当前信号池（{len(symbols)} 只）", pill,
-                          help=guide.TABLE_HINTS["universe"]))
-    ui.data_table(pool.pool_table(symbols, ui.symbol_names(), ui.CACHE_DIR),
-                  _pool_columns(symbols), "信号池是空的")
-    _add_block(symbols)
+    pills = (_states_pill(rows),
+             theme.pill(guide.POOL_DEFAULT_PILL, "idle", tooltip=note) if note else "")
+    st.html(theme.section(f"当前信号池（{len(rows)} 只）", " ".join(filter(None, pills)),
+                          help=guide.TABLE_HINTS["universe"], help_wide=True))
+    _pool_table(rows, settings)
+    _add_block(settings.universe)
 
 
-def _pool_columns(symbols: tuple[str, ...]) -> dict:
+def _without_broken_strategies(settings: Settings) -> Settings:
+    try:
+        build_strategies(settings.strategies)
+    except pool.CONFIG_ERRORS as e:
+        st.warning(guide.POOL_STRATEGIES_BROKEN.format(why=f"{type(e).__name__}: {e}"))
+        return replace(settings, strategies={})
+    return settings
+
+
+def _states_pill(rows: Sequence[pool.Stock]) -> str:
+    day, old = pool.states_day(rows), pool.lagging(rows)
+    if day is None:
+        return ""
+    if not old:
+        return theme.pill(guide.POOL_STATES_ASOF.format(day=day), "idle")
+    return theme.pill(guide.POOL_STATES_ASOF_MIXED.format(day=day, n=len(old)), "idle",
+                      tooltip=guide.POOL_STATES_OLD_HINT)
+
+
+def _pool_table(rows: Sequence[pool.Stock], settings: Settings) -> None:
+    names = ui.symbol_names()
+    table = pool.pool_table(rows, names, settings.strategies, market.now().date())
+    # 按钮列和表格要用同一份 rows：点击只带行号，对不上就会移掉另一只，而且不报错。
+    ui.data_table(table, _pool_columns(tuple(r.symbol for r in rows), table, settings.strategies),
+                  "信号池是空的", styler=pool.paint(table, settings.strategies, pool.lagging(rows)))
+    waiting = [names.get(r.symbol) or r.symbol for r in rows if settings.strategies and not r.states]
+    if waiting:
+        text = guide.POOL_NO_STATES if len(waiting) <= 3 else guide.POOL_NO_STATES_MANY
+        st.caption(text.format(who="、".join(waiting[:3]), n=len(waiting)))
+
+
+def _pool_columns(symbols: tuple[str, ...], table: pd.DataFrame, strategies: Iterable[str]) -> dict:
     return {
-        "代码": st.column_config.TextColumn("代码", width="small"),
-        "名称": st.column_config.TextColumn("名称", width="small"),
+        # 放在最前面并且钉住：每个策略占一列，窄窗口里放不下一整行，排在末尾就看不见也点不到。
+        pool.ACTION_COLUMN: st.column_config.ButtonColumn(
+            pool.ACTION_COLUMN, width=66, pinned=True, on_click=pool.on_remove,
+            args=(symbols, ui.CONFIG_PATH), key=pool.REMOVE_CLICK_KEY,
+            help="把这只标的移出信号池。至少要留 1 只；移错了在下面搜名字加回来即可。"),
+        "代码": st.column_config.TextColumn("代码", width=64),
+        "名称": st.column_config.TextColumn("名称", width=72),
+        **{label: st.column_config.TextColumn(label, width=pool.state_width(table[label]),
+                                              help=guide.POOL_STATE_HELP)
+           for label in map(strategy_label, strategies)},
         "最新价": st.column_config.TextColumn(
             "最新价", alignment="right",
             help="最近一个有成交的交易日的收盘价（未复权的原始价），是哪天的看右边一列。"
@@ -44,10 +91,6 @@ def _pool_columns(symbols: tuple[str, ...]) -> dict:
         "价格日期": st.column_config.TextColumn(
             "价格日期",
             help="「最新价」是哪天的收盘价。跑一次「信号跟踪」就会更新。"),
-        pool.ACTION_COLUMN: st.column_config.ButtonColumn(
-            pool.ACTION_COLUMN, on_click=pool.on_remove,
-            args=(symbols, ui.CONFIG_PATH), key=pool.REMOVE_CLICK_KEY,
-            help="把这只标的移出信号池。至少要留 1 只；移错了在下面搜名字加回来即可。"),
     }
 
 

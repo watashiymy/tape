@@ -73,7 +73,7 @@ PAGE_INTRO = {
     "信号": guide.SIGNALS_INTRO,
     "记账": guide.JOURNAL_INTRO,
     "持仓与盈亏": guide.JOURNAL_REPORT_INTRO,
-    "信号池": "增删「信号跟踪」每天盯着的那批标的。",
+    "信号池": "增删「信号跟踪」每天盯着的那批标的，看它们在各个策略下现在是持有还是空仓。",
     "回测报告": "历史检验的结果：绩效指标、净值曲线与逐笔成交。",
     "个股K线": guide.KLINE_INTRO,
 }
@@ -126,14 +126,14 @@ def metric_grid(metrics: dict, per_row: int = 4) -> None:
 
 
 def data_table(df: pd.DataFrame, config: dict, empty_text: str, *,
-               help: str = "", color_columns: tuple[str, ...] = (),
+               help: str = "", color_columns: tuple[str, ...] = (), styler=None,
                height: int | str = "auto") -> None:
     if not len(df):
         st.write(empty_text)
         return
     if help:
         st.html(theme.help_line(guide.TABLE_HELP_LABEL, help))
-    data = fmt.direction_styler(df, color_columns) if color_columns else df
+    data = styler or (fmt.direction_styler(df, color_columns) if color_columns else df)
     st.dataframe(data, width="stretch", column_config=config, hide_index=True,
                  height=height, placeholder=fmt.MISSING)
 
