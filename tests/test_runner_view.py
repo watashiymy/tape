@@ -212,6 +212,17 @@ def test_elapsed_never_negative():
     assert view.elapsed_seconds(state, now=datetime.fromisoformat("2026-08-25T09:00:00")) == 0.0
 
 
+def test_started_text_says_today_or_the_full_date():
+    state = _state(started_at="2026-08-25T09:07:41")
+    assert view.started_text(state, date(2026, 8, 25)) == "今天 09:07"
+    assert view.started_text(state, date(2026, 8, 26)) == "2026-08-25 09:07"
+
+
+@pytest.mark.parametrize("started_at", [None, "", "不是时间"])
+def test_started_text_is_empty_when_the_timestamp_is_unusable(started_at):
+    assert view.started_text(_state(started_at=started_at), date(2026, 8, 25)) == ""
+
+
 def test_finished_on_is_true_for_a_run_that_ended_that_day():
     state = _state(status="success", exit_code=0, finished_at="2026-08-25T18:21:07")
     assert view.finished_on(state, date(2026, 8, 25)) is True

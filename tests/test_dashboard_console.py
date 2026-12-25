@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from quant.runner import jobs, process, steps
+from quant.runner import jobs, process, steps, view
 from tests.conftest import (app_module, copy_app, element_path, goto_page, path_to_element,
                             sits_on_the_right, stub_navigation)
 
@@ -111,6 +111,14 @@ def _fake_run(root: Path, job: str, status: str, *, log: str = "", exit_code=Non
     }
     (runs / f"{job}.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
     return log_path
+
+
+def _last_runs(at: AppTest) -> list[str]:
+    return [c.value for c in at.main.caption if c.value.startswith("上次运行：")]
+
+
+def _started(root: Path, job: str) -> str:
+    return view.started_text(process.read_state(job, root / "output" / "runs"), date.today())
 
 
 def test_home_is_the_default_landing_page(tmp_path):
@@ -875,8 +883,9 @@ def test_a_successful_run_folds_into_one_summary_line(tmp_path):
     assert not at.exception, at.exception
     guide = _guide()
     assert at.get("progress") == [], "成功了还画进度条：一条 100% 的琥珀色横杠什么都没说"
-    captions = [c.value for c in at.main.caption]
-    assert any(c.startswith("上次运行：完成") and "已用" in c for c in captions), captions
+    said = _last_runs(at)
+    assert len(said) == 1 and "已用" in said[0], said
+    assert said[0].startswith(f"上次运行：{_started(tmp_path, 'market_scan')}，完成"), said
     logs = _expanders(at, guide.CONSOLE_LOG)
     assert len(logs) == 1 and logs[0].proto.expanded is False, [e.label for e in at.expander]
     assert _expanders(at, guide.CONSOLE_FULL_LOG) == [], "没有摊着的日志尾部，就没有「完整日志」"
@@ -931,6 +940,75 @@ def test_a_failed_run_keeps_its_log_tail_in_plain_sight(tmp_path):
         f"失败了日志尾部却没摊在卡片上（只在折叠区里不算）: {tails}"
     assert len(_expanders(at, guide.CONSOLE_FULL_LOG)) == 1
     assert _expanders(at, guide.CONSOLE_LOG) == [] and _expanders(at, guide.CONSOLE_RESULT) == []
+
+
+def test_the_last_run_line_carries_the_full_date_once_it_is_not_today(tmp_path):
+    _fake_run(tmp_path, "daily_signal", "success", exit_code=0, log="login success!\n",
+              minutes_ago=5 * 24 * 60, finished_days_ago=5)
+    at = _console(tmp_path)
+    assert not at.exception, at.exception
+    day = f"{datetime.now() - timedelta(days=5):%Y-%m-%d}"
+    said = _last_runs(at)
+    assert len(said) == 1 and said[0].startswith(f"上次运行：{day} "), said
+    assert "没有保存" not in said[0], said
+
+
+def test_a_scan_stopped_on_an_earlier_day_is_one_dated_line(tmp_path):
+    log = "\n".join(SCAN_LOG.splitlines()[:20])
+    _fake_run(tmp_path, "market_scan", "stopped", exit_code=-15, log=log,
+              minutes_ago=36 * 24 * 60 + 2, finished_days_ago=36)
+    at = _console(tmp_path)
+    assert not at.exception, at.exception
+    said = _last_runs(at)
+    assert len(said) == 1 and "已停止，1800/3010" in said[0] and "已用" in said[0], said
+    assert said[0].startswith(f"上次运行：{_started(tmp_path, 'market_scan')}，"), said
+    assert "今天" not in said[0], said
+    assert said[0].endswith("没有保存结果") and "信号" not in said[0], \
+        f"扫出来的条数没有存下来，不能写得像存下来了: {said}"
+    assert at.get("progress") == [], "一个多月前停在哪儿，不值得再占一条进度条"
+    assert _log_tails(at) == []
+    assert not [c.value for c in at.main.caption if "没有保存任何结果" in c.value]
+    logs = _expanders(at, _guide().CONSOLE_LOG)
+    assert len(logs) == 1 and logs[0].proto.expanded is False
+    assert [c.value.strip() for c in at.code] == [log.strip()], "收起来不等于丢掉"
+
+
+def test_a_run_that_failed_on_an_earlier_day_keeps_its_reason_but_folds_the_log(tmp_path):
+    _fake_run(tmp_path, "backtest", "failed", exit_code=3,
+              log="login success!\nTraceback (most recent call last):\nValueError: boom\n",
+              minutes_ago=2 * 24 * 60 + 2, finished_days_ago=2)
+    at = _console(tmp_path)
+    assert not at.exception, at.exception
+    said = _last_runs(at)
+    assert len(said) == 1 and said[0].endswith("没有保存结果"), said
+    notices = [h for h in _card_html(at, "backtest") if "qd-notice" in h]
+    assert len(notices) == 1 and "ValueError: boom" in notices[0], notices
+    assert _log_tails(at) == []
+    logs = _expanders(at, _guide().CONSOLE_LOG)
+    assert len(logs) == 1 and logs[0].proto.expanded is False
+
+
+def test_a_run_stopped_today_says_when_it_started_and_keeps_its_progress(tmp_path):
+    _fake_run(tmp_path, "market_scan", "stopped", exit_code=-15,
+              log="\n".join(SCAN_LOG.splitlines()[:20]))
+    at = _console(tmp_path)
+    assert not at.exception, at.exception
+    said = _last_runs(at)
+    assert len(said) == 1, said
+    assert said[0].startswith(f"上次运行：{_started(tmp_path, 'market_scan')}，已用"), said
+    assert len(at.get("progress")) == 1 and len(_log_tails(at)) == 1
+
+
+@pytest.mark.parametrize("finished_days_ago", [0, 36])
+def test_a_stopped_run_without_a_log_draws_no_empty_log_box(tmp_path, finished_days_ago):
+    _fake_run(tmp_path, "market_scan", "stopped", exit_code=-15, log="",
+              minutes_ago=finished_days_ago * 24 * 60 + 3, finished_days_ago=finished_days_ago)
+    at = _console(tmp_path)
+    assert not at.exception, at.exception
+    guide = _guide()
+    assert len(_last_runs(at)) == 1, _last_runs(at)
+    assert _log_tails(at) == [] and at.code.len == 0
+    assert _expanders(at, guide.CONSOLE_LOG) == [] == _expanders(at, guide.CONSOLE_FULL_LOG)
 
 
 def test_closing_the_browser_is_safe_is_said_on_the_stop_button(tmp_path):

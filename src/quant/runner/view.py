@@ -127,6 +127,14 @@ def no_progress_note(state: RunState) -> str:
             f"再等几分钟还不动，就点「停止」重新开始。")
 
 
+def started_text(state: RunState, today: date) -> str:
+    try:
+        at = datetime.fromisoformat(state.started_at)
+    except (TypeError, ValueError):
+        return ""
+    return f"今天 {at:%H:%M}" if at.date() == today else f"{at:%Y-%m-%d %H:%M}"
+
+
 def finished_on(state: RunState, day: date) -> bool:
     """finished_at 是面板第一次发现任务结束的时刻，不是进程退出的时刻：隔夜跑完、早上才打开的，算今天的。"""
     try:

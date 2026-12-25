@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -104,15 +105,31 @@ def _log_full(text: str) -> None:
     st.code(text or guide.CONSOLE_LOG_EMPTY, language="text", height=ui.LOG_BOX_HEIGHT)
 
 
+def _folded(state: process.RunState) -> bool:
+    """成功的，和不是今天的：只留一行「上次运行」，日志收起来。"""
+    return state.status == process.SUCCESS or not (
+        state.status == process.RUNNING or view.finished_on(state, date.today()))
+
+
+def _last_run(state: process.RunState, *parts: str) -> None:
+    said = "，".join(x for x in (view.started_text(state, date.today()), *parts) if x)
+    st.caption(guide.CONSOLE_LAST_RUN.format(summary=said))
+
+
 def _run_panel(job: jobs.Job, state: process.RunState, log: str,
                prog: progress.Progress) -> None:
+    lost = view.no_output_note(prog, status=state.status, job_name=job.name)
+    folded = _folded(state)
+    if folded and lost:
+        prog = replace(prog, extras={})
     head, detail = view.progress_lines(prog, view.elapsed_seconds(state),
                                        status=state.status)
     ratio = view.progress_ratio(prog)
     found = view.failure_of(state, log)
-    if state.status == process.SUCCESS:
-        st.caption(guide.CONSOLE_LAST_RUN.format(
-            summary="，".join(x for x in (head, detail) if x)))
+    if folded:
+        _last_run(state, head, detail, guide.CONSOLE_NOT_SAVED if lost else "")
+        if found:
+            st.html(theme.notice(found.text))
         return
     if state.status == process.RUNNING:
         detail = ui.running_row(state, prog, stop_key=f"stop_{job.name}")
@@ -123,12 +140,13 @@ def _run_panel(job: jobs.Job, state: process.RunState, log: str,
             st.html(theme.notice(found.text))
         if ratio is not None:
             st.progress(ratio, text=head)
+            _last_run(state, detail)
         else:
-            st.caption(head)
-        if detail:
-            st.caption(detail)
-        if note := view.no_output_note(prog, status=state.status, job_name=job.name):
-            st.caption(note)
+            _last_run(state, head, detail)
+        if lost:
+            st.caption(lost)
+        if not log:
+            return
     if not (found and found.recognised):
         _log_tail(progress.tail(log, ui.LOG_TAIL_LINES))
     with st.expander(guide.CONSOLE_FULL_LOG, type="compact"):
@@ -207,14 +225,14 @@ def _card_body(job: jobs.Job) -> str | None:
     prog = job.parser(log)
     with panel:
         _run_panel(job, state, log, prog)
-    if state.status == process.SUCCESS:
+    if log and _folded(state):
         with st.expander(guide.CONSOLE_LOG, type="compact"):
             _log_full(log)
-        if prog.outputs:
-            with st.expander(guide.CONSOLE_RESULT, type="compact",
-                             expanded=view.finished_on(state, date.today())):
-                for out in prog.outputs:
-                    _RESULT_RENDERERS[job.result_kind](out)
+    if state.status == process.SUCCESS and prog.outputs:
+        with st.expander(guide.CONSOLE_RESULT, type="compact",
+                         expanded=view.finished_on(state, date.today())):
+            for out in prog.outputs:
+                _RESULT_RENDERERS[job.result_kind](out)
     return busy
 
 

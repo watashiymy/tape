@@ -364,6 +364,7 @@ CONSOLE_PARAMS_SET = "「更多选项」里已填：{summary}"
 
 CONSOLE_STATUS_KEY = "最新结果"
 CONSOLE_LAST_RUN = "上次运行：{summary}"
+CONSOLE_NOT_SAVED = "没有保存结果"
 CONSOLE_BACKGROUND_NOTE = "任务在后台运行，关掉浏览器也不会中断，回来还能看到进度。要中止才点这里。"
 CONSOLE_STOP_NOTES: dict[str, str] = {
     "market_scan": "**中途停止会丢掉这趟已扫出的信号**（结果整轮跑完才保存），重跑要从第 1 只开始。",
