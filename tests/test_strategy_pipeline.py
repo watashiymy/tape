@@ -391,6 +391,7 @@ def test_no_entry_point_calls_generate_positions_directly():
 
 @pytest.mark.parametrize("rel", ["scripts/run_backtest.py",
                                  "src/quant/signal/scan.py",
+                                 "src/quant/signal/state.py",
                                  "src/quant/signal/market_scan.py"])
 def test_every_entry_point_goes_through_the_pipeline(rel):
     names = {name for name, _ln in _source_calls(ROOT / rel)}
