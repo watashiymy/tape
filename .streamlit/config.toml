@@ -60,3 +60,7 @@ gatherUsageStats = false
 [client]
 # 关掉清缓存的快捷键 c，否则 Cmd+C 复制文字会弹出 Clear cache 对话框。
 toolbarMode = "viewer"
+
+[global]
+# 切换按钮有默认值，点链接过来时又由代码指定看哪一份，这是有意的；不关的话，终端里会打出一大段调用栈。
+disableWidgetStateDuplicationWarning = true

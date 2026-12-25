@@ -26,6 +26,7 @@ VIEW_PARAM = "view"
 ALL = ""
 
 VIEW_KEY = "signals_view"
+ASKED_KEY = "signals_asked"
 FILTER_KEY = "signals_filter"
 PICKED_KEY = "signals_picked"
 ORDER_KEY = "signals_order"
@@ -58,6 +59,12 @@ class Board:
     error: str = ""
 
 
+def link(view: str) -> dict[str, str]:
+    """直接打开某一份清单的链接参数。画出链接时忘掉上次照做过的，再点一次才会重新打开那一份。"""
+    st.session_state.pop(ASKED_KEY, None)
+    return {VIEW_PARAM: view}
+
+
 def list_key(view: str) -> str:
     return f"signals_list_{view}"
 
@@ -70,10 +77,10 @@ def shown_key(view: str, symbol: str, strategy: str) -> str:
 def page_signals() -> None:
     ui.page_head("信号")
     ui.notice_card(stops_ui.breach_rows())
-    if (asked := st.query_params.get(VIEW_PARAM)) is not None:
-        del st.query_params[VIEW_PARAM]
-        if asked in VIEWS:
-            st.session_state[VIEW_KEY] = asked
+    asked = st.query_params.get(VIEW_PARAM)
+    # 照做一次就够，但不从网址里清掉：清一次，浏览器就多记一条历史，后退要按两次才动。
+    if asked in VIEWS and asked != st.session_state.get(ASKED_KEY):
+        st.session_state[ASKED_KEY] = st.session_state[VIEW_KEY] = asked
     scorecard_ui.warm()
     _body(ui.symbol_names())
 

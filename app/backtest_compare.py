@@ -64,7 +64,7 @@ def _span(pair: list[Run], first: str, last: str) -> str:
     if own[0] == own[1]:
         return theme.task_meta("", "区间", own[0])
     if first < last:
-        return theme.notice(guide.COMPARE_SPAN_DIFFER.format(first=first, last=last))
+        return theme.notice(guide.COMPARE_SPAN_DIFFER.format(first=first, last=last), plain=True)
     return theme.notice(guide.COMPARE_SPAN_APART.format(a=own[0], b=own[1]))
 
 

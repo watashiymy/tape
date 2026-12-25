@@ -324,7 +324,9 @@ def test_different_periods_are_compared_over_the_part_they_share(tmp_path):
     _saved(tmp_path, OLD, first="2022-01-04", last="2023-06-30", growth=0.2)
     _saved(tmp_path, NEW, first="2022-06-01", last="2023-12-29", growth=0.1)
     at = _select(_open(tmp_path), rows=[0, 1])
-    assert "下面只算都有的这一段：2022-06-01 至 2023-06-30" in _blob(at)
+    assert re.findall(r'<div class="(qd-notice[^"]*)">([^<]*)', _blob(at)) == [
+        ("qd-notice qd-notice-plain", "两次的区间不一样，下面只算都有的这一段：2022-06-01 至 2023-06-30。")], \
+        "已经只算共同的那段了，是说明，不是警告"
     want = [compute_metrics(window(curve, "2022-06-01", "2023-06-30"), [])["total_return"]
             for curve in (_curve("2022-06-01", "2023-12-29", 0.1), _curve("2022-01-04", "2023-06-30", 0.2))]
     assert _table(at)["总收益率"][:2] == [fmt.fmt_metric("total_return", x) for x in want]

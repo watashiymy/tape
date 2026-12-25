@@ -129,16 +129,13 @@ def _prices_lag(lags: Sequence[lag.Lag]) -> tuple[str, bool]:
     return lag_pill(worst, wrap), len(late) == len(lags)
 
 
-def _view(name: str) -> dict[str, str]:
-    return {pages_signals.VIEW_PARAM: name}
-
-
 def _signals_row(path, ledger: Ledger | None, calendar: Calendar | None) -> Row:
     title = guide.HOME_MINE_SIGNALS
     if path is None:
         return Row(title, [("", guide.HOME_MINE_NO_RESULT, None)],
                    ("console", guide.HOME_MINE_RUN_LINK, ":material/play_circle:"))
-    link = ("signals", guide.HOME_MINE_SIGNALS_LINK, ":material/notifications:", _view(pages_signals.TRACK))
+    link = ("signals", guide.HOME_MINE_SIGNALS_LINK, ":material/notifications:",
+            pages_signals.link(pages_signals.TRACK))
     try:
         found = latest.read_signals(path)
     except latest.Unreadable:
@@ -166,7 +163,7 @@ def _scan_row(path, calendar: Calendar | None) -> Row:
     if path is None:
         return Row(title, [("", guide.HOME_MINE_NO_RESULT, None)],
                    ("console", guide.HOME_MINE_RUN_LINK, ":material/play_circle:"))
-    link = ("signals", guide.HOME_MINE_SCAN_LINK, ":material/radar:", _view(pages_signals.SCAN))
+    link = ("signals", guide.HOME_MINE_SCAN_LINK, ":material/radar:", pages_signals.link(pages_signals.SCAN))
     try:
         found = latest.read_scan(path)
     except latest.Unreadable:

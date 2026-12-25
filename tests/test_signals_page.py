@@ -341,9 +341,19 @@ def test_the_page_opens_on_a_list_that_has_something(tmp_path, tracked, found, v
 def test_a_link_can_ask_for_one_list(scanned):
     _signals(scanned, f"{DAY},600036,ma_cross,BUY,10\n")
     at = _open(scanned, PAGE, view="scan")
-    assert _view(at) == "scan" and "view" not in at.query_params, "留在网址里的话，之后切到别的又会被带回来"
-    assert _view(_to(at, "track").run()) == "track"
+    assert _view(at) == "scan"
+    assert at.query_params["view"] in ("scan", ["scan"]), "从网址里清掉的话，浏览器多记一条历史，后退要按两次"
+    assert _view(_to(at, "track").run()) == "track", "他自己切过之后，不再照网址来"
     assert _view(_open(scanned, PAGE, view="没有这一份")) == "track"
+
+
+def test_going_back_keeps_the_list_you_had_switched_to_until_the_link_is_clicked_again(scanned):
+    _signals(scanned, f"{DAY},600036,ma_cross,BUY,10\n")
+    at = _to(_open(scanned, PAGE, view="scan"), "track")
+    at = goto_page(goto_page(at, "个股K线"), PAGE)
+    assert _view(at) == "track", "看完大图退回来，还在刚才那份"
+    at = goto_page(goto_page(at, "市场概览"), PAGE)
+    assert _view(at) == "scan", "从首页再点一次链接"
 
 
 def test_the_newest_scan_is_the_one_listed(scanned):

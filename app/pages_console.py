@@ -275,11 +275,8 @@ def _check_roster() -> None:
 def _first_run_callout() -> None:
     if process.has_ever_run(ui.RUNS_DIR, _PIPELINE + _TOOLS):
         return
-    tip, link = st.columns([4, 1], vertical_alignment="center")
-    tip.html(theme.callout(guide.CONSOLE_FIRST_RUN))
-    with link.container(horizontal=True, horizontal_alignment="right"):
-        st.page_link(ui.page_ref("guide"), label=guide.CONSOLE_FIRST_RUN_LINK,
-                     icon=":material/menu_book:")
+    ui.notice_row(theme.callout(guide.CONSOLE_FIRST_RUN), "guide", guide.CONSOLE_FIRST_RUN_LINK,
+                  ":material/menu_book:")
 
 
 def _manual_step_strip() -> None:

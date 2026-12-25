@@ -31,7 +31,7 @@ def choose(shown: Sequence[str], before: Marks, now: Marks) -> tuple[list[str], 
     """
     ticked, cells = now
     # 勾没变才算点了那一行：勾选时浏览器会把之前点过的格子一起发来，勾全去掉时还会自己选中第一格。
-    if cells and cells != before[1] and set(ticked) == set(before[0]):
+    if cells and set(ticked) == set(before[0]):
         return [cells[0][0]], ([cells[0][0]], cells)
     kept = [name for name in shown if name in ticked]
     picked = [*kept, *(name for name in ticked if name not in kept)]

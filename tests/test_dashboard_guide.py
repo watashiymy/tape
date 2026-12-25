@@ -142,6 +142,7 @@ def test_chinese_sentences_on_the_manual_pages_have_no_line_breaks(tmp_path, key
     assert len(shown) == len(sections)
     for text, sec in zip(shown, sections):
         assert not re.search(r"[^\x00-\x7f]\**\n[> ]*\**[^\x00-\x7f]", text), text
+        assert not re.search(r"[，。；：、！？）」]\**\n[> ]*\**(?!\d+\. )\w", text), text
         assert re.sub(r"[\s>]", "", text) == re.sub(r"[\s>]", "", sec.body), "只许去掉换行，不能丢字"
         for start in (r"- ", r"\|", r"\d+\. "):
             assert len(re.findall(rf"^{start}", text, re.M)) == len(re.findall(rf"^{start}", sec.body.strip(), re.M))
