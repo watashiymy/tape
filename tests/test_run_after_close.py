@@ -1,7 +1,9 @@
 import dataclasses
 import importlib.util
+import os
 import sys
 import threading
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -9,6 +11,7 @@ import pandas as pd
 import pytest
 
 from quant.data.baostock_provider import SourceUnavailable
+from quant.journal import store
 from quant.market.breadth import COLUMNS
 from quant.market.store import MarketStore
 from quant.runner import autorun, jobs, process
@@ -249,6 +252,23 @@ def test_closes_left_uncounted_by_a_stop_are_picked_up_again(root, notes):
     pd.read_parquet(table).iloc[:-1].to_parquet(table)
     assert autorun.todo(root, FRI) == ("market_breadth",), "那天的数据存下了，但还没算进趋势宽度"
     assert _run(root).status == process.SUCCESS and _ran(root)[3:] == ["market_breadth"]
+
+
+def test_a_stock_added_later_gets_the_signals_run_once_more_and_only_once(root):
+    _run(root, manual=True)
+    _hold(root, "000333", "某某股份", 75.0, 74.0, until=THU)
+    # 开始的时刻只记到秒，这里不等那一秒。
+    os.utime(root / store.TRADES_PATH, (time.time() + 5,) * 2)
+    os.utime(root / "output" / "runs" / "daily_signal.json")
+    assert _run(root, manual=True).status == process.SUCCESS
+    assert _ran(root)[3:] == ["daily_signal --date 2026-09-18"]
+    os.utime(root / store.TRADES_PATH, (time.time() - 60,) * 2)
+    assert _run(root, manual=True) is None, "假的数据源没有它的行情，不能一直提"
+
+
+def test_a_stock_added_during_the_run_does_not_turn_it_into_a_failure(root, monkeypatch):
+    monkeypatch.setattr(autorun, "newcomers", lambda *_: frozenset({"000333"}))
+    assert _run(root, manual=True).status == process.SUCCESS
 
 
 @pytest.mark.parametrize("clock, day", [("17:29:59", THU), ("17:30:00", FRI)])

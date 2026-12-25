@@ -103,7 +103,7 @@ _WORKFLOW = _f("""1. **第一次用**，先去「任务控制台」的「全市�
    搜不到的是本地还没有它的行情，全量跑一次「全市场扫描」，沪深主板的票就都有了。
 4. 挑出想跟的票 → 点图下面的「**加入信号池**」（或去「信号池」页搜名字加）。改动立即生效。
 5. 此后**每个交易日**收盘后点一次「{update}」（在「任务控制台」打开「{auto}」就不用每天点），买卖提示都从这里出。持仓的收盘价也在这时更新，
-   跌破计划止损价的会列在首页最上面。
+   跌破计划止损价的会列在首页最上面。当天更新过之后才加进信号池的票，再点一次「{update}」补上，通常十几秒。
 6. 想知道换一组参数、换一批股票会怎样，去「回测报告」页的「{form}」里试。那里改的只影响那一次回测，
    每天的信号不变。跑完在下面的表里点它看报告，勾两次就能并排比。
 
@@ -369,12 +369,14 @@ UPDATE_ALL = "数据"
 UPDATE_SHORT = "{name}还差 {n} 天"
 UPDATE_NEVER = "还没有数据"
 UPDATE_NEVER_SOME = "还缺{names}"
+UPDATE_ADDED = "新加的 {n} 只还没更新"
 UPDATE_BEGINNING = "正在开始"
 UPDATE_WAITING = "等「{job}」跑完"
 UPDATE_STEP = "第 {step}/{total} 件 · {doing}"
 UPDATE_LINE = "- **{job}**：{said}"
 UPDATE_UPTO = "到 {day}"
 UPDATE_LEFT = "，还差 {n} 个交易日"
+UPDATE_LINE_ADDED = "，之后加进信号池、记进账本的 {n} 只还没更新"
 UPDATE_NO_RESULT = "还没有结果"
 UPDATE_NOW = "正在跑"
 UPDATE_ETA = "，还剩{eta}"

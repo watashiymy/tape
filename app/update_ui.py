@@ -161,6 +161,8 @@ def _behind(at: autorun.Standing) -> str:
         return guide.UPDATE_NEVER
     if never:
         return guide.UPDATE_NEVER_SOME.format(names="、".join(never))
+    if at.added and len(at.todo) == 1:
+        return guide.UPDATE_ADDED.format(n=at.added)
     # 只有一件没到的，点它的名；说成全部数据只到那天，会和页面上别的日期对不上。
     name = guide.UPDATE_NAMES[at.todo[0]] if len(at.todo) == 1 else guide.UPDATE_ALL
     oldest = min(at.days[name] for name in at.todo)
@@ -178,6 +180,8 @@ def _lines(at: autorun.Standing, busy: str = "", eta: str = "") -> str:
             said = guide.UPDATE_NO_RESULT if day is None else guide.UPDATE_UPTO.format(day=_day(day))
             if name == "market_breadth" and day is not None and at.missing:
                 said += guide.UPDATE_LEFT.format(n=at.missing)
+            if name == "daily_signal" and at.added:
+                said += guide.UPDATE_LINE_ADDED.format(n=at.added)
         out.append(guide.UPDATE_LINE.format(job=view.job_label(name), said=said))
     return "\n".join(out)
 

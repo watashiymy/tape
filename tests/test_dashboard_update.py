@@ -1,5 +1,7 @@
 """每页右上角的状态和「更新」。后台依次跑的那一串由 test_update_chain 核对，这里看到的任务都是假的。"""
+import os
 import re
+import time
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
@@ -9,11 +11,13 @@ from streamlit.runtime.scriptrunner_utils.script_run_context import ScriptRunCon
 from streamlit.testing.v1 import AppTest
 
 from quant import market
+from quant.journal import store
 from quant.market.breadth import COLUMNS
 from quant.market.store import MarketStore
 from quant.runner import autorun, process
 from tests.conftest import (APP_DIR, PAGE_URL_PATHS, app_module, copy_app, element_path, goto_page,
                             sits_on_the_right)
+from tests.test_autorun import _hold
 from tests.test_dashboard_console import _fake_run
 
 HOME, ENTRY, CONSOLE = "市场概览", "记账", "任务控制台"
@@ -144,6 +148,18 @@ def test_a_day_missing_in_the_middle_is_not_up_to_date(root, update_ui):
     look = update_ui.read(root)
     assert "收盘数据还差 1 天" in look.pill and look.start, look
     assert "**收盘数据**：到 09-18，还差 1 个交易日" in look.tip
+
+
+def test_a_stock_added_later_brings_the_button_back(root, update_ui):
+    _all(root, FRI)
+    _hold(root, "000333", "某某股份", 75.0, 74.0, until=THU)
+    os.utime(root / store.TRADES_PATH, (time.time() + 5,) * 2)
+    look = update_ui.read(root)
+    assert "qd-pill-stale\">新加的 1 只还没更新<" in look.pill and look.start == "更新 · 不到 1 分钟", look
+    assert "**信号跟踪**：到 09-18，之后加进信号池、记进账本的 1 只还没更新" in look.tip, look.tip
+    (root / "output" / "scan" / f"{FRI}.csv").unlink()
+    _results(root, scan=THU)
+    assert "数据截至 09-17<" in update_ui.read(root).pill, "扫描也没到，说落后得最多的那个日期"
 
 
 def test_an_unreadable_breadth_table_does_not_take_the_page_head_down(root, update_ui):

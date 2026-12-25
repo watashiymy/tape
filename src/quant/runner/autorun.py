@@ -14,11 +14,13 @@ import time as _time
 from collections.abc import Iterable, Sequence
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time, timedelta
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
 
 from quant import market
+from quant.config import LOCAL_UNIVERSE_NAME, load_settings
 from quant.data.cache import BarCache
 from quant.data.pipeline import last_close
 from quant.journal import pnl, stop_seen, stops, store
@@ -280,29 +282,96 @@ def has_result(root: Path, job_name: str, day: date, limit: int | None = None) -
     return got is not None and got >= day
 
 
+def _mtimes(*paths: Path) -> tuple[int, ...]:
+    return tuple(p.stat().st_mtime_ns if p.exists() else 0 for p in paths)
+
+
+# 每次画右上角都要问，只在文件变过之后才重新读。mtimes 只当缓存的键。
+@lru_cache(maxsize=4096)
+def _reach(folder: Path, symbol: str, mtimes: tuple[int, ...]) -> tuple[date, date]:
+    """本地的行情从哪天拉起、到哪天为止。"""
+    cache = BarCache(folder)
+    bars = cache.load(symbol)
+    if bars is None or bars.empty:
+        return date.max, date.min
+    return (date.fromisoformat(cache.load_meta(symbol).get("covered_start", str(date.max))),
+            bars.index.max().date())
+
+
+@lru_cache(maxsize=8)
+def _held(ledger: Path, mtimes: tuple[int, ...]) -> tuple[str, ...]:
+    return tuple(p.symbol for p in pnl.compute_pnl(store.load_trades(ledger)).positions if p.shares > 0)
+
+
+def newcomers(root: Path, day: date) -> frozenset[str]:
+    """信号跟踪跑过之后才加进信号池、记进账本，行情还没拉到那天的票。"""
+    try:
+        return _newcomers(root, day)
+    except Exception:
+        # 每一页都要画右上角。配置或账本读不出来时，用到它们的那一页会说原因。
+        return frozenset()
+
+
+def _newcomers(root: Path, day: date) -> frozenset[str]:
+    result = latest.signal_file(root / "output" / "signals")
+    if result is None:
+        return frozenset()
+    # 要和开始跑的时刻比：跑的那几秒里加进来的票，这一次没有算到。
+    state = process.read_state("daily_signal", _runs_dir(root))
+    ran = (datetime.fromisoformat(state.started_at).timestamp()
+           if state is not None and state.status == process.SUCCESS else result.stat().st_mtime)
+    pool, ledger = root / "config" / LOCAL_UNIVERSE_NAME, root / store.TRADES_PATH
+    folder = root / "data" / "cache"
+
+    def reach(symbol: str) -> tuple[date, date]:
+        return _reach(folder, symbol, _mtimes(folder / f"{symbol}.parquet", folder / f"{symbol}.meta.json"))
+
+    out: set[str] = set()
+    # 只看跑过之后变过的：退市的票、数据源里没有的票，怎么跑都到不了那天，一直提醒没有用。
+    if pool.exists() and pool.stat().st_mtime > ran:
+        settings = load_settings(root / "config" / "settings.yaml")
+        for symbol in settings.universe:
+            first, last = reach(symbol)
+            # 只被扫描拉过的票历史不够长，算不出信号。
+            if first > settings.start or last < day:
+                out.add(symbol)
+    if ledger.exists() and ledger.stat().st_mtime > ran:
+        out |= {symbol for symbol in _held(ledger, _mtimes(ledger)) if reach(symbol)[1] < day}
+    return frozenset(out)
+
+
+def needed(root: Path, job_name: str, day: date, limit: int | None = None) -> bool:
+    return (not has_result(root, job_name, day, limit)
+            or job_name == "daily_signal" and bool(newcomers(root, day)))
+
+
 def todo(root: Path, day: date, limit: int | None = None) -> tuple[str, ...]:
-    return tuple(name for name in JOB_NAMES if not has_result(root, name, day, limit))
+    return tuple(name for name in JOB_NAMES if needed(root, name, day, limit))
 
 
 @dataclass(frozen=True)
 class Standing:
-    """day 是最近一个应该有数据的交易日，days 是三件各自到了哪天，todo 是还没到那天的，
-    missing 是收盘数据还差几天。
+    """day 是最近一个应该有数据的交易日，days 是三件各自到了哪天，todo 是还要跑的，
+    missing 是收盘数据还差几天，added 是信号跟踪跑过之后新加的、还没算到的有几只。
     """
     day: date
     days: dict[str, date | None]
     todo: tuple[str, ...]
     missing: int
+    added: int = 0
 
 
 def standing(root: Path, now: datetime) -> Standing:
     day = target_day(now, MarketStore(root / "data" / "market").load_calendar())
     found = closes(root, day)
     days = {name: result_day(root, name) for name in JOB_NAMES[:2]} | {JOB_NAMES[2]: found.last}
-    behind = [name for name in JOB_NAMES[:2] if days[name] is None or days[name] < day]
+    behind = {name for name in JOB_NAMES[:2] if days[name] is None or days[name] < day}
+    added = 0 if "daily_signal" in behind else len(newcomers(root, day))
+    if added:
+        behind.add("daily_signal")
     if found.missing:
-        behind.append(JOB_NAMES[2])
-    return Standing(day, days, tuple(behind), found.missing)
+        behind.add(JOB_NAMES[2])
+    return Standing(day, days, tuple(name for name in JOB_NAMES if name in behind), found.missing, added)
 
 
 @dataclass(frozen=True)

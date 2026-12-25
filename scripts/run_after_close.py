@@ -115,7 +115,7 @@ def run_job(root: Path, name: str, day: date, limit: int | None) -> process.RunS
     while True:
         wait_until_idle(runs_dir)
         # 要等完再查：刚才在跑的可能就是这个任务。
-        if autorun.has_result(root, name, day, limit):
+        if not autorun.needed(root, name, day, limit):
             return None
         try:
             with finish_first():
