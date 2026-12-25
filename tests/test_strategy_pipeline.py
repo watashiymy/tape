@@ -399,7 +399,7 @@ def test_every_entry_point_goes_through_the_pipeline(rel):
 
 
 # 按位置接收 overlays 的函数及其参数下标（从 0 数）：改了签名或新增这类函数，这里不跟着改就会漏检。
-_OVERLAYS_POSITION = {"target_positions": 2, "strategy_positions": 2}
+_OVERLAYS_POSITION = {"target_positions": 2, "strategy_positions": 2, "exit_reasons": 2}
 
 _ALLOWED_OVERLAYS_ARGS = {"settings.overlays", "overlays"}
 

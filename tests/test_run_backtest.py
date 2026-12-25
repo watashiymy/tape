@@ -48,7 +48,7 @@ def test_trades_csv_columns_match_trade_fields(tmp_path):
 def test_no_trade_field_is_silently_dropped(tmp_path):
     sold = Trade(symbol="600519", action="sell", date=pd.Timestamp("2024-02-05"),
                  price=12.0, shares=100, commission=5.0, stamp=0.6,
-                 pnl=190.0, holding_days=31)
+                 pnl=190.0, holding_days=31, exit_reason="atr_stop")
     path = tmp_path / "trades.csv"
     run_backtest.write_trades([sold], path)
     got = pd.read_csv(path, dtype=str).iloc[0].to_dict()

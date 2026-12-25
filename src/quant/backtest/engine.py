@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
+from datetime import date
+
 import pandas as pd
 
 from quant.backtest.costs import commission, stamp_tax
-from quant.backtest.portfolio import BacktestResult, Slot, Trade
+from quant.backtest.portfolio import BacktestResult, OpenTrade, Slot, Trade
 from quant.config import Settings
 
 LIMIT_UP_RATIO = 1.095  # 主板涨跌停 ±10%，按开盘价偏离昨收 ±9.5% 近似判定
@@ -12,13 +15,18 @@ LIMIT_DOWN_RATIO = 0.905
 
 class Backtester:
     def __init__(self, bars: dict[str, pd.DataFrame],
-                 positions: dict[str, pd.Series], settings: Settings):
+                 positions: dict[str, pd.Series], settings: Settings, *,
+                 start: date | None = None, exits: Mapping[str, pd.Series] | None = None):
+        """start 之前的行情只用来算指标，不买卖；到 start 那天目标仓位已经是 1 的，当天开盘就买。"""
         for sym, pos in positions.items():
             assert pos.index.equals(bars[sym].index), f"{sym}: 信号与行情索引不一致"
         self.bars = bars
         self.settings = settings
+        self.start = None if start is None else pd.Timestamp(start)
         # T-1 收盘算出的目标仓位，T 日开盘才执行；不 shift 就成了用当天收盘价决定当天开盘的买卖。
         self.desired = {s: p.shift(1).fillna(0).astype(int) for s, p in positions.items()}
+        # ffill：跌停卖不掉会顺延好几天，写的仍是让它离场的那天的原因。
+        self.exits = {s: r.ffill().shift(1) for s, r in (exits or {}).items()}
 
     def run(self) -> BacktestResult:
         symbols = list(self.bars)
@@ -30,6 +38,9 @@ class Backtester:
         skipped: list[tuple] = []
 
         for t in calendar:
+            trading = self.start is None or t >= self.start
+            if not trading:
+                equity.clear()  # 起始日之前只留最后一天：净值从那天的本金算起，才不会漏掉第一天的盈亏
             for sym in symbols:
                 slot, df = slots[sym], self.bars[sym]
                 if t not in df.index:
@@ -37,7 +48,7 @@ class Backtester:
                 row = df.loc[t]
                 self._apply_factor(slot, row)
                 want = int(self.desired[sym].loc[t])
-                if want == 1 and slot.shares == 0:
+                if trading and want == 1 and slot.shares == 0:
                     self._try_buy(slot, row, t, trades, skipped)
                 elif want == 0 and slot.shares > 0:
                     self._try_sell(slot, row, t, trades, skipped)
@@ -45,7 +56,10 @@ class Backtester:
                 slot.last_factor = float(row["adj_factor"])
             equity[t] = sum(sl.cash + sl.shares * (sl.last_close or 0.0)
                             for sl in slots.values())
-        return BacktestResult(pd.Series(equity).sort_index(), trades, skipped)
+        left = [OpenTrade(sl.symbol, sl.entry_date, sl.shares, sl.last_close,
+                          sl.shares * sl.last_close - sl.cost_basis)
+                for sl in slots.values() if sl.shares > 0]
+        return BacktestResult(pd.Series(equity).sort_index(), trades, skipped, left)
 
     def _apply_factor(self, slot: Slot, row: pd.Series) -> None:
         f = float(row["adj_factor"])
@@ -110,7 +124,8 @@ class Backtester:
         pnl = proceeds - slot.cost_basis
         holding = (t - slot.entry_date).days if slot.entry_date is not None else None
         slot.cash += proceeds
-        trades.append(Trade(slot.symbol, "sell", t, px, slot.shares, fee, tax, pnl, holding))
+        reason = self.exits[slot.symbol].loc[t] if slot.symbol in self.exits else None
+        trades.append(Trade(slot.symbol, "sell", t, px, slot.shares, fee, tax, pnl, holding, reason))
         slot.shares = 0.0
         slot.entry_date = None
         slot.cost_basis = 0.0

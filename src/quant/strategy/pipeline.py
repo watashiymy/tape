@@ -8,21 +8,43 @@ from quant.config import OverlaysCfg
 from quant.indicators import atr, ma
 from quant.strategy.base import Strategy
 
+# 写进回测的 trades.csv，改了的话旧结果里的原因就认不出来；显示名在 fmt.EXIT_LABELS。
+EXIT_SIGNAL, EXIT_TREND, EXIT_ATR = "signal", "trend_filter", "atr_stop"
+
 
 def target_positions(df: pd.DataFrame, strategy: Strategy,
                      overlays: OverlaysCfg) -> pd.Series:
     """目标仓位的唯一出口：各入口不能直接调 generate_positions，否则叠加层会漏掉而不报错。
     overlays 故意不给默认值，漏传要当场报错。
     """
+    return _layers(df, strategy, overlays)[-1][1]
+
+
+def exit_reasons(df: pd.DataFrame, strategy: Strategy, overlays: OverlaysCfg) -> pd.Series:
+    """仓位由 1 变 0 的那天写下是哪一层先空仓的（EXIT_*），别的日子是空值。"""
+    layers = _layers(df, strategy, overlays)
+    pos = layers[-1][1]
+    left = (pos.shift(1) == 1) & (pos == 0)
+    out = pd.Series(None, index=df.index, dtype=object)
+    for reason, layer in reversed(layers):
+        out[left & (layer == 0)] = reason
+    return out
+
+
+def _layers(df: pd.DataFrame, strategy: Strategy,
+            overlays: OverlaysCfg) -> list[tuple[str, pd.Series]]:
     pos = strategy.generate_positions(df)
+    layers = [(EXIT_SIGNAL, pos)]
     # 先趋势过滤再止损：反过来的话，止损会先替本来就不该持有的下跌触发，
     # 之后基础信号一直是 1 的策略再也进不了场。
     if overlays.trend_filter.enabled:
         pos = (pos.astype(bool) & trend_gate(df, overlays.trend_filter.n)).astype(int) \
             .rename(pos.name)
+        layers.append((EXIT_TREND, pos))
     if overlays.atr_stop.enabled:
         pos = atr_trailing_stop(df, pos, n=overlays.atr_stop.n, k=overlays.atr_stop.k)
-    return pos
+        layers.append((EXIT_ATR, pos))
+    return layers
 
 
 def trend_gate(df: pd.DataFrame, n: int) -> pd.Series:

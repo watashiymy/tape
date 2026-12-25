@@ -182,6 +182,11 @@ def parse_symbols(text: str) -> tuple[str, ...]:
 def check_backtest(given: dict) -> None:
     if given.get("default_pool") and given.get("symbols") is not None:
         raise ValueError("「默认池子」和「股票」只能选一个")
+    start, end = (str(given[k]) if given.get(k) else None for k in ("start", "end"))
+    if start and start > date.today().isoformat():
+        raise ValueError(f"起始日 {start} 还没有到")
+    if start and end and start >= end:
+        raise ValueError(f"起始日 {start} 要早于截止日 {end}")
     params = given.get("params")
     if params is None:
         return
@@ -248,6 +253,8 @@ JOBS: dict[str, Job] = {
             Param("atr_stop", "--atr-stop", "atr_stop", "ATR 止损", on_console=False),
             Param("default_pool", "--default-pool", "flag", "默认池子", on_console=False),
             Param("symbols", "--symbols", "symbols", "股票", on_console=False),
+            Param("start", "--start", "date", "起始日", on_console=False),
+            Param("end", "--end", "date", "截止日", on_console=False),
         ),
         parser=progress.parse_backtest, result_kind="backtest_run", check=check_backtest),
     "market_breadth": Job(
