@@ -8,7 +8,7 @@ from pathlib import Path
 from quant.runner import autorun
 from quant.signal import latest, scan_meta
 
-# 收盘数据每个交易日实测 17–29 秒；全市场扫描在行情已在本地时 18 分钟，第一次 0.5–2 小时。
+# 收盘数据每个交易日实测 17–37 秒；全市场扫描在行情已在本地时 18 分钟，第一次 0.5–2 小时。
 CLOSE_DAY_S, SCAN_S, SIGNAL_S = 22, 18 * 60, 15
 FIRST_SCAN_S = (30 * 60, 120 * 60)
 

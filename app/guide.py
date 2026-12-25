@@ -44,7 +44,7 @@ FACTS: dict[str, str] = {
     "trial_limit": "300",
     "slippage": "0.1%", "rf_real": "1.5–2%", "csi300_drag": "2–3%",
     "breadth_ready": _BREADTH_READY,
-    "breadth_first_run": "约 110 分钟", "breadth_day": "17–29 秒",
+    "breadth_first_run": "约 110 分钟", "breadth_day": "17–37 秒",
 }
 
 
