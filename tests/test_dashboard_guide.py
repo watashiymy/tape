@@ -323,7 +323,7 @@ def test_runs_overview_gets_a_short_help_line_above_it(tmp_path):
     _run_dir(tmp_path, trades="000333,buy,2016-04-05,10.0,100,5.0,0.0,,\n")
     at = _page(tmp_path, "回测报告")
     lines = [h for h in _htmls(at) if 'class="qd-help-line"' in h]
-    assert lines == [theme.help_line(guide.TABLE_HELP_LABEL, guide.TABLE_HINTS["runs"])], lines
+    assert lines == [theme.help_line("共 1 次回测", guide.TABLE_HINTS["runs"], wide=True)], lines
     assert "不是「当时关着」" in guide.TABLE_HINTS["runs"] and "组号相同" in guide.TABLE_HINTS["runs"]
     assert guide.TABLE_HINTS["runs"] not in _hint_texts(at)
 

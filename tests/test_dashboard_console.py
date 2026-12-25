@@ -416,8 +416,8 @@ def test_finished_backtest_names_its_stocks_like_the_report_page_does(tmp_path):
     assert not at.exception, at.exception
     shown = [c.value for c in at.caption if " 组 · " in c.value]
     assert len(shown) == 2 and all("B 组" in s for s in shown), shown
-    at = goto_page(at, "回测报告")
-    assert set(shown) <= set(next(s for s in at.selectbox if s.label == "选择回测").options)
+    overview = goto_page(at, "回测报告").get("dataframe")[0].value
+    assert overview["股票"].tolist() == ["B 组 · 1 只", "B 组 · 1 只", "A 组 · 1 只"]
 
 
 def test_missing_result_file_warns_instead_of_crashing(tmp_path):

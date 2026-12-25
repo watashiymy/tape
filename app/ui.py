@@ -15,7 +15,6 @@ from quant.data import symbols
 from quant.journal import store
 from quant.market.store import MarketStore
 from quant.report import fmt
-from quant.strategy import strategy_label
 from quant.runner import jobs, process, steps, view
 from quant.signal import scan_meta
 
@@ -74,7 +73,7 @@ PAGE_INTRO = {
     "记账": guide.JOURNAL_INTRO,
     "持仓与盈亏": guide.JOURNAL_REPORT_INTRO,
     "信号池": "增删「信号跟踪」每天盯着的那批标的，看它们在各个策略下现在是持有还是空仓。",
-    "回测报告": "历史检验的结果：绩效指标、净值曲线与逐笔成交。",
+    "回测报告": "历史检验的结果。表里点一行看那次的报告，勾两行并排比。",
     "个股K线": guide.KLINE_INTRO,
 }
 
@@ -393,34 +392,46 @@ def _bar_idle(job_name: str, was_busy: str) -> None:
     _bar(job_name)
 
 
+def run_period(run: Path, metrics: dict) -> tuple[str, ...]:
+    if period := metrics.get("period"):
+        return tuple(period)
+    # 较早的回测没有存区间，净值表的头尾两行就是。
+    try:
+        rows = (run / "equity.csv").read_text(encoding="utf-8").split()[1:]
+    except (ValueError, OSError):
+        return ()
+    return (rows[0][:10], rows[-1][:10]) if rows else ()
+
+
 # 参数那一列很宽，收益要排在它前面，否则 1024 宽下看不到收益。
-_OVERVIEW_COLUMNS = ("策略", "跑的时间", "股票", "总收益", "同期等权持有", "参数", "趋势过滤",
-                     "ATR止损", "最大回撤", "夏普", "交易次数")
+_OVERVIEW_COLUMNS = ("策略", "跑的时间", "股票", "总收益", "同期等权持有", "最大回撤", "夏普", "区间", "参数",
+                     "趋势过滤", "ATR止损", "交易次数")
+_OVERVIEW_NUMBERS = ("总收益", "同期等权持有", "最大回撤", "夏普", "交易次数")
 
 
 def runs_overview(runs: list[Path]) -> pd.DataFrame:
+    """数字列存成数，点表头才能按大小排；比率换成百分点，与 fmt.runs_column_config 要一起改。"""
     snapshots = {run: run_snapshot(run) for run in runs}
     groups = fmt.pool_groups(snapshots[run] for run in reversed(runs))
     rows = []
     for run, snap in snapshots.items():
-        row = dict.fromkeys(_OVERVIEW_COLUMNS, fmt.MISSING)
         m = RUN_STAMP.search(run.name)
-        row["策略"] = strategy_label(run.name[:m.start()]) if m else run.name
-        row["跑的时间"] = fmt.run_stamp_label(m.group(1)) if m else fmt.MISSING
         try:
             metrics = json.loads((run / "metrics.json").read_text(encoding="utf-8"))
         except (ValueError, OSError):
             metrics = {}
-        for col, key in (("总收益", "total_return"), ("最大回撤", "max_drawdown"),
-                         ("夏普", "sharpe"), ("交易次数", "n_trades")):
-            if key in metrics:
-                row[col] = fmt.fmt_metric(key, metrics[key])
-        hold = (metrics.get("benchmarks") or {}).get("hold")
-        if hold:
-            row["同期等权持有"] = fmt.fmt_metric("total_return", hold["total_return"])
-        row["股票"] = fmt.run_pool_text(snap, groups)
-        row["参数"] = fmt.run_params_text(run.name, snap)
-        row["趋势过滤"] = fmt.run_overlay_text(snap, "trend_filter")
-        row["ATR止损"] = fmt.run_overlay_text(snap, "atr_stop")
-        rows.append(row)
-    return pd.DataFrame(rows, columns=list(_OVERVIEW_COLUMNS))
+        hold = (metrics.get("benchmarks") or {}).get("hold") or {}
+        ratios = {"总收益": metrics.get("total_return"), "同期等权持有": hold.get("total_return"),
+                  "最大回撤": metrics.get("max_drawdown")}
+        rows.append({
+            "策略": fmt.run_strategy(run.name),
+            "跑的时间": fmt.run_stamp_label(m.group(1)) if m else fmt.MISSING,
+            "股票": fmt.run_pool_text(snap, groups),
+            "区间": " ~ ".join(d[:7] for d in run_period(run, metrics)) or fmt.MISSING,
+            "参数": fmt.run_params_text(run.name, snap),
+            "趋势过滤": fmt.run_overlay_text(snap, "trend_filter"),
+            "ATR止损": fmt.run_overlay_text(snap, "atr_stop"),
+            "夏普": metrics.get("sharpe"), "交易次数": metrics.get("n_trades"),
+            **{name: None if x is None else x * 100 for name, x in ratios.items()}})
+    table = pd.DataFrame(rows, columns=list(_OVERVIEW_COLUMNS))
+    return table.assign(**{name: pd.to_numeric(table[name]) for name in _OVERVIEW_NUMBERS})

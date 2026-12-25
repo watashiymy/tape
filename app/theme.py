@@ -182,6 +182,62 @@ CSS = f""":root {{
   line-height: 1.5;
   color: var(--qd-muted);
 }}
+.qd-pair {{
+  display: flex;
+  align-items: baseline;
+  column-gap: 0.9rem;
+  font-family: var(--qd-sans);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.7;
+  color: var(--qd-text);
+}}
+.qd-pair-mark {{
+  flex: none;
+  font-weight: 600;
+}}
+.qd-pair-parts {{
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.9rem;
+}}
+.qd-pair-key {{
+  display: inline-block;
+  width: 0.65rem;
+  height: 0.65rem;
+  margin-right: 0.45rem;
+}}
+.qd-pair-same {{
+  color: var(--qd-muted);
+}}
+.qd-compare {{
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  color: var(--qd-text);
+}}
+.qd-compare-head, .qd-compare-label {{
+  font-family: var(--qd-sans);
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--qd-muted);
+}}
+.qd-compare-head, .qd-compare-value {{
+  text-align: right;
+}}
+.qd-compare-label {{
+  text-align: left;
+}}
+.qd-compare-value {{
+  font-family: var(--qd-mono);
+}}
+.qd-compare-head, .qd-compare-label, .qd-compare-value {{
+  width: 25%;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid var(--qd-hairline);
+}}
 .qd-num {{
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
@@ -709,6 +765,31 @@ def metric(label: str, value: str, color: str | None = None, *, subs: tuple[str,
     return (f'<div class="qd-metric"><div class="qd-metric-label">{_esc(label)}{dot}</div>'
             f'<div class="qd-metric-value"{style}>{_esc(value)}</div>'
             + "".join(f'<div class="qd-metric-sub">{_esc(s)}</div>' for s in subs) + "</div>")
+
+
+def pair_line(mark: str, color: str, parts: Sequence[tuple[str, bool]]) -> str:
+    """parts 是（文字, 两次是不是一样）：一样的画成灰的，不一样的一眼就看得出来。"""
+    if color not in _INLINE_COLORS:
+        raise ValueError(f"内联色值必须来自色板，收到 {color!r}")
+    items = "".join(f'<span class="qd-pair-same">{_esc(text)}</span>' if same else f"<span>{_esc(text)}</span>"
+                    for text, same in parts)
+    return (f'<div class="qd-pair"><span class="qd-pair-mark"><span class="qd-pair-key" '
+            f'style="background: {color}"></span>{_esc(mark)}</span><span class="qd-pair-parts">{items}</span></div>')
+
+
+def compare_table(heads: Sequence[str], rows: Sequence[tuple[str, str, Sequence[tuple[str, str | None]]]]) -> str:
+    """rows 是（名称, 名称的说明, 各列的（内容, 颜色））。"""
+    lines = ['<tr><th class="qd-compare-label"></th>'
+             + "".join(f'<th class="qd-compare-head">{_esc(h)}</th>' for h in heads) + "</tr>"]
+    for label, help, cells in rows:
+        out = [f'<th class="qd-compare-label">{_esc(label)}{help_dot(help)}</th>']
+        for value, color in cells:
+            if color is not None and color not in _INLINE_COLORS:
+                raise ValueError(f"内联色值必须来自色板，收到 {color!r}")
+            style = f' style="color: {color}"' if color is not None else ""
+            out.append(f'<td class="qd-compare-value"{style}>{_esc(value)}</td>')
+        lines.append(f'<tr>{"".join(out)}</tr>')
+    return f'<table class="qd-compare">{"".join(lines)}</table>'
 
 
 def flow(steps) -> str:

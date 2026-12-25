@@ -293,8 +293,8 @@ def test_the_run_list_uses_the_same_titles_as_the_backtest_page(tmp_path):
     at = _open(tmp_path, symbol="600519")
     [_, title] = at.radio(key="kline_run").options
     assert title.startswith("2026-08-18 12:11") and "B 组" in title, title
-    [box] = [b for b in goto_page(at, "回测报告").selectbox if b.label == "选择回测"]
-    assert f"双均线交叉 {title}" in box.options
+    overview = goto_page(at, "回测报告").get("dataframe")[0].value
+    assert overview["股票"].tolist() == ["B 组 · 1 只", "A 组 · 1 只"]
 
 
 def test_an_overlaid_backtest_brings_the_parameters_it_ran_with(tmp_path):
@@ -485,8 +485,8 @@ def test_the_flip_buttons_stay_put_whatever_the_next_stock_has(tmp_path):
     assert not _facts(at) and element_slot(at, "kline_prev") == before
 
 
-def _click_a_backtest_trade(root: Path, at: AppTest | None = None) -> AppTest:
-    at = goto_page(click_row_button(at or _open(root, "回测报告"), "K线", 0, "看图", dataframe=1), PAGE)
+def _click_a_backtest_trade(root: Path, row: int = 0) -> AppTest:
+    at = goto_page(click_row_button(_open(root, "回测报告"), "K线", row, "看图", dataframe=1), PAGE)
     assert not at.exception, at.exception
     return at
 
@@ -498,16 +498,16 @@ def test_a_backtest_trade_opens_the_chart_around_that_day_with_that_run(tmp_path
     _run(tmp_path, "donchian_20260817_121152", "600519")
     _run(tmp_path, "donchian_20260818_121152", "600519", "000333", rows=(
         f"600519,buy,{old},10.0,100,5.0,0.0,,\n000333,buy,{recent},10.0,100,5.0,0.0,,\n"))
-    at = _click_a_backtest_trade(tmp_path)
+    at = _click_a_backtest_trade(tmp_path, row=1)
     assert _picked(at) == "600519" and at.query_params["day"] in (old, [old])
-    assert _spec(at)["around"] == 20 and _pager(at) == "1 / 2"
+    assert _spec(at)["around"] == 20 and _pager(at) == "2 / 2", "成交明细里新买的排在前面"
     assert at.radio(key="kline_run").value == "donchian_20260818_121152", "叠的要是那一次回测"
     assert _strategy(at) == "donchian", "策略要跟着那次回测走，不然它的买卖点叠不上来"
     assert set(_marks(at, "run")) == {(old, "buy")}
 
-    at = _press(at, "kline_next")
+    at = _press(at, "kline_prev")
     assert _picked(at) == "000333" and "day" not in at.query_params and _spec(at)["around"] is None
-    assert set(_marks(at, "run")) == {(recent, "buy")}, "翻到下一只，叠的还是那次回测"
+    assert set(_marks(at, "run")) == {(recent, "buy")}, "翻到另一只，叠的还是那次回测"
 
 
 @pytest.mark.parametrize("day", ["", "昨天", "2099-01-01"])

@@ -1,14 +1,14 @@
 import importlib.util
 import io
 import math
-from dataclasses import fields
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from quant.backtest.portfolio import Trade
 from quant.report import fmt, palette
+from quant.report.metrics import ROUND_TRIP_COLUMNS
+from quant.strategy import pipeline
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -148,18 +148,15 @@ def test_scan_column_config_ratio_bar_max_covers_real_data():
     assert fmt.RATIO_BAR_MAX >= 4.22
 
 
-def test_trades_column_config_covers_trade_fields():
-    cfg = fmt.trades_column_config()
-    names = {f.name for f in fields(Trade)} | {"name"}
-    assert set(cfg) <= names, f"配置了不存在的列: {set(cfg) - names}"
-    for col in ("symbol", "price", "pnl"):
-        assert col in cfg
+def test_trades_column_config_labels_every_column():
+    assert set(fmt.trades_column_config()) == {*ROUND_TRIP_COLUMNS, "name"}
 
 
-def test_trades_money_columns_are_right_aligned():
+def test_trades_money_goes_to_the_cent_and_shares_are_whole():
     cfg = fmt.trades_column_config()
-    for col in ("price", "commission", "pnl"):
-        assert cfg[col]["alignment"] == "right", f"{col} 是数字列，必须右对齐"
+    for col in ("buy_price", "sell_price", "pnl"):
+        assert _col_format(cfg[col]) == "%,.2f" and cfg[col]["alignment"] == "right", col
+    assert _col_format(cfg["shares"]) == "%,d" and cfg["shares"]["alignment"] == "right"
 
 
 def test_column_configs_are_plain_dicts_with_labels():
@@ -374,23 +371,96 @@ def test_signal_column_config_labels_every_column():
     assert set(fmt.signal_column_config()) == {*run_daily_signal.CSV_COLUMNS, "name"}
 
 
-def test_trades_pnl_column_is_wide_enough_for_a_negative_amount():
-    assert fmt.trades_column_config()["pnl"]["width"] >= 120
+@pytest.mark.parametrize("config, column, text", [
+    (fmt.trades_column_config, "pnl", "-1,234,567.89"), (fmt.trades_column_config, "return", "+123.45%"),
+    (fmt.trades_column_config, "buy_date", "2026-12-24"), (fmt.trades_column_config, "buy_price", "1,234.56"),
+    (fmt.trades_column_config, "exit_reason", max(fmt.EXIT_LABELS.values(), key=len)),
+    (fmt.runs_column_config, "股票", "W 组 · 默认池子 10 只"), (fmt.runs_column_config, "跑的时间", "2026-12-24 18:00"),
+    (fmt.runs_column_config, "区间", "2016-01 ~ 2026-12"), (fmt.runs_column_config, "策略", "唐奇安通道突破"),
+    (fmt.yearly_column_config, "year", "2026（到 12 月 24 日）"),
+])
+def test_the_longest_text_fits_its_column(config, column, text):
+    # 表格的字是 14 像素：汉字 14，等宽数字 8.4，其余按在浏览器里量到的上限；左边留白 8。
+    others = {" ": 4.7, ".": 4, ",": 4, ":": 4, "·": 7, "~": 9, "+": 9, "-": 9, "%": 13}
+    need = 8 + sum(8.4 if c.isdigit() else others.get(c, 14) for c in text)
+    assert config()[column]["width"] >= need, need
 
 
-def test_trades_show_the_name_and_put_the_profit_before_shares_and_fees():
-    raw = pd.DataFrame([["600519", "buy", "2026-01-05", 1400.0, 100, 35.0, 0.0, None, None]],
-                       columns=["symbol", "action", "date", "price", "shares", "commission", "stamp",
-                                "pnl", "holding_days"])
-    shown = fmt.trades_display(raw, {"600519": "贵州茅台"})
-    assert list(shown.columns) == ["symbol", "name", "action", "date", "price", "pnl", "holding_days",
-                                   "shares", "commission", "stamp"]
-    assert (shown.loc[0, "name"], shown.loc[0, "action"]) == ("贵州茅台", "买入")
-    assert fmt.trades_display(raw, {}).loc[0, "name"] == fmt.MISSING
+def _trips(*rows) -> pd.DataFrame:
+    return pd.DataFrame(rows, columns=list(ROUND_TRIP_COLUMNS))
+
+
+def test_trades_show_the_name_and_put_the_profit_before_prices_and_shares():
+    trips = _trips(("600519", "2026-01-05", 1400.0, 100, "2026-02-05", 1540.0, 13_800.0, 0.0985, 31, "signal"))
+    shown = fmt.trades_display(trips, {"600519": "贵州茅台"})
+    assert list(shown.columns) == ["symbol", "name", "buy_date", "sell_date", "pnl", "return", "holding_days",
+                                   "exit_reason", "buy_price", "sell_price", "shares"]
+    assert shown.loc[0, "name"] == "贵州茅台"
+    assert fmt.trades_display(trips, {}).loc[0, "name"] == fmt.MISSING
     # 「看图」那一列另算 66：1024 宽时表格只有 563 像素，盈亏要整列看得见
     config = fmt.trades_column_config()
-    assert 66 + sum(75 if config[c]["width"] == "small" else config[c]["width"]
-                    for c in shown.columns[:6]) <= 563
+    assert 66 + sum(config[c]["width"] for c in shown.columns[:5]) <= 563
+
+
+def test_trades_put_the_newest_buy_first_and_spell_out_the_sell_side():
+    trips = _trips(
+        ("600519", "2026-01-05", 1400.0, 100, "2026-02-05", 1540.0, 13_800.0, 0.0985, 31, "atr_stop"),
+        ("600519", "2026-03-02", 1500.0, 100, None, None, 2_000.0, 0.0133, 10, None),
+        ("000333", "2026-01-05", 60.0, 500, "2026-01-20", 58.0, -1_100.0, -0.0367, 15, None))
+    shown = fmt.trades_display(trips, {})
+    assert shown["buy_date"].tolist() == ["2026-03-02", "2026-01-05", "2026-01-05"]
+    assert shown["symbol"].tolist() == ["600519", "600519", "000333"], "同一天买的保持原来的次序"
+    assert shown["sell_date"].tolist() == ["还没卖", "2026-02-05", "2026-01-20"]
+    assert shown["exit_reason"].tolist() == [fmt.MISSING, "ATR 止损", fmt.MISSING]
+    assert shown["return"].tolist() == pytest.approx([1.33, 9.85, -3.67])
+
+
+def test_every_exit_reason_the_engine_can_write_has_a_label():
+    assert fmt.EXIT_LABELS == {"signal": "策略转空仓", "atr_stop": "ATR 止损", "trend_filter": "跌破趋势线"}
+    assert set(fmt.EXIT_LABELS) == {pipeline.EXIT_SIGNAL, pipeline.EXIT_ATR, pipeline.EXIT_TREND}
+
+
+@pytest.mark.parametrize("period, years", [
+    (("2024-01-02", "2025-12-31"), ["2024", "2025"]),
+    (("2024-04-10", "2025-09-04"), ["2024（4 月 10 日起）", "2025（到 9 月 4 日）"]),
+    (("2024-01-05", "2025-12-28"), ["2024", "2025"]),
+    (("2024-01-08", "2025-12-26"), ["2024（1 月 8 日起）", "2025（到 12 月 26 日）"]),
+])
+def test_only_the_first_and_last_year_can_be_partial(period, years):
+    table = pd.DataFrame({"year": [2024, 2025], "strategy": [0.1, -0.2], "benchmark": [0.05, 0.1],
+                          "max_drawdown": [-0.03, -0.25]})
+    assert fmt.yearly_display(table, period)["year"].tolist() == years
+
+
+def test_a_run_inside_one_year_is_marked_as_less_than_a_year():
+    table = pd.DataFrame({"year": [2024], "strategy": [0.1], "benchmark": [None], "max_drawdown": [0.0]})
+    shown = fmt.yearly_display(table.astype({"benchmark": float}), ("2024-03-04", "2024-08-30"))
+    assert shown["year"].tolist() == ["2024（不满一年）"]
+    assert shown["excess"].isna().all(), "没有基准就没有超额"
+
+
+def test_the_shown_gap_is_the_difference_of_the_shown_numbers():
+    table = pd.DataFrame({"year": [2024], "strategy": [0.12344], "benchmark": [0.10006], "max_drawdown": [-0.1]})
+    row = fmt.yearly_display(table, ("2024-01-02", "2024-12-31")).iloc[0]
+    assert list(row.index) == ["year", "strategy", "benchmark", "excess", "max_drawdown"]
+    # 0.12344 − 0.10006 = 2.338 个百分点，四舍五入是 2.34；表上写着 12.34 和 10.01，差是 2.33
+    assert [f"{row[c]:.2f}" for c in ("strategy", "benchmark", "excess")] == ["12.34", "10.01", "2.33"]
+    assert fmt.metric_gap("total_return", 0.10006, 0.12344)[0] == "+2.33 个百分点"
+
+
+@pytest.mark.parametrize("key, a, b, text, color", [
+    ("total_return", 0.10, 0.25, "+15.00 个百分点", fmt.UP),
+    ("total_return", 0.25, 0.10, "-15.00 个百分点", fmt.DOWN),
+    ("max_drawdown", -0.30, -0.10, "+20.00 个百分点", fmt.UP),
+    ("sharpe", 0.5, 0.25, "-0.25", fmt.DOWN),
+    ("n_trades", 40, 65, "+25", None),
+    ("avg_holding_days", 30.0, 12.5, "-17.50", None),
+    ("win_rate", 0.4, 0.4, "一样", None),
+    ("win_rate", None, 0.4, fmt.MISSING, None),
+    ("profit_factor", 1.5, float("inf"), fmt.MISSING, None),
+])
+def test_metric_gap_colors_better_red_and_worse_green(key, a, b, text, color):
+    assert fmt.metric_gap(key, a, b) == (text, color)
 
 
 _BT_SPEC = importlib.util.spec_from_file_location(
@@ -424,6 +494,17 @@ def test_run_stamp_label_leaves_shapes_it_does_not_recognise_alone():
 def test_run_label_keeps_unknown_names_readable_and_never_raises():
     assert fmt.run_label("turtle_20260817_121152") == "turtle 2026-08-17 12:11"
     assert fmt.run_label("我改过名的目录") == "我改过名的目录"
+
+
+@pytest.mark.parametrize("picked, text", [
+    ({"start": "2022-01-01", "end": None}, "2022-01-01 起"), ({"start": None, "end": "2021-12-31"}, "到 2021-12-31"),
+    ({"start": "2020-01-01", "end": "2021-12-31"}, "2020-01-01 ~ 2021-12-31"),
+    ({"start": None, "end": None}, ""), (None, ""),
+])
+def test_a_title_carries_only_the_dates_somebody_picked(picked, text):
+    snap = {"universe": ["600519"], "range": picked}
+    parts = fmt.run_title("ma_cross_20261224_180000", snap, fmt.pool_groups([snap])).split("　")
+    assert parts == ["双均线交叉 2026-12-24 18:00", "A 组 · 1 只", *([text] if text else [])]
 
 
 def test_map_strategy_labels_touches_only_the_strategy_column():

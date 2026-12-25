@@ -387,6 +387,26 @@ def test_metric_color_only_takes_palette_values():
         theme.metric("总收益率", "+1%", "red; background: url(x)")
 
 
+def test_pair_line_greys_out_what_both_runs_share():
+    html = theme.pair_line("甲", palette.PRIMARY, [("双均线 <交叉>", False), ("A 组 <2 只>", True)])
+    assert f'<span class="qd-pair-key" style="background: {palette.PRIMARY}"></span>甲</span>' in html
+    assert '<span>双均线 &lt;交叉&gt;</span><span class="qd-pair-same">A 组 &lt;2 只&gt;</span>' in html
+    with pytest.raises(ValueError):
+        theme.pair_line("甲", "red; background: url(x)", [])
+
+
+def test_compare_table_has_one_cell_per_head_and_escapes_every_part():
+    html = theme.compare_table(("甲", "<乙>"), [("<总收益率>", "", [("1.00%", None), ("<b>", fmt.UP)]),
+                                               ("夏普比率", "怎么算的", [("0.10", None), ("0.20", None)])])
+    assert re.findall(r'<th class="qd-compare-head">(.*?)</th>', html) == ["甲", "&lt;乙&gt;"]
+    assert html.count("<tr>") == 3 and html.count('class="qd-compare-value"') == 4
+    assert '<th class="qd-compare-label">&lt;总收益率&gt;</th>' in html
+    assert f'<td class="qd-compare-value" style="color: {fmt.UP}">&lt;b&gt;</td>' in html
+    assert html.count("qd-help-dot") == 1 and "怎么算的" in html, "没有说明的那一行不画问号"
+    with pytest.raises(ValueError):
+        theme.compare_table(("甲",), [("总收益率", "", [("1", "red")])])
+
+
 def test_html_builders_never_emit_streamlit_internals():
     blobs = [theme.pill("x", "idle"), theme.page_head("a", "b"), theme.section("c"),
              theme.metric("d", "e"), theme.help_dot("f")]

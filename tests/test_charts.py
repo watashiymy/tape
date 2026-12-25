@@ -79,6 +79,36 @@ def test_benchmark_nan_head_dropped_not_silently_blank():
     assert pd.Timestamp(b.x[0]) == eq.index[1]
 
 
+def test_equity_chart_hover_is_rounded_but_the_log_ticks_are_left_alone():
+    fig = equity_chart(_eq([100.0, 110.0, 105.0]), {"HS300": _eq([200.0, 210.0, 190.0])})
+    assert fig.layout.yaxis.hoverformat == ".3f" and fig.layout.yaxis3.hoverformat == ".1%"
+    # plotly 会照对数轴的 hoverformat 写刻度，所以这一幅的精度写在线上。
+    assert fig.layout.yaxis2.hoverformat is None
+    assert [t.hovertemplate for t in fig.data if t.yaxis == "y2"] == ["%{y:.3f}"] * 2
+
+
+@pytest.mark.parametrize("fig", [
+    equity_chart(_eq([100.0, 110.0]), {}), charts.compare_chart([("甲", _eq([100.0, 110.0]))]),
+], ids=["净值图", "对比图"])
+def test_net_value_dates_are_never_english_months(fig):
+    for axis in fig.select_xaxes():
+        assert axis.hoverformat == "%Y-%m-%d"
+        assert [t.value for t in axis.tickformatstops] == ["%m-%d\n%Y", "%Y-%m", "%Y"]
+
+
+def test_compare_chart_starts_both_at_one_and_keeps_their_own_days():
+    a, b = _eq([200.0, 220.0, 198.0]), _eq([50.0, 40.0], start="2024-02-01")
+    fig = charts.compare_chart([("甲 双均线交叉", a), ("乙 时序动量", b)])
+    assert [(t.name, t.yaxis, t.line.color) for t in fig.data] == [
+        ("甲 双均线交叉", "y", palette.PRIMARY), ("甲 双均线交叉", "y2", palette.PRIMARY),
+        ("乙 时序动量", "y", palette.TEXT), ("乙 时序动量", "y2", palette.TEXT)]
+    assert list(fig.data[0].y) == pytest.approx([1.0, 1.1, 0.99])
+    assert list(fig.data[1].y) == pytest.approx([0.0, 0.0, -0.1])
+    assert list(fig.data[2].y) == pytest.approx([1.0, 0.8]) and list(fig.data[2].x) == list(b.index)
+    assert [t.showlegend for t in fig.data] == [None, False, None, False], "图例里每次只出现一回"
+    assert (fig.layout.paper_bgcolor, fig.layout.plot_bgcolor) == (palette.SURFACE, palette.BACKGROUND)
+
+
 _CUM_POINTS = [(date(2026, 3, 2), 1988.10), (date(2026, 4, 15), 72.05),
                (date(2026, 5, 20), 144.05)]
 _BY_SOURCE = {

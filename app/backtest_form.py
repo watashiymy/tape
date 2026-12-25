@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+from datetime import date
 from pathlib import Path
 
 import streamlit as st
@@ -20,6 +21,8 @@ _KEY = "bt_form"
 _ALL = "all"
 _OVERLAY_LABELS = {"trend_filter.n": "趋势过滤的均线天数", "atr_stop.n": "ATR 止损的天数",
                    "atr_stop.k": "ATR 止损的倍数"}
+# 沪深300 从 2005 年才有。不给下限的话，date_input 只能选到十年前。
+_EARLIEST = date(2005, 1, 1)
 
 
 @st.fragment
@@ -50,6 +53,7 @@ def _editable(params: dict) -> bool:
 def _initial(settings: Settings) -> dict:
     trend, atr = settings.overlays.trend_filter, settings.overlays.atr_stop
     values = {"strategy": next(iter(settings.strategies), _ALL), "pool": "pool", "symbols": "",
+              "from": None, "to": None,
               "trend_on": trend.enabled, "trend_n": trend.n,
               "atr_on": atr.enabled, "atr_n": atr.n, "atr_k": float(atr.k)}
     for strategy in settings.strategies:
@@ -97,6 +101,7 @@ def _form(settings: Settings, default_pool: tuple[str, ...]) -> None:
 
     errors: list[str] = []
     given: dict = {}
+    _span(settings, given)
     if strategy != _ALL:
         given["strategy"] = strategy
         _strategy_params(settings, strategy, given, errors)
@@ -153,6 +158,7 @@ def same_again(run: Path) -> dict | None:
             given["default_pool"] = True
         elif set(stocks) != set(load_settings(ui.CONFIG_PATH).universe):
             given["symbols"] = stocks
+        given |= {name: day for name, day in (snap.get("range") or {}).items() if day}
         jobs.build_argv("backtest", given)
     except (*pool.CONFIG_ERRORS, TypeError, ValueError):
         return None
@@ -193,6 +199,16 @@ def _strategy_params(settings: Settings, strategy: str, given: dict, errors: lis
     if params != config:
         given["params"] = params
         _check(lambda: jobs.build_argv("backtest", {"strategy": strategy, "params": params}), errors)
+
+
+def _span(settings: Settings, given: dict) -> None:
+    # 比下面几行的格子宽：选了日期会多一个清除按钮，1024 宽下窄了就盖住「日」。
+    a, b, _ = st.columns([3, 3, 2])
+    limits = {"value": None, "min_value": _EARLIEST, "max_value": date.today(), "format": "YYYY-MM-DD",
+              "persist_state": "session"}
+    given["start"] = a.date_input(guide.RUNS_FORM_FROM, key=_key("from"),
+                                  help=guide.RUNS_FORM_FROM_HELP.format(start=settings.start), **limits)
+    given["end"] = b.date_input(guide.RUNS_FORM_TO, key=_key("to"), help=guide.RUNS_FORM_TO_HELP, **limits)
 
 
 def _overlays(settings: Settings, given: dict, errors: list[str]) -> None:

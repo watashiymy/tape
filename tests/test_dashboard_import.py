@@ -135,14 +135,15 @@ def test_truncated_metrics_json_shows_error_not_crash(tmp_path):
     assert any("重跑" in e and "删掉" in e and run.name in e for e in errors), errors
 
 
-@pytest.mark.parametrize("page", ["回测报告"])
-def test_run_selector_displays_the_strategy_label_not_the_key(tmp_path, page):
+def test_a_run_is_listed_by_the_strategy_label_not_the_key(tmp_path):
     _complete_run(tmp_path / "output", "ma_cross_20260817_121152", {"n_trades": 1})
-    at = _at_page(tmp_path, page)
+    at = _at_page(tmp_path)
     assert not at.exception, at.exception
-    box = at.selectbox[0]
-    assert box.options == ["双均线交叉 2026-08-17 12:11"], box.options
-    assert box.value.name == "ma_cross_20260817_121152", "底层值仍指向原目录"
+    row = at.get("dataframe")[0].value.iloc[0]
+    assert (row["策略"], row["跑的时间"]) == ("双均线交叉", "2026-08-17 12:11")
+    blob = "\n".join(e.proto.body for e in at.get("html"))
+    assert '<div class="qd-section">双均线交叉 2026-08-17 12:11<' in blob
+    assert "ma_cross" not in blob
 
 
 def test_half_written_run_does_not_shadow_complete_run(tmp_path):
@@ -153,7 +154,7 @@ def test_half_written_run_does_not_shadow_complete_run(tmp_path):
     (broken / "metrics.json").write_text('{"n_trades": 1}', encoding="utf-8")
     at = _at_page(tmp_path)
     assert not at.exception
-    assert at.selectbox[0].value.name == "ma_cross_20260817_121152"
+    assert at.get("dataframe")[0].value["跑的时间"].tolist() == ["2026-08-17 12:11"]
 
 
 SCAN_HEADER = "date,symbol,name,strategy,close,pct_chg,amount,amount_ratio_20d\n"

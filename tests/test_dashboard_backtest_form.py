@@ -151,6 +151,43 @@ def test_reset_writes_the_config_values_back(tmp_path, started):
     assert at.toggle("bt_form_atr_on").value is True
 
 
+def test_a_date_range_goes_into_the_command_and_reset_clears_it(tmp_path, started):
+    at = _open(tmp_path)
+    assert [at.date_input(f"bt_form_{side}").value for side in ("from", "to")] == [None, None]
+    at.date_input("bt_form_from").set_value(date(2020, 1, 1)).run()
+    at.date_input("bt_form_to").set_value(date(2022, 12, 31)).run()
+    assert not at.warning
+    _start(at)
+    assert started == [[*HEAD, "--strategy", "ma_cross", "--start", "2020-01-01", "--end", "2022-12-31"]]
+    at.button("bt_form_reset").click().run()
+    assert [at.date_input(f"bt_form_{side}").value for side in ("from", "to")] == [None, None]
+
+
+def test_the_dates_are_still_there_after_a_look_at_another_page(tmp_path):
+    at = _open(tmp_path)
+    at.date_input("bt_form_from").set_value(date(2020, 1, 1)).run()
+    at.date_input("bt_form_to").set_value(date(2022, 12, 31)).run()
+    at = goto_page(goto_page(at, "信号池"), "回测报告")
+    assert [at.date_input(f"bt_form_{side}").value for side in ("from", "to")] == [date(2020, 1, 1), date(2022, 12, 31)]
+
+
+def test_a_reversed_range_is_named_and_never_starts(tmp_path, started):
+    at = _open(tmp_path)
+    at.date_input("bt_form_from").set_value(date(2022, 1, 1)).run()
+    at.date_input("bt_form_to").set_value(date(2021, 6, 1)).run()
+    assert "起始日 2022-01-01 要早于截止日 2021-06-01" in at.warning[0].value
+    _start(at)
+    assert started == [] and "要早于截止日" in at.error[0].value
+
+
+def test_the_dates_can_go_back_to_when_the_index_begins_but_not_into_the_future(tmp_path):
+    at = _open(tmp_path)
+    for side in ("from", "to"):
+        box = at.date_input(f"bt_form_{side}")
+        assert (box.min, box.max) == (date(2005, 1, 1), date.today())
+    assert "不选就从 2016-01-01 开始" in at.date_input("bt_form_from").proto.help
+
+
 def test_start_sits_on_the_right_and_an_unreadable_config_does_not_break_the_page(tmp_path):
     assert sits_on_the_right(_open(tmp_path), "bt_form_start")
     (tmp_path / "config" / "settings.yaml").write_text("universe: [", encoding="utf-8")
@@ -164,12 +201,9 @@ def test_different_stocks_are_visibly_different_runs(tmp_path):
     _run_dir(tmp_path, "ma_cross_20260901_100000", universe=("600519", "000333"), **base)
     _run_dir(tmp_path, "ma_cross_20260902_100000", universe=("600519", "600036"), pool_source="custom", **base)
     _run_dir(tmp_path, "ma_cross_20260903_100000", universe=("000333", "600519"), pool_source="pool", **base)
-    at = _open(tmp_path)
-    options = next(s for s in at.selectbox if s.label == "选择回测").options
-    assert ["A 组 · 信号池 2 只" in options[0], "B 组 · 指定的 2 只" in options[1],
-            "A 组 · 2 只" in options[2]] == [True] * 3, options
-    assert all("短均线 20、长均线 60" in o for o in options)
-    assert at.get("dataframe")[0].value["股票"].tolist() == ["A 组 · 信号池 2 只", "B 组 · 指定的 2 只", "A 组 · 2 只"]
+    overview = _open(tmp_path).get("dataframe")[0].value
+    assert overview["股票"].tolist() == ["A 组 · 信号池 2 只", "B 组 · 指定的 2 只", "A 组 · 2 只"]
+    assert set(overview["参数"]) == {"短均线 20、长均线 60"}
 
 
 def test_new_runs_show_benchmarks_and_old_ones_say_they_have_none(tmp_path):
@@ -235,6 +269,17 @@ def test_an_old_run_can_be_repeated_with_its_own_settings(tmp_path, started, sto
     assert any("重跑这次" in c.value for c in at.caption), "没有基准的旧回测要说清怎么补上"
     at.button("bt_form_again").click().run()
     assert not at.exception and started == [[*AGAIN, *extra]]
+
+
+@pytest.mark.parametrize("picked, extra", [
+    ({"start": "2020-01-01", "end": "2022-12-31"}, ["--start", "2020-01-01", "--end", "2022-12-31"]),
+    ({"start": None, "end": "2022-12-31"}, ["--end", "2022-12-31"]),
+    ({"start": None, "end": None}, []), (None, []),
+], ids=["两个都选了", "只选了截止日", "都没选", "较早的回测没有这一项"])
+def test_a_run_is_repeated_over_the_dates_it_was_given(tmp_path, started, picked, extra):
+    _run_dir(tmp_path, "ma_cross_20260901_100000", universe=("600036", "000333"), range=picked, **SAVED)
+    _open(tmp_path).button("bt_form_again").click().run()
+    assert started == [[*AGAIN, *extra]]
 
 
 def test_a_run_older_than_the_overlays_is_repeated_with_them_off(tmp_path, started):

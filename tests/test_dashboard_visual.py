@@ -213,7 +213,7 @@ def test_trades_table_carries_the_column_config(tmp_path, monkeypatch):
     data, kwargs = next((d, k) for d, k in tables if "symbol" in d.columns)
     assert kwargs["width"] == "stretch"
     assert set(kwargs["column_config"]) == {*fmt.trades_column_config(), "K线"}
-    assert data["symbol"].tolist() == ["000333"], "前导零仍不许被吃掉"
+    assert data.data["symbol"].tolist() == ["000333"], "前导零仍不许被吃掉"
 
 
 def test_report_html_is_embedded_between_metrics_and_trades(tmp_path):

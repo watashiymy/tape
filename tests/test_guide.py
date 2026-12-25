@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from quant.report import fmt
 from quant.runner import jobs
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -444,7 +445,7 @@ def test_refresh_tooltip_warns_it_costs_a_full_redownload():
     assert "缓存" in text and "重拉" in text, text
 
 
-TABLE_KINDS = ("trades", "skipped", "scan", "signal", "universe",
+TABLE_KINDS = ("trades", "yearly", "skipped", "scan", "signal", "universe",
                "journal", "closings", "by_source", "runs")
 
 
@@ -458,9 +459,11 @@ def test_table_hints_cover_exactly_the_known_tables():
     assert set(guide.TABLE_HINTS) == set(TABLE_KINDS)
 
 
-def test_trades_hint_explains_the_empty_pnl_column():
+def test_trades_hint_explains_every_sell_reason_and_the_ones_still_held():
     hint = guide.TABLE_HINTS["trades"]
-    assert "平仓" in hint and "空" in hint, hint
+    for label in fmt.EXIT_LABELS.values():
+        assert f"**{label}**" in hint, hint
+    assert fmt.NOT_SOLD in hint and f"显示 {fmt.MISSING} 的" in hint, hint
 
 
 EMPTY_KINDS = ("backtest", "signal", "scan")

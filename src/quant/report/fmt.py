@@ -10,6 +10,7 @@ import streamlit.column_config as column_config
 
 from quant.report import palette
 from quant.strategy import REGISTRY, param_label, strategy_label
+from quant.strategy.pipeline import EXIT_ATR, EXIT_SIGNAL, EXIT_TREND
 
 UP = palette.UP
 DOWN = palette.DOWN
@@ -92,9 +93,12 @@ RUN_STAMP = re.compile(r"_(\d{8}_\d{6})$")
 
 def run_label(name: str) -> str:
     m = RUN_STAMP.search(name)
-    if m is None:
-        return name
-    return f"{strategy_label(name[:m.start()])} {run_stamp_label(m.group(1))}"
+    return f"{run_strategy(name)} {run_stamp_label(m.group(1))}" if m else name
+
+
+def run_strategy(name: str) -> str:
+    m = RUN_STAMP.search(name)
+    return strategy_label(name[:m.start()]) if m else name
 
 
 def run_stamp_label(stamp: str) -> str:
@@ -154,12 +158,44 @@ def run_pool_text(snapshot: dict, groups: dict[frozenset[str], str]) -> str:
     return f"{groups[key]} · {source} {len(key)} 只".replace("  ", " ")
 
 
+def run_range_text(snapshot: dict) -> str:
+    """只写使用者自己选的起止日期；没选的是空字符串。"""
+    start, end = ((snapshot.get("range") or {}).get(k) for k in ("start", "end"))
+    if start and end:
+        return f"{start} ~ {end}"
+    return f"{start} 起" if start else f"到 {end}" if end else ""
+
+
 def run_title(name: str, snapshot: dict, groups: dict[frozenset[str], str]) -> str:
-    parts = [run_label(name), run_pool_text(snapshot, groups), run_params_text(name, snapshot)]
+    return "　".join(p for p in run_title_parts(name, snapshot, groups) if p != MISSING)
+
+
+def run_title_parts(name: str, snapshot: dict, groups: dict[frozenset[str], str]) -> tuple[str, ...]:
+    """项数和次序是固定的，没有的那一项是 MISSING：并排比两次时要一项对一项。"""
+    parts = [run_label(name), run_pool_text(snapshot, groups), run_range_text(snapshot) or MISSING,
+             run_params_text(name, snapshot)]
     for label, key in (("趋势过滤", "trend_filter"), ("止损", "atr_stop")):
         text = run_overlay_text(snapshot, key)
         parts.append(text if text == MISSING else f"{label} {text}")
-    return "　".join(p for p in parts if p != MISSING)
+    return tuple(parts)
+
+
+# 越大越好的指标；回撤是负数，所以也算。交易次数和持仓天数没有好坏。
+HIGHER_IS_BETTER = ("total_return", "cagr", "max_drawdown", "sharpe", "win_rate", "profit_factor")
+
+
+def metric_gap(key: str, a, b) -> tuple[str, str | None]:
+    """b 比 a 多多少。先四舍五入再相减，页面上的三个数才对得上；百分比相减的单位是百分点。"""
+    x, y = _finite(a), _finite(b)
+    if x is None or y is None:
+        return MISSING, None
+    percent = key in PERCENT_METRICS
+    decimals, scale = 0 if key == "n_trades" else 2, 100 if percent else 1
+    gap = round(round(y * scale, decimals) - round(x * scale, decimals), decimals)
+    if gap == 0:
+        return "一样", None
+    text = f"{gap:+,.{decimals}f}" + (" 个百分点" if percent else "")
+    return text, signed_color(gap) if key in HIGHER_IS_BETTER else None
 
 
 BENCHMARK_LABELS = {"hold": "等权买入持有", "index": "沪深300"}
@@ -342,31 +378,81 @@ def symbol_label(symbol: str, name=None) -> str:
     return f"{symbol} {text}"
 
 
-def trades_display(trades: pd.DataFrame, names) -> pd.DataFrame:
-    out = map_action_labels(with_names(trades, names))
-    # 盈亏排在股数和费用前面：1024 宽下放不下全部的列，最右边几列要横着滚才看得到。
-    first = [c for c in ("symbol", "name", "action", "date", "price", "pnl", "holding_days")
-             if c in out.columns]
-    return out[[*first, *(c for c in out.columns if c not in first)]]
+EXIT_LABELS = {EXIT_SIGNAL: "策略转空仓", EXIT_ATR: "ATR 止损", EXIT_TREND: "跌破趋势线"}
+NOT_SOLD = "还没卖"
+
+
+def trades_display(trips: pd.DataFrame, names) -> pd.DataFrame:
+    """收 metrics.round_trips 之后的表，新买的排在前面。收益率换成百分点，与 trades_column_config 要一起改。"""
+    out = with_names(trips, names)
+    out = out.assign(
+        sell_date=[d if isinstance(d, str) else NOT_SOLD for d in out["sell_date"]],
+        exit_reason=[EXIT_LABELS.get(r, MISSING) for r in out["exit_reason"]],
+        **{"return": pd.to_numeric(out["return"]) * 100})
+    # 盈亏排在价格和股数前面：1024 宽下放不下全部的列，最右边几列要横着滚才看得到。
+    return out[["symbol", "name", "buy_date", "sell_date", "pnl", "return", "holding_days", "exit_reason",
+                "buy_price", "sell_price", "shares"]].sort_values("buy_date", ascending=False, kind="stable")
 
 
 def trades_column_config() -> dict:
     return {
-        "symbol": column_config.TextColumn("代码", width=66),
-        "name": column_config.TextColumn("名称", width="small"),
-        "action": column_config.TextColumn("方向", width=52),
-        "date": column_config.TextColumn("日期", width=95),
-        "price": column_config.NumberColumn("成交价", format="%.3f", alignment="right", width=80),
-        "shares": column_config.NumberColumn("股数", format="localized",
-                                             alignment="right"),
-        "commission": column_config.NumberColumn("佣金", format="%.2f",
-                                                 alignment="right"),
-        "stamp": column_config.NumberColumn("印花税", format="%.2f", alignment="right",
-                                            help="A 股只在卖出时收，买入行恒为 0。"),
-        # width 不能省：默认列宽装不下 -58,419.224，表格从左边裁字，亏损会显示成 8,419.224。
-        "pnl": column_config.NumberColumn(
-            "盈亏", format="localized", alignment="right", width=120,
-            help="平仓那一笔才有盈亏；买入行与仍持仓的标的是空值。"),
-        "holding_days": column_config.NumberColumn("持仓天数", format="%d",
-                                                   alignment="right"),
+        "symbol": column_config.TextColumn("代码", width=62),
+        "name": column_config.TextColumn("名称", width=72),
+        "buy_date": column_config.TextColumn("买入日期", width=95),
+        "sell_date": column_config.TextColumn("卖出日期", width=95),
+        # width 不能省：默认列宽装不下带负号的七位数，表格从左边裁字，亏损会少掉开头几位。
+        "pnl": column_config.NumberColumn("盈亏", format="%,.2f", alignment="right", width=110),
+        "return": column_config.NumberColumn("收益率", format="%+.2f%%", alignment="right", width=80),
+        "holding_days": column_config.NumberColumn("持有天数", format="%d", alignment="right", width=74),
+        "exit_reason": column_config.TextColumn("卖出原因", width=90),
+        "buy_price": column_config.NumberColumn("买入价", format="%,.2f", alignment="right", width=76),
+        "sell_price": column_config.NumberColumn("卖出价", format="%,.2f", alignment="right", width=76),
+        "shares": column_config.NumberColumn("股数", format="%,d", alignment="right", width=74),
+    }
+
+
+def _year_text(year: int, first: str, last: str) -> str:
+    """first、last 是整段回测的头尾两天。年初放假最晚到 1 月 5 日开市，年末最早 12 月 28 日收官。"""
+    late = first[:4] == str(year) and first[5:] > "01-05"
+    early = last[:4] == str(year) and last[5:] < "12-28"
+    begin, end = (cn_month_day(date.fromisoformat(d)) for d in (first, last))
+    if late and early:
+        return f"{year}（不满一年）"
+    return f"{year}（{begin}起）" if late else f"{year}（到 {end}）" if early else str(year)
+
+
+def yearly_display(table: pd.DataFrame, period: tuple[str, str],
+                   gap: tuple[str, str, str] = ("excess", "strategy", "benchmark")) -> pd.DataFrame:
+    """收 metrics.yearly_returns 的结果。比率都换成百分点，与 yearly_column_config 要一起改。
+
+    gap 是（差的列名, 被减的列, 减去的列）：先四舍五入再相减，表上的三个数才对得上。
+    """
+    out = (table.drop(columns="year") * 100).round(2)
+    out.insert(0, "year", [_year_text(y, *period) for y in table["year"]])
+    name, a, b = gap
+    out.insert(3, name, out[a] - out[b])
+    return out
+
+
+YEARLY_LABELS = {"strategy": "策略", "benchmark": "等权持有", "excess": "超额", "max_drawdown": "当年最大回撤"}
+
+
+def yearly_column_config(labels: dict[str, str] = YEARLY_LABELS) -> dict:
+    return {"year": column_config.TextColumn("年份", width=166),
+            **{key: column_config.NumberColumn(label, format="%.2f%%" if key == "max_drawdown" else "%+.2f%%",
+                                               alignment="right")
+               for key, label in labels.items()}}
+
+
+def runs_column_config() -> dict:
+    percent = {name: column_config.NumberColumn(name, format="%.2f%%", alignment="right", width=width)
+               for name, width in (("总收益", 80), ("同期等权持有", 96), ("最大回撤", 80))}
+    return {
+        "策略": column_config.TextColumn("策略", width=112),
+        "跑的时间": column_config.TextColumn("跑的时间", width=138),
+        "股票": column_config.TextColumn("股票", width=162),
+        "区间": column_config.TextColumn("区间", width=146),
+        "夏普": column_config.NumberColumn("夏普", format="%.2f", alignment="right", width=60),
+        "交易次数": column_config.NumberColumn("交易次数", format="%d", alignment="right", width=80),
+        **percent,
     }

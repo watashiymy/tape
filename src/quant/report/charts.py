@@ -47,17 +47,40 @@ def equity_chart(equity: pd.Series, benchmarks: dict[str, pd.Series]) -> go.Figu
                   row=1, col=1)
     if compare:
         for i, (name, y, style) in enumerate(lines):
+            # 这里不能用坐标轴的 hoverformat：对数轴的刻度也会照着它写，1 会变成 1.000。
             fig.add_trace(go.Scatter(x=y.index, y=y, name=name, line=style, legendgroup=name,
-                                     showlegend=i > 0), row=2, col=1)
+                                     showlegend=i > 0, hovertemplate="%{y:.3f}"), row=2, col=1)
         fig.update_yaxes(type="log", dtick="D2", row=2, col=1)
     dd = equity / equity.cummax() - 1
     fig.add_trace(go.Scatter(x=dd.index, y=dd, name="回撤", fill="tozeroy", showlegend=False,
                              line=dict(color=palette.DOWN)), row=len(titles), col=1)
-    fig.update_yaxes(tickformat=".0%", row=len(titles), col=1)
+    fig.update_yaxes(tickformat=".0%", hoverformat=".1%", row=len(titles), col=1)
     fig.update_yaxes(hoverformat=".3f", row=1, col=1)
+    fig.update_xaxes(tickformatstops=_DATE_TICKS, hoverformat="%Y-%m-%d")
     fig.update_layout(height=EQUITY_HEIGHT, hovermode="x unified",
                       margin=dict(l=60, r=24, t=70, b=40),
                       legend=dict(orientation="h", y=1.05, yanchor="bottom", x=0))
+    return _apply_dark(fig)
+
+
+COMPARE_HEIGHT = 540
+COMPARE_COLORS = (palette.PRIMARY, palette.TEXT)
+
+
+def compare_chart(curves: Sequence[tuple[str, pd.Series]]) -> go.Figure:
+    """curves 是（图例名, 净值），颜色按 COMPARE_COLORS 的次序；各自从自己的第一行起算成 1。"""
+    fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.09, row_heights=[0.68, 0.32],
+                        subplot_titles=["净值（起点 = 1）", "回撤（距前高）"])
+    for color, (name, equity) in zip(COMPARE_COLORS, curves):
+        style = dict(width=1.8, color=color)
+        fig.add_trace(go.Scatter(x=equity.index, y=equity / equity.iloc[0], name=name, line=style,
+                                 legendgroup=name, hovertemplate="%{y:.3f}"), row=1, col=1)
+        fig.add_trace(go.Scatter(x=equity.index, y=equity / equity.cummax() - 1, name=name, line=style,
+                                 legendgroup=name, showlegend=False, hovertemplate="%{y:.1%}"), row=2, col=1)
+    fig.update_yaxes(tickformat=".0%", row=2, col=1)
+    fig.update_xaxes(tickformatstops=_DATE_TICKS, hoverformat="%Y-%m-%d")
+    fig.update_layout(height=COMPARE_HEIGHT, hovermode="x unified", margin=dict(l=60, r=24, t=70, b=40),
+                      legend=dict(orientation="h", y=1.07, yanchor="bottom", x=0))
     return _apply_dark(fig)
 
 
