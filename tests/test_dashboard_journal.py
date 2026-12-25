@@ -532,8 +532,7 @@ def test_the_entry_page_offers_restore_instead_of_naming_the_backup_file(tmp_pat
     assert (button.label, button.proto.icon) == ("恢复上一版", ":material/undo:")
     assert button.proto.help == _guide().JOURNAL_RESTORE_HELP and "只留一版" in button.proto.help
     assert ".bak" not in button.proto.help
-    assert button.disabled, "没勾确认之前按钮必须是禁用的（两步纪律，同删除）"
-    assert not at.checkbox(key=jui.RESTORE_CONFIRM_KEY).disabled
+    assert not button.disabled and not at.get("checkbox"), "点了先问一句，不用先勾"
 
 
 def test_the_restore_button_is_disabled_and_explained_before_the_first_save(tmp_path):
@@ -544,7 +543,6 @@ def test_the_restore_button_is_disabled_and_explained_before_the_first_save(tmp_
     button = at.button(key=jui.RESTORE_KEY)
     assert button.label == "恢复上一版" and button.disabled
     assert "第一次保存" in button.proto.help, button.proto.help
-    assert at.checkbox(key=jui.RESTORE_CONFIRM_KEY).disabled
 
 
 def test_restoring_swaps_the_journal_with_its_backup_end_to_end(tmp_path):
@@ -556,19 +554,18 @@ def test_restoring_swaps_the_journal_with_its_backup_end_to_end(tmp_path):
     assert len(store.load_trades(path)) == 1
     one_row = path.read_bytes()
 
-    at.checkbox(key=jui.RESTORE_CONFIRM_KEY).check().run()
-    assert not at.button(key=jui.RESTORE_KEY).disabled
-    at.button(key=jui.RESTORE_KEY).click().run()
+    at = _ask_restore(at)
+    assert not at.exception, at.exception
+    assert path.read_bytes() == one_row, "还没确认，文件一个字节都不许动"
+    at = _answer(at, keys=RESTORE_ANSWERS)
 
     assert not at.exception, at.exception
     assert path.read_bytes() == two_rows, "没换回上一版"
     assert store.backup_path(path).read_bytes() == one_row, "刚才那版该成为新的备份"
     assert any("已恢复上一版" in t.value for t in at.toast), [t.value for t in at.toast]
-    assert not at.checkbox(key=jui.RESTORE_CONFIRM_KEY).value, "确认框没复位，手一抖就再换一次"
-    assert at.button(key=jui.RESTORE_KEY).disabled
+    assert _dialog(at) is None, "换完了，确认框还开着"
 
-    at.checkbox(key=jui.RESTORE_CONFIRM_KEY).check().run()
-    at.button(key=jui.RESTORE_KEY).click().run()
+    at = _restore(at)
     assert path.read_bytes() == one_row, "再点一次应该换回来"
     assert store.backup_path(path).read_bytes() == two_rows
 
@@ -725,17 +722,36 @@ def _click_delete(at: AppTest, row: int, *, edits: dict[int, dict] | None = None
     return at._run(widget_state=_delete_states(at, row, edits))
 
 
-def _answer(at: AppTest, confirm: bool = True, *, edits: dict[int, dict] | None = None) -> AppTest:
+DELETE_ANSWERS = (jui.DELETE_OK_KEY, jui.DELETE_CANCEL_KEY)
+RESTORE_ANSWERS = (jui.RESTORE_OK_KEY, jui.RESTORE_CANCEL_KEY)
+
+
+def _answer(at: AppTest, confirm: bool = True, *, edits: dict[int, dict] | None = None,
+            keys: tuple[str, str] = DELETE_ANSWERS) -> AppTest:
     """浏览器里点这一下只重跑确认框那一块，AppTest 只会整页重跑。
     确认框每一轮都在页尾重开，所以框里的按钮照样接得到，走的是同一段代码。
     """
     assert _dialog(at) is not None, "确认框没开，没有按钮可点"
     states = at._tree.get_widget_states()
     _resend_edits(at, states, edits)
+    return at._run(widget_state=_press(at, states, keys[0] if confirm else keys[1]))
+
+
+def _press(at: AppTest, states, key: str):
     pressed: WidgetState = states.widgets.add()
-    pressed.id = at.button(key=jui.DELETE_OK_KEY if confirm else jui.DELETE_CANCEL_KEY).id
+    pressed.id = at.button(key=key).id
     pressed.trigger_value = True
-    return at._run(widget_state=states)
+    return states
+
+
+def _ask_restore(at: AppTest, *, edits: dict[int, dict] | None = None) -> AppTest:
+    states = at._tree.get_widget_states()
+    _resend_edits(at, states, edits)
+    return at._run(widget_state=_press(at, states, jui.RESTORE_KEY))
+
+
+def _restore(at: AppTest, confirm: bool = True) -> AppTest:
+    return _answer(_ask_restore(at), confirm, keys=RESTORE_ANSWERS)
 
 
 def _delete(at: AppTest, row: int, *, edits: dict[int, dict] | None = None,
@@ -1150,10 +1166,16 @@ def test_the_page_shows_the_known_limits_too(tmp_path):
     assert "浮动盈亏" in text and "行情" in text, text
 
 
-def test_the_entry_page_still_explains_the_record_types(tmp_path):
-    at = _page(_root(tmp_path))
-    text = _texts(at)
-    assert "四种记录类型" in text, text
+def test_the_entry_page_explains_the_record_types_behind_the_question_mark(tmp_path):
+    root = _root(tmp_path)
+    _journal(root, _buy(), _sell())
+    at = _page(root)
+    head = next(b for b in _texts(at).splitlines() if 'class="qd-head"' in b)
+    tip = head.split('class="qd-help-tip"', 1)[1]
+    assert "四种记录" in tip and "不会报错" in tip and "其他记录" in tip, tip
+    for name in jui.KIND_LABELS.values():
+        assert name in tip, f"页名旁的说明里没提「{name}」: {tip}"
+    assert not at.main.markdown, f"页面上又有常驻的解释了: {[m.value for m in at.main.markdown]}"
 
 
 def _set_pool(tmp_path: Path, symbols: tuple[str, ...]) -> None:
@@ -2364,9 +2386,10 @@ def test_restoring_the_previous_version_leaves_no_edit_behind(tmp_path):
     browser.rerun(click=jui.SAVE_KEY)
     original = store.backup_path(path).read_bytes()
     browser.edit({1: {"note": "还没保存的备注"}})
-    browser.at.checkbox(key=jui.RESTORE_CONFIRM_KEY).check()
-    browser.rerun()
     at = browser.rerun(click=jui.RESTORE_KEY)
+    assert _guide().JOURNAL_RESTORE_LOSES.format(n=1) in _dialog_text(at), \
+        f"没说表里那处改动会丢: {_dialog_text(at)}"
+    at = browser.rerun(click=jui.RESTORE_OK_KEY)
     assert path.read_bytes() == original, "前提：换回了上一版"
     at = browser.rerun()
     assert _pending_notes(at) == [], "换回上一版之后还挂着换之前的改动"
@@ -2456,12 +2479,12 @@ def test_every_expander_on_the_entry_page_has_a_key():
     tree = ast.parse((ROOT / "app" / "pages_journal_entry.py").read_text(encoding="utf-8"))
     calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)
              and getattr(n.func, "attr", "") == "expander"]
-    assert len(calls) == 4, f"这一页应有四个折叠区（说明 / 更多 / 其他记录 / 筛选），实际 {len(calls)}"
+    assert len(calls) == 3, f"这一页应有三个折叠区（更多 / 其他记录 / 筛选），实际 {len(calls)}"
     for call in calls:
         keys = [kw for kw in call.keywords if kw.arg == "key"]
         assert keys, f"L{call.lineno} 的折叠区没有 key"
-    assert len({ast.unparse(kw.value) for c in calls for kw in c.keywords if kw.arg == "key"}) == 4, \
-        "四个折叠区的 key 不许重复"
+    assert len({ast.unparse(kw.value) for c in calls for kw in c.keywords if kw.arg == "key"}) == 3, \
+        "折叠区的 key 不许重复"
 
 
 def test_the_first_refusal_a_newcomer_sees_is_in_plain_chinese(tmp_path):
@@ -2853,9 +2876,9 @@ def test_deleting_the_last_record_leaves_the_empty_state_with_a_way_back(tmp_pat
     assert len(store.load_trades(path)) == 0
     assert _guide().JOURNAL_EMPTY in _texts(at)
     assert any("已删除 1 条" in t for t in _toasts(at)), _toasts(at)
-    assert not at.checkbox(key=jui.RESTORE_CONFIRM_KEY).disabled, "删光之后恢复不了"
-    at.checkbox(key=jui.RESTORE_CONFIRM_KEY).check().run()
-    at.button(key=jui.RESTORE_KEY).click().run()
+    assert not at.button(key=jui.RESTORE_KEY).disabled, "删光之后恢复不了"
+    at = _restore(at)
+    assert not at.exception, at.exception
     assert path.read_bytes() == one_row
 
 
@@ -3066,7 +3089,7 @@ def test_a_restore_that_could_not_finish_is_undone_and_says_nothing_changed(tmp_
         return real_replace(src, dst, *args, **kwargs)
     monkeypatch.setattr(store.os, "replace", the_backup_is_locked)
 
-    jui.restore_backup(path=path)
+    assert jui.restore_backup(path=path) is False
 
     assert path.read_bytes() == journal and bak.read_bytes() == previous, "页面说没动，文件却变了"
     assert sorted(p.name for p in path.parent.iterdir()) == [
@@ -3093,7 +3116,7 @@ def test_a_restore_stuck_halfway_is_never_reported_as_nothing_changed(tmp_path, 
         return real_replace(src, dst, *args, **kwargs)
     monkeypatch.setattr(store.os, "replace", only_the_first_rename_works)
 
-    jui.restore_backup(path=path)
+    assert jui.restore_backup(path=path) is True, "记录已经换了，确认框得关掉，让页面换上新的一批"
 
     kept = [p for p in path.parent.iterdir() if p.name.endswith(".tmp")]
     assert len(kept) == 1 and kept[0].read_bytes() == journal, "点恢复之前的那一版得原样留着"
@@ -3133,7 +3156,7 @@ def test_an_unreadable_previous_version_is_reported_as_such(tmp_path, monkeypatc
     bak.write_text("symbol,kind\n600519,buy\n", encoding="utf-8")
     broken = bak.read_bytes()
 
-    jui.restore_backup(path=path)
+    assert jui.restore_backup(path=path) is False
 
     assert path.read_bytes() == journal and bak.read_bytes() == broken
     assert len(said) == 1, said
@@ -3182,6 +3205,187 @@ def test_the_delete_plan_measures_the_previous_version_against_the_whole_ledger(
     store.save_trades(trades[trades["trade_id"] != "T1"], path)
     rows, pending, fading = jui.delete_plan(["T2"], store.load_trades(path), None, path)
     assert [row["trade_id"] for row in fading] == ["T1"]
+
+
+def _rewritten(path: Path, change) -> None:
+    trades = store.load_trades(path)
+    store.save_trades(change(trades), path)
+
+
+def _three_kinds_of_change(root: Path) -> Path:
+    """上一版：T1 T2 T3。现在：T1 改了两项，T2 删了，T3 没动，多了 T4。"""
+    path = _three_trades(root)
+
+    def change(trades):
+        trades.loc[0, ["price", "reason"]] = [73.25, "改过的理由"]
+        added = schema.apply_defaults(_buy(symbol="000651", name="格力电器", shares=300.0, price=41.0), costs=COSTS)
+        added["trade_id"] = "T4"
+        kept = trades[trades["trade_id"] != "T2"]
+        return pd.concat([kept, pd.DataFrame([added], columns=list(schema.COLUMNS))], ignore_index=True)
+    _rewritten(path, change)
+    return path
+
+
+def test_the_restore_plan_sorts_records_into_back_gone_and_reverted(tmp_path):
+    path = _three_kinds_of_change(tmp_path)
+    plan = jui.restore_plan(store.load_trades(path), path)
+    assert [row["trade_id"] for row in plan.back] == ["T2"]
+    assert [row["trade_id"] for row in plan.gone] == ["T4"]
+    assert [(row["trade_id"], row["price"], columns) for row, columns in plan.reverted] == \
+        [("T1", 71.5, ["成交价", "理由"])], plan.reverted
+
+
+def test_the_restore_plan_does_not_mistake_a_blank_cell_for_a_change(tmp_path):
+    path = _three_trades(tmp_path)
+    _rewritten(path, lambda trades: trades)
+    plan = jui.restore_plan(store.load_trades(path), path)
+    assert plan == jui.RestorePlan(back=[], gone=[], reverted=[]), plan
+
+
+def test_the_restore_plan_is_not_guessed_when_the_previous_version_cannot_be_read(tmp_path):
+    path = _three_trades(tmp_path)
+    store.backup_path(path).write_text("symbol,kind\n600519,buy\n", encoding="utf-8")
+    with pytest.raises(RuntimeError):
+        jui.restore_plan(store.load_trades(path), path)
+
+
+def test_the_restore_confirmation_says_which_records_come_back_go_away_or_change(tmp_path):
+    root = _root(tmp_path)
+    path = _three_kinds_of_change(root)
+    before = path.read_bytes()
+    at = _ask_restore(_page(root))
+    assert not at.exception, at.exception
+    guide = _guide()
+    assert _dialog(at).proto.dialog.title == guide.JOURNAL_RESTORE_TITLE
+    said = " ".join(_dialog_text(at).split())
+    places = [said.index(part) for part in (
+        guide.JOURNAL_RESTORE_ASK,
+        guide.JOURNAL_RESTORE_BACK.format(n=1), "2026-08-24 卖出",
+        guide.JOURNAL_RESTORE_GONE.format(n=1), "格力电器（000651）",
+        guide.JOURNAL_RESTORE_REVERTED.format(n=1), "美的集团（000333） 1,000 股 × 71.50，改回成交价、理由",
+        guide.JOURNAL_RESTORE_UNDO)]
+    assert places == sorted(places), said
+    assert "贵州茅台" not in said, f"没有变化的那一条不该出现: {said}"
+    assert "没保存" not in said, f"没有的事不许说: {said}"
+    for key in ("T1", "T2", "T4", "buy", "reason", ".bak"):
+        assert key not in said, f"确认框里冒出了 {key!r}: {said}"
+    cancel, confirm = at.button(key=jui.RESTORE_CANCEL_KEY), at.button(key=jui.RESTORE_OK_KEY)
+    assert (cancel.label, cancel.proto.type) == ("取消", "secondary")
+    assert (confirm.label, confirm.proto.type, confirm.proto.icon) == ("恢复", "primary", ":material/undo:")
+    assert path.read_bytes() == before
+
+
+def test_only_the_kinds_of_change_that_happen_are_mentioned(tmp_path):
+    root = _root(tmp_path)
+    _journal(root, _buy(), _sell())
+    at = _ask_restore(_delete(_page(root), 1))
+    guide, said = _guide(), _dialog_text(at)
+    assert guide.JOURNAL_RESTORE_BACK.format(n=1) in said, said
+    assert "会消失" not in said and "会改回" not in said, said
+
+
+@pytest.mark.parametrize("leave", ["取消", "关掉", "去别的页"])
+def test_walking_away_from_the_restore_confirmation_changes_nothing(leave, tmp_path):
+    root = _root(tmp_path)
+    path = _three_kinds_of_change(root)
+    before = path.read_bytes(), store.backup_path(path).read_bytes()
+    at = _ask_restore(_page(root))
+    assert _dialog(at) is not None, "前提：确认框开了"
+    if leave == "取消":
+        at = _answer(at, confirm=False, keys=RESTORE_ANSWERS)
+    elif leave == "关掉":
+        at = _dismiss(at)
+    else:
+        at = goto_page(goto_page(at, REPORT_PAGE), PAGE)
+    assert not at.exception, at.exception
+    assert _dialog(at) is None and jui.RESTORE_ASK_KEY not in at.session_state
+    at = at.run()
+    assert _dialog(at) is None, "确认框自己又弹出来了"
+    assert (path.read_bytes(), store.backup_path(path).read_bytes()) == before
+
+
+def test_the_restore_confirmation_stays_open_through_reruns_it_did_not_ask_for(tmp_path):
+    root = _root(tmp_path)
+    _three_kinds_of_change(root)
+    at = _ask_restore(_page(root))
+    at.multiselect(key=jui.FILTER_KIND_KEY).set_value(["sell"])
+    at = at.run()
+    assert not at.exception, at.exception
+    said = _dialog_text(at)
+    assert "格力电器" in said and "美的集团" in said, f"筛选只管表格，恢复的是整本记录: {said}"
+
+
+def test_only_the_latest_question_is_asked(tmp_path):
+    root = _root(tmp_path)
+    _three_kinds_of_change(root)
+    guide = _guide()
+    at = _click_delete(_ask_restore(_page(root)), 0)
+    assert not at.exception, at.exception
+    assert _dialog(at).proto.dialog.title == guide.JOURNAL_DELETE_TITLE
+    at = _answer(at, confirm=False)
+    assert _dialog(at) is None, "答完删除，前面那次恢复又冒出来了"
+    at = _ask_restore(_click_delete(at, 0))
+    assert not at.exception, at.exception
+    assert _dialog(at).proto.dialog.title == guide.JOURNAL_RESTORE_TITLE
+    assert _dialog(_answer(at, confirm=False, keys=RESTORE_ANSWERS)) is None
+
+
+def test_there_is_nothing_to_confirm_when_the_previous_version_is_the_same(tmp_path):
+    root = _root(tmp_path)
+    path = _three_trades(root)
+    _rewritten(path, lambda trades: trades)
+    at = _ask_restore(_page(root))
+    assert _guide().JOURNAL_RESTORE_SAME in _dialog_text(at), _dialog_text(at)
+    assert at.button(key=jui.RESTORE_OK_KEY).disabled and not at.button(key=jui.RESTORE_CANCEL_KEY).disabled
+
+
+def test_a_previous_version_that_cannot_be_read_is_said_before_confirming(tmp_path):
+    root = _root(tmp_path)
+    path = _three_trades(root)
+    store.backup_path(path).write_text("symbol,kind\n600519,buy\n", encoding="utf-8")
+    before = path.read_bytes()
+    at = _ask_restore(_page(root))
+    assert not at.exception, at.exception
+    said = _dialog_text(at)
+    assert "上一版读不出来" in said and "列不匹配" in said and "没有受影响" in said, said
+    assert "不要删" not in said, f"那是记录文件坏了时的话: {said}"
+    assert at.button(key=jui.RESTORE_OK_KEY).disabled
+    assert path.read_bytes() == before
+
+
+def test_a_restore_that_fails_says_why_inside_the_confirmation(tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    path = _three_kinds_of_change(root)
+    before = path.read_bytes()
+    at = _ask_restore(_page(root))
+
+    def full(*args, **kwargs):
+        raise OSError(errno.ENOSPC, "No space left on device")
+    monkeypatch.setattr(store, "_write_beside", full)
+    at = _answer(at, keys=RESTORE_ANSWERS)
+    assert not at.exception, at.exception
+    assert "恢复失败" in _dialog_errors(at) and "记录未被修改" in _dialog_errors(at), _dialog_errors(at)
+    assert not [e for e in at.main.error], "原因该写在确认框里"
+    assert path.read_bytes() == before
+
+
+def test_a_restore_stuck_halfway_closes_the_confirmation_and_shows_the_new_records(tmp_path, monkeypatch):
+    root = _root(tmp_path)
+    path = _three_kinds_of_change(root)
+    at = _ask_restore(_page(root))
+    real_replace, renames = store.os.replace, []
+
+    def only_the_first_rename_works(src, dst, *args, **kwargs):
+        renames.append(dst)
+        if len(renames) > 1:
+            raise PermissionError(errno.EPERM, "Operation not permitted")
+        return real_replace(src, dst, *args, **kwargs)
+    monkeypatch.setattr(store.os, "replace", only_the_first_rename_works)
+    at = _answer(at, keys=RESTORE_ANSWERS)
+    assert not at.exception, at.exception
+    assert _dialog(at) is None, "记录已经换了，确认框里列的变化就不对了"
+    assert any("只恢复了一半" in e.value for e in at.main.error), [e.value for e in at.main.error]
+    assert list(store.load_trades(path)["trade_id"]) == ["T1", "T2", "T3"]
 
 
 def test_only_in_backup_is_what_a_restore_could_still_bring_back(tmp_path):
@@ -3236,22 +3440,62 @@ def test_direction_is_a_toggle_above_the_fields_not_one_of_them(tmp_path):
     assert order.index(jui.KIND_KEY) < order.index(jui.SYMBOL_KEY), "切换在四个输入框上面"
 
 
-def test_the_first_row_is_four_equal_fields(tmp_path):
-    at = _page(_root(tmp_path))
-    layout = _row_layout(at, jui.SYMBOL_KEY)
-    assert [keys for keys, _ in layout] == [[jui.SYMBOL_KEY], [jui.DATE_KEY],
-                                            [jui.SHARES_KEY], [jui.PRICE_KEY]], layout
-    assert len({weight for _, weight in layout}) == 1, f"四格应等宽: {layout}"
+def _nested_rows(at: AppTest, key: str) -> list[list[tuple[list[str], float]]]:
+    """key 所在的那几层分栏，从外到里。"""
+    return [[([k for e in _walk(col) if (k := getattr(e, "key", None))], col.weight)
+             for col in n.children.values()]
+            for n in element_path(at, key)
+            if any(getattr(c, "type", "") == "column" for c in getattr(n, "children", {}).values())]
 
 
-def test_the_why_row_lines_up_with_the_four_fields_above(tmp_path):
+def _pixels(row: list[tuple[list[str], float]], width: float) -> list[float]:
+    room = width - 16 * (len(row) - 1)
+    return [room * weight / sum(w for _, w in row) for _, weight in row]
+
+
+@pytest.mark.parametrize("first, second, third, fourth", [
+    (jui.SYMBOL_KEY, jui.DATE_KEY, jui.SHARES_KEY, jui.PRICE_KEY),
+    (jui.OTHER_SYMBOL_KEY, jui.OTHER_DATE_KEY, jui.OTHER_SHARES_KEY, jui.OTHER_AMOUNT_KEY),
+    (jui.FEE_KEY, jui.TAX_KEY, jui.TIME_KEY, jui.NOTE_KEY)])
+def test_four_fields_to_a_row_stay_readable_in_a_narrow_window(first, second, third, fourth, tmp_path):
     at = _page(_root(tmp_path))
-    outer = _row_layout(at, jui.REASON_KEY)
-    assert [keys for keys, _ in outer] == [[jui.REASON_KEY], [jui.SOURCE_KEY, jui.STOP_KEY]], outer
-    assert outer[0][1] == outer[1][1], f"左右各半: {outer}"
-    inner = _row_layout(at, jui.SOURCE_KEY)
-    assert [keys for keys, _ in inner] == [[jui.SOURCE_KEY], [jui.STOP_KEY]], inner
-    assert inner[0][1] == inner[1][1], f"右半边再对半: {inner}"
+    outer, left = _nested_rows(at, first)
+    assert [keys for keys, _ in outer] == [[first, second], [third, fourth]], outer
+    assert [keys for keys, _ in left] == [[first], [second]], left
+    right = _nested_rows(at, third)[1]
+    assert [keys for keys, _ in right] == [[third], [fourth]], right
+
+    halves = _pixels(outer, 532)  # 1024 宽的窗口、侧栏开着时，表单里面的宽度
+    symbol, day = _pixels(left, halves[0])
+    assert day >= 145, f"日期显示不全: {day:.0f}"
+    assert symbol >= 80, f"六位代码显示不全: {symbol:.0f}"
+    # 数字框窄于 120 像素时不带加减按钮，地方都留给数字；比 120 宽一点点反而最挤
+    assert all(90 <= width < 120 for width in _pixels(right, halves[1])), _pixels(right, halves[1])
+
+
+@pytest.mark.parametrize("above, reason, inner", [
+    (jui.SYMBOL_KEY, jui.REASON_KEY, [jui.SOURCE_KEY, jui.STOP_KEY]),
+    (jui.OTHER_SYMBOL_KEY, jui.OTHER_REASON_KEY, [jui.OTHER_SOURCE_KEY, jui.OTHER_SUBMIT_KEY])])
+def test_the_why_row_lines_up_with_the_four_fields_above(above, reason, inner, tmp_path):
+    at = _page(_root(tmp_path))
+    fields, why = _nested_rows(at, above), _nested_rows(at, reason)
+    assert [keys for keys, _ in why[0]] == [[reason], inner], why
+    assert [w for _, w in why[0]] == [w for _, w in fields[0]], "左右两半的宽度和上一行不一样"
+    right = _nested_rows(at, inner[0])[1]
+    assert [keys for keys, _ in right] == [[key] for key in inner], right
+    assert len({w for _, w in right}) == 1, right
+
+
+def test_the_filters_are_two_rows_of_three(tmp_path):
+    root = _root(tmp_path)
+    _journal(root, _buy(), _sell())
+    at = _page(root)
+    rows = [_row_layout(at, key) for key in (jui.FILTER_START_KEY, jui.FILTER_KIND_KEY)]
+    assert [[keys for keys, _ in row] for row in rows] == [
+        [[jui.FILTER_START_KEY], [jui.FILTER_END_KEY], [jui.FILTER_SYMBOL_KEY]],
+        [[jui.FILTER_KIND_KEY], [jui.FILTER_SOURCE_KEY], [jui.FILTER_REASON_KEY]]], rows
+    for row in rows:
+        assert min(_pixels(row, 564)) >= 145, f"窄窗口里日期显示不全: {_pixels(row, 564)}"
 
 
 def test_an_empty_form_carries_no_standing_explanation(tmp_path):
@@ -3302,14 +3546,6 @@ def test_other_records_form_is_laid_out_like_the_main_one(tmp_path):
     box = next(e for e in at.expander if e.label.startswith("其他记录"))
     kind = at.button_group(key=jui.OTHER_KIND_KEY)
     assert kind.options == ["股数调整", "现金分红"] and kind.value == "adjust" and kind.proto.required
-    layout = _row_layout(at, jui.OTHER_SYMBOL_KEY)
-    assert [keys for keys, _ in layout] == [[jui.OTHER_SYMBOL_KEY], [jui.OTHER_DATE_KEY],
-                                            [jui.OTHER_SHARES_KEY], [jui.OTHER_AMOUNT_KEY]], layout
-    assert len({weight for _, weight in layout}) == 1, layout
-    assert [keys for keys, _ in _row_layout(at, jui.OTHER_REASON_KEY)] == [
-        [jui.OTHER_REASON_KEY], [jui.OTHER_SOURCE_KEY, jui.OTHER_SUBMIT_KEY]]
-    assert [keys for keys, _ in _row_layout(at, jui.OTHER_SOURCE_KEY)] == [
-        [jui.OTHER_SOURCE_KEY], [jui.OTHER_SUBMIT_KEY]]
     assert at.button(key=jui.OTHER_SUBMIT_KEY).label == "记这一条"
     assert sits_on_the_right(at, jui.OTHER_SUBMIT_KEY)
     assert not [e for e in _walk(box) if getattr(e, "type", "") == "caption"], "折叠区里又有常驻的灰字了"
@@ -3336,15 +3572,9 @@ def test_the_actions_under_the_table_are_one_row_ending_with_save(tmp_path):
     root = _root(tmp_path)
     _journal(root, _buy(), _sell())
     at = _page(root)
-    row = [jui.RESTORE_CONFIRM_KEY, jui.RESTORE_KEY, jui.CSV_KEY, jui.XLSX_KEY, jui.SAVE_KEY]
+    row = [jui.RESTORE_KEY, jui.CSV_KEY, jui.XLSX_KEY, jui.SAVE_KEY]
     assert [k for k in _page_order(at) if k in row] == row
-    groups = [element_path(at, key)[-1] for key in row]
-    assert groups[0] is groups[1] and groups[2] is groups[3] is groups[4], "分组不对"
-    assert groups[0] is not groups[2]
-    for group in (groups[0], groups[2]):
-        assert group.proto.width_config.use_content, "组要随内容宽，否则它自己就占满一行"
-    outers = {id(element_path(at, key)[-2]) for key in row}
-    assert len(outers) == 1, "两组应在同一个横向容器里"
+    assert len({id(element_path(at, key)[-1]) for key in row}) == 1, "四个按钮应在同一行"
     editor = at.get("dataframe")[_log_table_index(at)]
     order = [e for e in _walk(at.main)]
     assert order.index(editor) < order.index(at.button(key=jui.SAVE_KEY)), "这一行在表格下面"
@@ -3353,7 +3583,7 @@ def test_the_actions_under_the_table_are_one_row_ending_with_save(tmp_path):
 def test_the_pending_note_appears_below_the_actions_and_moves_no_button(tmp_path):
     root = _root(tmp_path)
     _journal(root, _buy(), _sell())
-    row = [jui.RESTORE_CONFIRM_KEY, jui.RESTORE_KEY, jui.CSV_KEY, jui.XLSX_KEY, jui.SAVE_KEY]
+    row = [jui.RESTORE_KEY, jui.CSV_KEY, jui.XLSX_KEY, jui.SAVE_KEY]
     at = _page(root)
     quiet = {key: element_slot(at, key) for key in row}
 
@@ -3363,7 +3593,7 @@ def test_the_pending_note_appears_below_the_actions_and_moves_no_button(tmp_path
     assert len(notes) == 1, [c.value for c in at.main.caption]
     assert {key: element_slot(at, key) for key in row} == quiet, "提醒一出现，按钮挪了位置"
     order = [e for e in _walk(at.main)]
-    holder = element_path(at, jui.SAVE_KEY)[-2]
+    holder = element_path(at, jui.SAVE_KEY)[-1]
     assert order.index(holder) < order.index(notes[0]), "提醒要在按钮那一行下面"
     box = path_to_element(at, notes[0])[-1].proto.flex_container
     assert box.direction == box.Direction.HORIZONTAL and box.justify == box.Justify.JUSTIFY_END

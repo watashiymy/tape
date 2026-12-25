@@ -62,7 +62,9 @@ FILTER_REASON_KEY = "journal_filter_reason"
 
 SAVE_KEY = "journal_save"
 RESTORE_KEY = "journal_restore"
-RESTORE_CONFIRM_KEY = "journal_restore_confirm"
+RESTORE_ASK_KEY = "journal_restore_ask"
+RESTORE_OK_KEY = "journal_restore_ok"
+RESTORE_CANCEL_KEY = "journal_restore_cancel"
 CSV_KEY = "journal_export_csv"
 XLSX_KEY = "journal_export_xlsx"
 FILTER_CLEAR_KEY = "journal_filter_clear"
@@ -396,13 +398,32 @@ def apply_pending_clear() -> None:
         st.session_state.update(_OTHER_FORM_BLANK)
 
 
-def restore_backup(*, path: str | Path) -> None:
-    st.session_state[RESTORE_CONFIRM_KEY] = False
+@dataclass(frozen=True)
+class RestorePlan:
+    """恢复上一版之后，现在的记录会变成什么样。"""
+    back: list[dict]  # 会回来的
+    gone: list[dict]  # 会消失的
+    reverted: list[tuple[dict, list[str]]]  # 会改回去的：上一版里的那一条，和改回哪几项
+
+
+def restore_plan(trades: pd.DataFrame, path: str | Path) -> RestorePlan:
+    """上一版读不出来时，抛 store.load_trades 的那个 RuntimeError。"""
+    before, now = ({str(row["trade_id"]): row for row in df.to_dict("records")}
+                   for df in (store.load_trades(store.backup_path(path)), trades))
+    changed = [(row, [LOG_LABELS[c] for c in schema.COLUMNS if not _same_cell(c, row[c], now[i][c])])
+               for i, row in before.items() if i in now]
+    return RestorePlan(back=[row for i, row in before.items() if i not in now],
+                       gone=[row for i, row in now.items() if i not in before],
+                       reverted=[(row, columns) for row, columns in changed if columns])
+
+
+def restore_backup(*, path: str | Path) -> bool:
+    """记录换没换。只恢复了一半时也算换了。"""
     try:
         n = store.restore_backup(path)
     except FileNotFoundError as e:
         flash("error", str(e))
-        return
+        return False
     # RestoreHalfDone 也是 RuntimeError，必须排在下面那个 except 前面：这时记录已经换成了上一版，不能说「未被修改」。
     except store.RestoreHalfDone as e:
         why = e.__cause__ or e
@@ -414,11 +435,12 @@ def restore_backup(*, path: str | Path) -> None:
                        f"2. 先把文件夹里现有的 `{bak}` 删掉——它现在和记录一模一样，删了不丢东西；\n"
                        f"3. 再把 `{kept}` 改名为 `{bak}`；\n"
                        f"4. 回到这里点「恢复上一版」。")
-        return
+        return True
     except (OSError, ValueError, RuntimeError) as e:
         flash("error", f"恢复失败（{type(e).__name__}: {e}），记录未被修改。")
-        return
+        return False
     flash("ok", f"已恢复上一版（{n} 条记录）。刚才那版成了备份，再点一次可以换回。")
+    return True
 
 
 def editor_frame(filtered: pd.DataFrame) -> pd.DataFrame:
@@ -437,7 +459,13 @@ def on_delete_click(ids: Sequence[str], key: str) -> None:
     """ids 必须是画表那一轮的记录号：表里是筛选后的行，重新读文件再按行号查会认到另一条。"""
     picked = clicked_id(ids, st.session_state.get(key))
     if picked is not None:
+        forget_asked()
         st.session_state[DELETE_ASK_KEY] = [picked]
+
+
+def ask_restore() -> None:
+    forget_asked()
+    st.session_state[RESTORE_ASK_KEY] = True
 
 
 def clicked_id(ids: Sequence[str], click: Mapping | None) -> str | None:
@@ -454,9 +482,16 @@ def pending_delete() -> list[str]:
     return list(st.session_state.get(DELETE_ASK_KEY) or [])
 
 
-def forget_delete() -> None:
-    """回答、关掉、或者这一轮开不了确认框时都要调它，否则挂着的请求以后会自己弹出确认框。"""
-    st.session_state.pop(DELETE_ASK_KEY, None)
+def pending_restore() -> bool:
+    return bool(st.session_state.get(RESTORE_ASK_KEY))
+
+
+def forget_asked() -> None:
+    """回答、关掉、或者这一轮开不了确认框时都要调它，否则挂着的请求以后会自己弹出确认框。
+    提新的请求之前也要调：一轮只许开一个框，同时挂着两个，streamlit 会报错。
+    """
+    for key in (DELETE_ASK_KEY, RESTORE_ASK_KEY):
+        st.session_state.pop(key, None)
 
 
 def describe_trade(row: Mapping) -> str:

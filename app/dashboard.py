@@ -83,6 +83,6 @@ ui.bind_pages({"home": HOME_PAGE, **GUIDE_PAGE_OBJS, "journal": ENTRY_PAGE,
 journal_ui.jump_if_requested(ENTRY_PAGE)
 chart_link.jump_if_requested(KLINE_PAGE)
 if nav is not ENTRY_PAGE:
-    # 「记账」页的删除确认框还挂着就切到别的页时，要在这里撤掉，否则回来时它会自己弹出来。
-    journal_ui.forget_delete()
+    # 「记账」页的确认框还挂着就切到别的页时，要在这里撤掉，否则回来时它会自己弹出来。
+    journal_ui.forget_asked()
 nav.run()

@@ -558,6 +558,18 @@ def test_the_delete_confirmation_copy_is_short_and_plain():
             assert banned not in text, f"确认框里的话是给使用者看的，不该有「{banned}」: {text}"
 
 
+def test_the_restore_confirmation_copy_is_short_and_plain():
+    texts = [guide.JOURNAL_RESTORE_ASK, guide.JOURNAL_RESTORE_BACK, guide.JOURNAL_RESTORE_GONE,
+             guide.JOURNAL_RESTORE_REVERTED, guide.JOURNAL_RESTORE_COLUMNS, guide.JOURNAL_RESTORE_LOSES,
+             guide.JOURNAL_RESTORE_UNDO, guide.JOURNAL_RESTORE_SAME, guide.JOURNAL_RESTORE_UNREADABLE]
+    assert guide.JOURNAL_RESTORE_ASK.endswith("？")
+    assert "还没保存" in guide.JOURNAL_RESTORE_LOSES and "就没有了" in guide.JOURNAL_RESTORE_LOSES
+    assert "再点一次" in guide.JOURNAL_RESTORE_UNDO and "「恢复上一版」" in guide.JOURNAL_RESTORE_UNDO
+    for text in texts:
+        for banned in ("备份", ".bak", "trade_id", "记录号", "落盘", "写盘", "覆盖"):
+            assert banned not in text, f"确认框里的话是给使用者看的，不该有「{banned}」: {text}"
+
+
 def test_the_save_button_no_longer_claims_to_delete():
     text = guide.JOURNAL_EDIT_HINT
     assert "删除" not in text and "勾" not in text, text
