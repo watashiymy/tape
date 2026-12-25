@@ -111,6 +111,13 @@ CSS = f"""@import url("{FONT_IMPORT}");
 .qd-section-pill {{
   margin-left: 0.5rem;
 }}
+.qd-pager {{
+  font-family: var(--qd-sans);
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--qd-muted);
+}}
 .qd-metric {{
   border-left: 2px solid var(--qd-hairline);
   padding: 0.1rem 0 0.1rem 0.6rem;
@@ -626,6 +633,10 @@ def section(title: str, pill_html: str = "", *, help: str = "", help_align: str 
     dot = help_dot(help, align=help_align, wide=help_wide) if help else ""
     right = f'<span class="qd-section-pill">{pill_html}</span>' if pill_html else ""
     return f'<div class="qd-section">{_esc(title)}{dot}{right}</div>'
+
+
+def pager(at: int, total: int) -> str:
+    return f'<div class="qd-pager">{at} / {total}</div>'
 
 
 def metric(label: str, value: str, color: str | None = None, *, subs: tuple[str, ...] = ()) -> str:

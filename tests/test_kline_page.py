@@ -5,11 +5,13 @@ import pandas as pd
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from quant.config import Costs, StampTaxRule
+from quant.config import Costs, StampTaxRule, load_settings
 from quant.data.cache import BarCache
+from quant.data.symbols import save_symbols
 from quant.journal import schema, store
 from quant.report import palette
-from tests.conftest import app_module, copy_app, goto_page, make_bars
+from tests.conftest import (app_module, click_row_button, copy_app, element_path, goto_page,
+                            make_bars, sits_on_the_right)
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = "个股K线"
@@ -138,7 +140,7 @@ def test_the_url_picks_the_stock_and_a_later_choice_wins_over_it(tmp_path):
     assert _picked(at) == "000333"
     at = at.selectbox(key="kline_symbol").set_value("600036").run()
     assert _picked(at) == "600036"
-    at = at.radio(key="kline_freq").set_value("W").run()
+    at = at.button_group(key="kline_freq").set_value("W").run()
     assert _picked(at) == "600036", "刚选的票被旧网址盖回去了"
     at.query_params["symbol"] = "000333"
     assert _picked(at.run()) == "000333", "网址换了票，页面没跟着换"
@@ -263,3 +265,122 @@ def test_an_unreadable_ledger_costs_the_marks_not_the_chart(tmp_path):
     at = _open(tmp_path)
     assert _traces(at)[0]["type"] == "candlestick"
     assert not [t for t in _traces(at) if t["name"].startswith("你的")]
+
+
+def _listing(root: Path, *symbols: str) -> None:
+    (root / "data").mkdir(exist_ok=True)
+    save_symbols(pd.DataFrame({"symbol": symbols, "name": ["某股"] * len(symbols)}), LAST.date(),
+                 root / "data" / "symbols.parquet")
+
+
+def _pager(at: AppTest) -> str:
+    [text] = [e.proto.body for e in at.get("html") if "qd-pager" in e.proto.body[:30]] or [""]
+    return text.removeprefix('<div class="qd-pager">').removesuffix("</div>")
+
+
+def _from_scan(root: Path, row: int = 0) -> AppTest:
+    day = f"{LAST:%Y-%m-%d}"
+    _scan(root, "".join(f"{day},{s},某股{s[-1]},{k},10,1,1.2e9,2\n" for s, k in (
+        ("000333", "donchian"), ("300001", "ma_cross"), ("600036", "ma_cross"), ("000651", "ma_cross"))))
+    at = click_row_button(_open(root, "信号"), "K线", row, "看图")
+    assert not at.exception, at.exception
+    return goto_page(at, PAGE)
+
+
+def _press(at: AppTest, key: str) -> AppTest:
+    at = at.button(key=key).click().run()
+    assert not at.exception, at.exception
+    return at
+
+
+def test_the_buttons_flip_through_the_table_you_came_from(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333", "600036", "000651")
+    at = _from_scan(tmp_path)
+    assert _picked(at) == "000333" and _pager(at) == "1 / 3", "没有行情的那只不算在内"
+    assert at.button(key="kline_prev").disabled
+    assert at.button(key="kline_next").proto.help == "「全市场扫描」里的 600036 某股6"
+    at = _press(at, "kline_next")
+    assert _picked(at) == "600036" and at.query_params["symbol"] in ("600036", ["600036"])
+    at = _press(at, "kline_next")
+    assert _pager(at) == "3 / 3" and at.button(key="kline_next").disabled
+    assert _picked(_press(at, "kline_prev")) == "600036"
+
+
+def test_opened_directly_the_buttons_flip_through_the_pool(tmp_path):
+    _config(tmp_path, universe=("600519", "000333", "600036"))
+    _bars(tmp_path, "600519", "000333", "600036", "000651")
+    at = _open(tmp_path, symbol="000333")
+    assert _pager(at) == "2 / 3"
+    assert at.button(key="kline_next").proto.help == "「信号池」里的 600036"
+    at = at.selectbox(key="kline_symbol").set_value("000651").run()
+    assert not _pager(at) and "kline_next" not in {b.key for b in at.button}, "不在任何一张表里就没得翻"
+
+
+def test_the_flip_buttons_stay_put_when_a_backtested_stock_comes_up(tmp_path):
+    _config(tmp_path, universe=("600519", "000333"))
+    _bars(tmp_path, "600519", "000333")
+    _run(tmp_path, "ma_cross_20260817_121152", "000333")
+    at = _open(tmp_path, symbol="000333")
+    at = at.selectbox(key="kline_run").select_index(0).run()
+    order = [e.proto.body for e in at.main.get("html")]
+    pager = next(i for i, b in enumerate(order) if "qd-pager" in b[:30])
+    cards = next(i for i, b in enumerate(order) if "成交笔数" in b)
+    assert pager < cards, "四张小卡片排在翻页按钮上面，翻到没回测过的票时按钮会挪位置"
+
+
+def test_the_buttons_on_this_page_sit_on_the_right(tmp_path):
+    _config(tmp_path, universe=("600519", "000333"))
+    _bars(tmp_path, "600519", "000333")
+    at = _open(tmp_path)
+    for key in ("kline_add", "kline_record", "kline_prev", "kline_next"):
+        assert sits_on_the_right(at, key), key
+
+
+def test_a_stock_can_be_added_to_the_pool_from_its_chart(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333")
+    _listing(tmp_path, "600519", "000333")
+    at = _open(tmp_path, symbol="000333")
+    add = at.button(key="kline_add")
+    assert add.label == "加入信号池" and not add.disabled
+    at = _press(at, "kline_add")
+    assert load_settings(tmp_path / "config" / "settings.yaml").universe == ("600519", "000333")
+    assert "已加入 000333" in at.toast[0].value
+    assert at.button(key="kline_add").label == "已在信号池" and at.button(key="kline_add").disabled
+
+
+@pytest.mark.parametrize("listed, says", [(("600519",), "不在扫描池内"), ((), "没有可选标的的清单")])
+def test_a_stock_that_cannot_be_checked_is_not_added(tmp_path, listed, says):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333")
+    if listed:
+        _listing(tmp_path, *listed)
+    at = _press(_open(tmp_path, symbol="000333"), "kline_add")
+    assert says in at.error[0].value, at.error[0].value
+    assert load_settings(tmp_path / "config" / "settings.yaml").universe == ("600519",)
+
+
+def _entry(at: AppTest) -> dict:
+    at = goto_page(_press(at, "kline_record"), "记账")
+    assert not at.exception, at.exception
+    jui = app_module("journal_ui")
+    return {"symbol": at.text_input(key=jui.SYMBOL_KEY).value,
+            "kind": at.button_group(key=jui.KIND_KEY).value,
+            "source": at.selectbox(key=jui.SOURCE_KEY).value,
+            "note": "".join(c.value for c in at.main.caption if "预填" in c.value)}
+
+
+def test_recording_from_the_chart_fills_in_the_code(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333")
+    assert _entry(_open(tmp_path, symbol="000333")) == {
+        "symbol": "000333", "kind": "buy", "source": "discretionary", "note": ""}
+
+
+def test_recording_a_scanned_stock_from_its_chart_keeps_the_strategy_that_reported_it(tmp_path):
+    _config(tmp_path)
+    _bars(tmp_path, "600519", "000333", "600036", "000651")
+    entry = _entry(_press(_from_scan(tmp_path), "kline_next"))
+    assert (entry["symbol"], entry["source"]) == ("600036", "ma_cross"), entry
+    assert f"{LAST:%Y-%m-%d}" in entry["note"], "没说是按哪条信号填的"

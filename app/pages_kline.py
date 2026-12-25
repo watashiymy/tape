@@ -18,6 +18,7 @@ from quant.backtest.portfolio import Trade
 from quant.config import load_settings
 from quant.data.cache import BarCache
 from quant.data.pipeline import last_close, prepare_bars
+from quant.data.symbols import load_symbols
 from quant.journal import pnl, schema, stops, store
 from quant.report import charts, fmt, palette
 from quant.signal import scan_meta
@@ -26,12 +27,19 @@ from quant.strategy import build_strategies, strategy_label
 SYMBOL_KEY = "kline_symbol"
 ASKED_KEY = "kline_symbol_asked"
 RUN_KEY = "kline_run"
+FREQ_KEY = "kline_freq"
+SPAN_KEY = "kline_span"
+PREV_KEY = "kline_prev"
+NEXT_KEY = "kline_next"
+ADD_KEY = "kline_add"
+RECORD_KEY = "kline_record"
 
 _CODE = re.compile(r"\d{6}")
 
 
 def page_kline() -> None:
     ui.page_head("个股K线")
+    pool.show_flash()
     symbols = _cached_symbols(ui.CACHE_DIR)
     if not symbols:
         st.info(guide.EMPTY_STATES["kline"])
@@ -45,11 +53,15 @@ def page_kline() -> None:
         return
     with overlay:
         run = _pick_run(sym)
-    with st.container(horizontal=True, gap="medium"):
-        freq = st.radio("周期", list(charts.KLINE_FREQS), horizontal=True, key="kline_freq",
-                        width="content", format_func=lambda k: charts.KLINE_FREQS[k][0])
-        span = st.radio("显示最近", list(charts.KLINE_SPANS), horizontal=True, key="kline_span",
-                        width="content", format_func=lambda k: charts.KLINE_SPANS[k][0])
+    with _row_ending_right():
+        with st.container(horizontal=True):
+            freq = _switch("周期", charts.KLINE_FREQS, FREQ_KEY)
+            span = _switch("显示最近", charts.KLINE_SPANS, SPAN_KEY)
+        with st.container(horizontal=True, width="content"):
+            _pool_button(sym)
+            st.button(guide.KLINE_RECORD, key=RECORD_KEY, icon=":material/edit_note:",
+                      help=guide.KLINE_RECORD_HELP, on_click=journal_ui.request_entry,
+                      args=(_prefill(sym, names),))
     try:
         raw = BarCache(ui.CACHE_DIR).load(sym)
     except RuntimeError as e:
@@ -59,11 +71,14 @@ def page_kline() -> None:
     if df is None or df.empty:
         st.error(guide.KLINE_NO_BARS.format(name=fmt.symbol_label(sym, names.get(sym))))
         return
-    trades = _run_trades(run, sym) if run else []
     updated = raw.index.max()
-    st.html(theme.section(fmt.symbol_label(sym, names.get(sym)),
-                          theme.pill(guide.KLINE_ASOF.format(day=f"{updated:%Y-%m-%d}"), "idle"),
-                          help=guide.KLINE_CHART_HELP, help_wide=True))
+    with _row_ending_right():
+        st.html(theme.section(fmt.symbol_label(sym, names.get(sym)),
+                              theme.pill(guide.KLINE_ASOF.format(day=f"{updated:%Y-%m-%d}"), "idle"),
+                              help=guide.KLINE_CHART_HELP, help_wide=True))
+        _flipper(sym, symbols, names)
+    # 回测的四张小卡片排在翻页按钮下面：只有回测过的票才有，排在上面的话翻着翻着按钮会挪位置。
+    trades = _run_trades(run, sym) if run else []
     records = _records(sym)
     position = next((p for p in pnl.compute_pnl(records).positions if p.shares > 0), None)
     stop = stops.check(position, raw) if position else None
@@ -73,6 +88,81 @@ def page_kline() -> None:
                              signals=_signal_marks(sym), own=_own_trades(records),
                              levels=_holding_levels(position, stop), volume=True, show_title=False)
     kline_view.render(fig, config=charts.KLINE_CONFIG, bg=palette.SURFACE)
+
+
+def _row_ending_right():
+    return st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="bottom")
+
+
+def _switch(label: str, options: dict[str, tuple], key: str) -> str:
+    return st.segmented_control(label, list(options), format_func=lambda k: options[k][0],
+                                default=next(iter(options)), required=True, key=key,
+                                label_visibility="collapsed", persist_state="session")
+
+
+def _prefill(sym: str, names: dict[str, str]) -> dict:
+    """从信号表点过来的，与那张表里的「记一笔」填得一样。"""
+    return dict(chart_link.clicked().prefills.get(sym)
+                or {"symbol": sym, "name": names.get(sym, ""), "why": journal_ui.FROM_CHART})
+
+
+def _pool_button(sym: str) -> None:
+    try:
+        inside = sym in pool.current(ui.CONFIG_PATH)
+    except pool.CONFIG_ERRORS:
+        return
+    st.button(guide.KLINE_IN_POOL if inside else guide.KLINE_ADD, key=ADD_KEY,
+              icon=":material/check:" if inside else ":material/add:", disabled=inside,
+              help=guide.POOL_ADD_HELP, on_click=_add_to_pool, args=(sym,))
+
+
+def _add_to_pool(sym: str) -> None:
+    try:
+        local = load_symbols(ui.SYMBOLS_PATH)
+        if local is None:
+            pool.flash("error", guide.POOL_NO_LISTING.format(symbol=sym))
+            return
+        pool.flash("ok", pool.add(sym, config_path=ui.CONFIG_PATH, allowed=set(local[0]["symbol"])))
+    except pool.WRITE_ERRORS as e:
+        pool.flash("error", f"加入 {sym} 失败：{e}")
+
+
+def _flipper(sym: str, symbols: list[str], names: dict[str, str]) -> None:
+    title, listed = _flip_list(sym, symbols)
+    if not listed:
+        return
+    at = listed.index(sym)
+
+    def button(label: str, key: str, target: int) -> None:
+        there = 0 <= target < len(listed)
+        tip = fmt.symbol_label(listed[target], names.get(listed[target])) if there else ""
+        st.button(label, key=key, disabled=not there, on_click=_flip_to,
+                  args=(listed[target],) if there else (),
+                  help=guide.KLINE_FLIP_HELP.format(list=title, name=tip) if there else None)
+
+    with st.container(horizontal=True, width="content", vertical_alignment="center"):
+        button(guide.KLINE_PREV, PREV_KEY, at - 1)
+        st.html(theme.pager(at + 1, len(listed)), width="content")
+        button(guide.KLINE_NEXT, NEXT_KEY, at + 1)
+
+
+def _flip_list(sym: str, symbols: list[str]) -> tuple[str, list[str]]:
+    """从哪张表点过来就翻哪张表，不在那张表里就翻信号池。"""
+    lists = [(chart_link.clicked().title, chart_link.clicked().symbols)]
+    try:
+        lists.append((guide.KLINE_LIST_POOL, pool.current(ui.CONFIG_PATH)))
+    except pool.CONFIG_ERRORS:
+        pass
+    have = set(symbols)
+    for title, listed in lists:
+        shown = [s for s in listed if s in have]
+        if sym in shown and len(shown) > 1:
+            return title, shown
+    return "", []
+
+
+def _flip_to(sym: str) -> None:
+    st.session_state[SYMBOL_KEY] = sym
 
 
 def _cached_symbols(cache_dir: Path) -> list[str]:

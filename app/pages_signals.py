@@ -21,10 +21,10 @@ def _row_actions(df: pd.DataFrame, names: dict[str, str], *, record_key: str,
     """df 要传文件里的原始值，不能传 for_display 之后的：方向和策略换成中文后，
     卖出会被预填成买入，来源会记成「其他」，都不报错。
     """
+    prefills = journal_ui.prefills(df, names)
     return {
-        chart_link.COLUMN: chart_link.column(tuple(df["symbol"]), chart_key),
-        journal_ui.RECORD_COLUMN: journal_ui.record_column(
-            journal_ui.prefills(df, names), record_key),
+        chart_link.COLUMN: chart_link.column(tuple(df["symbol"]), chart_key, prefills),
+        journal_ui.RECORD_COLUMN: journal_ui.record_column(prefills, record_key),
     }
 
 

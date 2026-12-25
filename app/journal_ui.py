@@ -75,6 +75,8 @@ PREFILLED_KEY = "journal_prefilled"
 JUMP_KEY = "journal_jump"
 CLEAR_KEY = "journal_clear_form"
 
+FROM_CHART = "chart"
+
 RECORD_COLUMN = "记账"
 RECORD_LABEL = "＋ 记一笔"
 SIGNAL_CLICK_KEY = "journal_signal_record_click"
@@ -184,7 +186,11 @@ def on_record(rows: Sequence[Mapping], click_key: str) -> None:
     row = int(click["row"])
     if not 0 <= row < len(rows):
         return
-    st.session_state[PREFILL_KEY] = dict(rows[row])
+    request_entry(rows[row])
+
+
+def request_entry(prefill: Mapping) -> None:
+    st.session_state[PREFILL_KEY] = dict(prefill)
     st.session_state[JUMP_KEY] = True
 
 
@@ -226,20 +232,23 @@ def apply_prefill(positions: Iterable[pnl.Position], load_calendar: Callable[[],
         return
     symbol, kind = str(prefill.get("symbol") or ""), prefill.get("kind") or "buy"
     source = prefill.get("source") or DEFAULT_SOURCE
+    st.session_state[SYMBOL_KEY] = symbol
+    st.session_state[KIND_KEY] = kind
+    st.session_state[SOURCE_KEY] = source
+    if name := str(prefill.get("name") or "").strip():
+        st.session_state[NAME_HINT_KEY] = {symbol: name}
+    st.session_state.pop(COST_SIG_KEY, None)
+    if prefill.get("why") == FROM_CHART:
+        st.session_state[DATE_KEY] = today
+        return
     signal_day = schema.parse_date(prefill.get("date"))
     fill_day = next_trading_day(signal_day, load_calendar()) if signal_day else None
     held = held_shares(positions, symbol) if kind == "sell" else None
     if held is not None and held <= 0:
         held = None
 
-    st.session_state[SYMBOL_KEY] = symbol
-    st.session_state[KIND_KEY] = kind
-    st.session_state[SOURCE_KEY] = source
     st.session_state[DATE_KEY] = fill_day if fill_day and fill_day <= today else None
     st.session_state[SHARES_KEY] = held
-    if name := str(prefill.get("name") or "").strip():
-        st.session_state[NAME_HINT_KEY] = {symbol: name}
-    st.session_state.pop(COST_SIG_KEY, None)
     st.session_state[PREFILLED_KEY] = Prefilled(symbol, kind, source, signal_day, fill_day, held)
 
 

@@ -320,16 +320,16 @@ def test_kline_page_offers_day_week_month_year(tmp_path):
     _cache_bars(tmp_path, "600519")
     at = _page(tmp_path, "个股K线")
     assert not at.exception, at.exception
-    radio = at.radio(key="kline_freq")
-    assert list(radio.options) == ["日K", "周K", "月K", "年K"]
-    assert radio.value == "D"
-    span = at.radio(key="kline_span")
+    freq = at.button_group(key="kline_freq")
+    assert list(freq.options) == ["日K", "周K", "月K", "年K"]
+    assert freq.value == "D"
+    span = at.button_group(key="kline_span")
     assert list(span.options) == ["120 根", "250 根", "500 根", "全部"]
     assert span.value == "120", "默认只画最近 120 根：一次画全部就是「太细太密」"
     assert len(_kline_components(at)) == 1
     at = span.set_value("all").run()
     assert not at.exception, at.exception
-    at = radio.set_value("W").run()
+    at = freq.set_value("W").run()
     assert not at.exception, at.exception
     spec = _kline_args(at)["spec"]
     candles = [tr for tr in spec["data"] if tr["type"] == "candlestick"][0]
