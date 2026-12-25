@@ -321,7 +321,7 @@ def test_the_result_of_the_overlaid_backtest_on_this_stock_is_written_out(tmp_pa
     _run(tmp_path, "ma_cross_20260816_121152", "600519")
     at = _overlay(_open(tmp_path), "ma_cross_20260817_121152")
     facts = _facts(at)
-    for text in ("买 1 笔，卖 1 笔", "已平仓盈亏", "189", palette.UP):
+    for text in ("买 1 笔，卖 1 笔", "已平仓盈亏", "188.80", palette.UP):
         assert text in facts, facts
     facts = _facts(_overlay(at, "ma_cross_20260816_121152"))
     assert "买 1 笔，卖 0 笔" in facts and f">{fmt.MISSING}<" in facts, "还没卖过，盈亏不能写成 0"

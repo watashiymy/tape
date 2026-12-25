@@ -209,7 +209,7 @@ def _run_trades(run: Path, sym: str) -> pd.DataFrame | None:
 def _run_facts(rows: pd.DataFrame) -> list[theme.Fact]:
     s = fmt.symbol_trade_summary(rows)
     return [(guide.KLINE_RUN_TRADES, guide.KLINE_RUN_COUNTS.format(buy=s["n_buy"], sell=s["n_sell"]), None),
-            (guide.KLINE_RUN_PNL, fmt.fmt_amount(s["pnl"]), fmt.signed_color(s["pnl"]))]
+            (guide.KLINE_RUN_PNL, fmt.fmt_amount(s["pnl"], decimals=2), fmt.signed_color(s["pnl"]))]
 
 
 def _holding_facts(stock: kline_panel.Stock) -> list[theme.Fact]:
