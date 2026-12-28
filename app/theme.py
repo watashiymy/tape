@@ -986,8 +986,12 @@ def _tip_inline(text: str) -> str:
     return _BOLD.sub(r"<b>\1</b>", text)
 
 
+_CURLY_QUOTES = "\u201c\u201d\u2018\u2019"
+
+
 def _is_wide(ch: str) -> bool:
-    return bool(ch) and unicodedata.east_asian_width(ch) in ("W", "F")
+    # 弯引号在 Unicode 里算宽度不定，不在 W、F 里：不单列出来，引号挨着换行的地方会多出一个空格。
+    return bool(ch) and (ch in _CURLY_QUOTES or unicodedata.east_asian_width(ch) in ("W", "F"))
 
 
 def _tip_lines(lines: list[str]) -> str:
