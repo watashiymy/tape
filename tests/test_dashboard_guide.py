@@ -42,7 +42,7 @@ def _page(tmp_path: Path, page: str = GUIDE) -> AppTest:
 
 
 def _htmls(at: AppTest) -> list[str]:
-    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让「页面上有某个类」的断言永远成立。"""
+    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让“页面上有某个类”的断言永远成立。"""
     return [b for e in at.get("html")
             if not (b := e.proto.body).lstrip().startswith("<style>")]
 
@@ -131,7 +131,7 @@ def test_every_section_body_is_on_some_guide_page(tmp_path):
         blob += _markdowns(at) + "\n" + " ".join(w.value for w in at.main.warning) + "\n"
     for sec in guide.SECTIONS:
         head = sec.body.strip().splitlines()[0]
-        assert head in blob, f"「{sec.title}」的正文在三页里都没渲染出来: {head!r}"
+        assert head in blob, f"“{sec.title}”的正文在三页里都没渲染出来: {head!r}"
 
 
 @pytest.mark.parametrize("key", [p.key for p in guide.GUIDE_PAGES])
@@ -142,7 +142,7 @@ def test_chinese_sentences_on_the_manual_pages_have_no_line_breaks(tmp_path, key
     assert len(shown) == len(sections)
     for text, sec in zip(shown, sections):
         assert not re.search(r"[^\x00-\x7f]\**\n[> ]*\**[^\x00-\x7f]", text), text
-        assert not re.search(r"[，。；：、！？）」]\**\n[> ]*\**(?!\d+\. )\w", text), text
+        assert not re.search(r"[，。；：、！？）”]\**\n[> ]*\**(?!\d+\. )\w", text), text
         assert re.sub(r"[\s>]", "", text) == re.sub(r"[\s>]", "", sec.body), "只许去掉换行，不能丢字"
         for start in (r"- ", r"\|", r"\d+\. "):
             assert len(re.findall(rf"^{start}", text, re.M)) == len(re.findall(rf"^{start}", sec.body.strip(), re.M))
@@ -168,7 +168,7 @@ def test_the_closed_loop_diagram_is_rendered(tmp_path):
     flows = [h for h in _htmls(at) if 'class="qd-flow"' in h]
     assert len(flows) == 1, f"应有一张闭环图，实际 {len(flows)}"
     for step in guide.section("tasks").flow:
-        assert step in flows[0], f"闭环图缺一步「{step}」: {flows[0]}"
+        assert step in flows[0], f"闭环图缺一步“{step}”: {flows[0]}"
 
 
 def test_the_safety_block_is_a_warning_not_plain_text(tmp_path):
@@ -299,7 +299,7 @@ def test_no_param_widget_is_left_without_help(tmp_path):
 
 def _section_with_hint(at: AppTest, title: str) -> str:
     heads = [h for h in _htmls(at) if f'class="qd-section">{title}' in h]
-    assert len(heads) == 1, f"「{title}」小标题应恰有一个: {heads}"
+    assert len(heads) == 1, f"“{title}”小标题应恰有一个: {heads}"
     return heads[0]
 
 
@@ -339,13 +339,13 @@ def test_runs_overview_gets_a_short_help_line_above_it(tmp_path):
     at = _page(tmp_path, "回测报告")
     lines = [h for h in _htmls(at) if 'class="qd-help-line"' in h]
     assert lines == [theme.help_line("共 1 次回测", guide.TABLE_HINTS["runs"], wide=True)], lines
-    assert "不是「当时关着」" in guide.TABLE_HINTS["runs"] and "组号相同" in guide.TABLE_HINTS["runs"]
+    assert "不是“当时关着”" in guide.TABLE_HINTS["runs"] and "组号相同" in guide.TABLE_HINTS["runs"]
     assert guide.TABLE_HINTS["runs"] not in _hint_texts(at)
 
 
 @pytest.mark.parametrize("page", ["信号", "回测报告", "个股K线", "信号池", "记账", "持仓与盈亏"])
 def test_no_table_hint_is_spelled_out_on_the_page_any_more(tmp_path, page):
-    # 没有回测的话，「回测报告」停在空态、一张表都不画，这条断言就是空跑。
+    # 没有回测的话，“回测报告”停在空态、一张表都不画，这条断言就是空跑。
     _run_dir(tmp_path)
     at = _page(tmp_path, page)
     assert not at.exception, at.exception
@@ -373,7 +373,7 @@ def test_empty_states_are_not_hardcoded_in_the_dashboard(tmp_path):
                 if isinstance(n, ast.Constant) and isinstance(n.value, str)]
     for phrase in ("暂无回测结果", "暂无信号记录", "暂无全市场扫描结果"):
         hits = [s for s in literals if phrase in s]
-        assert hits == [], f"空态文案「{phrase}」应下沉到 app/guide.py: {hits}"
+        assert hits == [], f"空态文案“{phrase}”应下沉到 app/guide.py: {hits}"
 
 
 def test_half_written_run_dir_still_gets_the_friendly_hint(tmp_path):

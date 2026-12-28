@@ -18,7 +18,7 @@ from tests.conftest import (action_button_keys, copy_app, goto_page, make_bars, 
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME, REPORT, SIGNALS, CONSOLE = "市场概览", "持仓与盈亏", "信号", "任务控制台"
-OWN_LINKS = ("持仓明细", "信号明细", "扫描明细", "去运行")  # 首页「我的持仓与信号」那几行自己的链接
+OWN_LINKS = ("持仓明细", "信号明细", "扫描明细", "去运行")  # 首页“我的持仓与信号”那几行自己的链接
 COSTS = Costs(commission_rate=0.00025, commission_min=5.0, slippage=0.001,
               stamp_tax=(StampTaxRule(rate=0.0005),))
 MIDEA, MOUTAI, CMB = ("000333", "美的集团"), ("600519", "贵州茅台"), ("600036", "招商银行")
@@ -171,7 +171,7 @@ def test_old_prices_are_called_old_instead_of_passing_as_checked(root):
     [notice] = _notices(at)
     assert (f"持仓的价格只更新到 {fmt.cn_month_day(_weekday(20))}，之后有没有跌破计划止损价还没核对。"
             in notice), notice
-    assert "点右上角的「更新」补上。" in notice, notice
+    assert "点右上角的“更新”补上。" in notice, notice
     assert "signals" not in {page for label, page in _links(at).items() if label not in OWN_LINKS}, _links(at)
     assert _buttons(at) == []
 

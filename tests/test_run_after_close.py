@@ -149,7 +149,7 @@ def _occupy(root: Path, seconds: float) -> None:
 def test_it_waits_for_the_job_that_is_already_running(root, notes, capsys):
     _occupy(root, 0.6)
     assert _run(root).status == process.SUCCESS
-    assert "「回测」正在运行，等它结束" in capsys.readouterr().out
+    assert "“回测”正在运行，等它结束" in capsys.readouterr().out
     assert len(_ran(root)) == 3
 
 
@@ -162,7 +162,7 @@ def test_it_gives_up_waiting_and_says_why(root, notes, monkeypatch):
         process.stop(process.read_state("backtest", root / "output" / "runs"), root / "output" / "runs")
     assert done.status == process.FAILED and _ran(root) == []
     assert len(notes) == 1
-    assert notes[0][1].startswith("信号跟踪、全市场扫描和收盘数据没跑成：「回测」一直在运行"), notes
+    assert notes[0][1].startswith("信号跟踪、全市场扫描和收盘数据没跑成：“回测”一直在运行"), notes
 
 
 def test_one_job_failing_does_not_stop_the_others(root, notes):

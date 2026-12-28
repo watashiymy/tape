@@ -18,7 +18,7 @@ APP_FILES = sorted(APP_DIR.glob("*.py"))
 
 def copy_app(tmp_path: Path) -> Path:
     """dashboard.py 的 ROOT 由 __file__ 推出，复制后产物全落在 tmp_path；直接跑仓库那份会读到、甚至停掉真任务。
-    任务脚本仍是仓库里的绝对路径：点「开始」的测试要先替换 process.start，否则会真的跑起来。
+    任务脚本仍是仓库里的绝对路径：点“开始”的测试要先替换 process.start，否则会真的跑起来。
     """
     app_dir = tmp_path / "app"
     shutil.copytree(APP_DIR, app_dir, dirs_exist_ok=True,
@@ -216,7 +216,7 @@ def select_in_table(at: AppTest, *, rows=(), columns=(), cells=(), dataframe: in
 def edit_table(at: AppTest, edits: dict[int, dict], *, dataframe: int = 0,
                click: str | None = None) -> AppTest:
     """AppTest 不认识 data_editor，下一次 run() 不会带上它的状态：要按的按钮必须用 click 在同一次注入里按，
-    否则编辑会丢，而「文件没变」这类断言照样通过。
+    否则编辑会丢，而“文件没变”这类断言照样通过。
     """
     element = at.get("dataframe")[dataframe]
     assert element.proto.id, \
@@ -301,7 +301,7 @@ def no_real_schedule(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def offline_market(request, monkeypatch):
-    """每个 AppTest 都会先渲染落地页「市场概览」，所以离线取数和冻结时钟对全部面板测试生效，不只是首页的。"""
+    """每个 AppTest 都会先渲染落地页“市场概览”，所以离线取数和冻结时钟对全部面板测试生效，不只是首页的。"""
     from quant import market
     from quant.market import live
     import requests.adapters

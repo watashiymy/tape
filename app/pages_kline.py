@@ -65,7 +65,7 @@ def page_kline() -> None:
 
     rules = kline_panel.rules()
     _follow(stock, rules)
-    # 四个直接排在一行里，不要再分组：1024 宽放不下时，正好折成「策略、回测」「周期、复权」两行。
+    # 四个直接排在一行里，不要再分组：1024 宽放不下时，正好折成“策略、回测”“周期、复权”两行。
     with st.container(horizontal=True, vertical_alignment="center"):
         strategy = _switch("策略", {k: strategy_label(k) for k in rules}, STRATEGY_KEY) if rules else ""
         run = _pick_run(sym, strategy)
@@ -135,7 +135,7 @@ def _follow(stock: kline_panel.Stock, rules: dict[str, kline_panel.Rule]) -> Non
 
 
 def _prefill(sym: str, names: dict[str, str]) -> dict:
-    """从「信号」页过来的，与那里的「记一笔」填得一样。"""
+    """从“信号”页过来的，与那里的“记一笔”填得一样。"""
     return dict(chart_link.clicked().prefills.get(sym)
                 or {"symbol": sym, "name": names.get(sym, ""), "why": journal_ui.FROM_CHART})
 
@@ -171,7 +171,7 @@ def _show(sym: str) -> None:
 
 def _pick_run(sym: str, strategy: str) -> Path | None:
     every = ui.list_runs()
-    # 标题要拿全部回测一起算：只算列出来的，组号会和「回测报告」页对不上。
+    # 标题要拿全部回测一起算：只算列出来的，组号会和“回测报告”页对不上。
     titles = {r.name: title for r, title in ui.run_titles(every).items()}
     runs = {r.name: r for r in every if sym in ui.run_symbols(r)
             and strategy in ("", kline_panel.strategy_of_run(r.name))}

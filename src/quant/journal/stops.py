@@ -35,7 +35,7 @@ def check(position: Position, bars: pd.DataFrame | None) -> StopCheck | None:
 
 
 def situation(position: Position, bars: pd.DataFrame | None) -> dict[str, dict]:
-    """「知道了」记下的就是它。每一笔都要记，没填止损的也要：多出一笔就是又买了。"""
+    """“知道了”记下的就是它。每一笔都要记，没填止损的也要：多出一笔就是又买了。"""
     return {"stops": {lot.trade_id: lot.stop_plan for lot in position.lots},
             "since": {lot.trade_id: c.since.isoformat() for lot, c in _checks(position, bars) if c.since}}
 

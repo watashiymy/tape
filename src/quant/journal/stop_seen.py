@@ -1,4 +1,4 @@
-"""「知道了」：哪些跌破提醒已经看过。存的是 stops.situation，每只票只留最近一次。"""
+"""“知道了”：哪些跌破提醒已经看过。存的是 stops.situation，每只票只留最近一次。"""
 from __future__ import annotations
 
 import json

@@ -103,7 +103,7 @@ def test_t_plus_1_guard():
                 entry_date=pd.Timestamp("2024-01-03"), cost_basis=1000.0,
                 last_close=10.0, last_factor=1.0)
     trades, skipped = [], []
-    # 目标仓位隔日才生效，run() 走不到「当天买当天卖」，只能直接调私有方法。
+    # 目标仓位隔日才生效，run() 走不到“当天买当天卖”，只能直接调私有方法。
     bt._try_sell(slot, df.loc[pd.Timestamp("2024-01-03")], pd.Timestamp("2024-01-03"), trades, skipped)
     assert trades == [] and any("T+1" in r[2] for r in skipped)
 
@@ -208,7 +208,7 @@ def test_one_word_limit_down_blocks_sell_then_fills_next_day():
     df = _df([
         dict(date="2024-01-02", open=10.0, high=10.1, low=9.9, close=10.0, volume=1e6, amount=1e7),
         dict(date="2024-01-03", open=10.0, high=10.2, low=9.9, close=10.0, volume=1e6, amount=1e7),
-        # 只跌 5%，够不到 −9.5% 的阈值，要靠「一字板」那条判据才认得出。
+        # 只跌 5%，够不到 −9.5% 的阈值，要靠“一字板”那条判据才认得出。
         dict(date="2024-01-04", open=9.5, high=9.5, low=9.5, close=9.5, volume=1e3, amount=1e4),
         dict(date="2024-01-05", open=9.5, high=9.7, low=9.4, close=9.6, volume=1e6, amount=1e7),
     ])

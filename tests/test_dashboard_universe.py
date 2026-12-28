@@ -35,7 +35,7 @@ pool = _load_pool()
 
 
 def _config(tmp_path: Path, universe=("600519", "000333", "601318")) -> Path:
-    """要用真实配置：手写的几行 YAML 没有注释和别的段，「只改 universe 块」就没有东西可比。"""
+    """要用真实配置：手写的几行 YAML 没有注释和别的段，“只改 universe 块”就没有东西可比。"""
     from quant.config_edit import replace_universe_block
     path = tmp_path / "config" / "settings.yaml"
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -412,7 +412,7 @@ def test_a_listing_older_than_a_week_still_works_and_offers_an_update(tmp_path, 
     assert (update.label, update.proto.icon) == ("更新清单", ":material/refresh:")
     assert update.proto.help == guide.POOL_REFRESH_HELP
     assert sits_on_the_right(at, pool.LOAD_BUTTON_KEY)
-    assert fake_provider.calls == 0, "没点「更新清单」就联网了"
+    assert fake_provider.calls == 0, "没点“更新清单”就联网了"
 
     at = _pick(at, "000333")
     at = at.button(key=pool.ADD_BUTTON_KEY).click().run()
@@ -584,7 +584,7 @@ def _break_the_write_check(monkeypatch) -> None:
         raise yaml.YAMLError("写下去的配置读回来是坏的")
 
     # 要换 config_edit 里的这个名字：换 quant.config.load_settings 对它无效，还会把读取一起弄坏，
-    # 测到的就成了「读不到配置」。
+    # 测到的就成了“读不到配置”。
     monkeypatch.setattr(config_edit, "load_settings", boom)
 
 
@@ -717,16 +717,16 @@ def test_the_reference_documents_how_to_use_the_signal_pool():
     assert "信号池" in REFERENCE, "参考手册没提到信号池页"
     heading = [ln for ln in REFERENCE.splitlines()
                if ln.startswith("###") and "信号池" in ln]
-    assert heading, "参考手册没有「信号池」这一节的标题"
+    assert heading, "参考手册没有“信号池”这一节的标题"
     for point in (
-        "「加入信号池」",
+        "“加入信号池”",
         "− 移除",
         guide_fact("pool_fetch"),
         "至少留 1 只",
         "逐字节",
         "回滚",
     ):
-        assert point in REFERENCE, f"参考手册的信号池一节没交代「{point}」"
+        assert point in REFERENCE, f"参考手册的信号池一节没交代“{point}”"
 
 
 def guide_fact(key: str) -> str:

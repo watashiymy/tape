@@ -104,7 +104,7 @@ def _pick(current: Block | None, key: str, store: LiveStore, snap: LiveSnapshot,
 
 
 def without_cross_day(snap: LiveSnapshot, today: date) -> LiveSnapshot:
-    """去掉跨交易日的兜底数据：本轮按「允许跨日」取，重判后却进入了不允许跨日的时段时用。"""
+    """去掉跨交易日的兜底数据：本轮按“允许跨日”取，重判后却进入了不允许跨日的时段时用。"""
     def keep(block: Block | None) -> Block | None:
         if block is not None and block.fallback and block.trade_date != today:
             return None

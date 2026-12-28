@@ -97,7 +97,7 @@ def validate_trade(row: Mapping, *, today: date, context: Context | None = None)
         issues.append(Issue(MISSING, "kind", f"缺少记录类型（{_KIND_CHOICES}）"))
     elif kind not in KINDS:
         issues.append(Issue(BAD_KIND, "kind",
-                            f"记录类型「{kind}」认不出来，要重新选一种（{_KIND_CHOICES}）"))
+                            f"记录类型“{kind}”认不出来，要重新选一种（{_KIND_CHOICES}）"))
 
     issues.extend(_check_date(row.get(DATE_COLUMN), today=today, ctx=ctx))
     issues.extend(_check_symbol(row.get("symbol"), ctx=ctx))
@@ -136,7 +136,7 @@ def _check_symbol(value, *, ctx: Context) -> list[Issue]:
     if not symbol:
         return [Issue(MISSING, "symbol", "缺少标的代码：不知道是哪只票的记录没有意义")]
     if len(symbol) != 6 or not symbol.isdigit():
-        return [Issue(SYMBOL_FORMAT, "symbol", f"代码「{symbol}」不是 6 位数字，请确认没打错")]
+        return [Issue(SYMBOL_FORMAT, "symbol", f"代码“{symbol}”不是 6 位数字，请确认没打错")]
     if ctx.names and symbol not in ctx.names:  # 空的表示本地还没有清单，没法核对
         return [Issue(SYMBOL_UNKNOWN, "symbol", f"{symbol} 不在全市场清单里（新股或已退市？）")]
     return []

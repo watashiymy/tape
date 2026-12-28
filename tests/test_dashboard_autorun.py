@@ -114,7 +114,7 @@ def test_a_run_that_is_still_going_is_not_called_cut_off(root, fake_launchd, cha
 def test_a_day_that_was_never_run_is_pointed_out_until_it_has_results(root, fake_launchd):
     _on(root, since=NOW - timedelta(days=3))
     text = _text(_open(root))
-    assert "9 月 17 日 18:30 没有自动跑" in text and "点右上角的「更新」补上" in text
+    assert "9 月 17 日 18:30 没有自动跑" in text and "点右上角的“更新”补上" in text
     for folder in ("signals", "scan"):
         (root / "output" / folder).mkdir(parents=True)
         (root / "output" / folder / "2026-09-17.csv").write_text(

@@ -73,10 +73,10 @@ def data_not_ready_reason(expected: date, *, scanned: int, stale: int) -> str | 
     """scanned 要扣掉取数失败的票，否则只要失败一只，stale == scanned 就永远不成立。"""
     if scanned == 0:
         return (f"全部标的取数失败，没有一只完成判定——本轮没有任何结论（不是"
-                f"「{expected} 无新信号」）。未写 CSV，见上面的失败清单")
+                f"“{expected} 无新信号”）。未写 CSV，见上面的失败清单")
     if stale and stale == scanned:
-        return (f"全部 {scanned} 只标的的数据都停在 {expected} 之前：这是「数据未就绪」，"
-                f"不是「今日无新信号」（baostock 约 17:30 后才有当日数据）。"
+        return (f"全部 {scanned} 只标的的数据都停在 {expected} 之前：这是“数据未就绪”，"
+                f"不是“今日无新信号”（baostock 约 17:30 后才有当日数据）。"
                 f"未写 CSV，稍后再试")
     return None
 
@@ -243,7 +243,7 @@ def main() -> None:
     pd.DataFrame(signals, columns=CSV_COLUMNS).to_csv(out, index=False)
     # 先写 CSV 再写 meta：中途挂掉时，缺范围记录好过只有范围记录、没有结果。
     saved_meta = scan_meta.save_meta(meta, out)
-    # 面板靠「已保存:」这个开头找产物，meta 那一行不能用同样的开头。
+    # 面板靠“已保存:”这个开头找产物，meta 那一行不能用同样的开头。
     print(f"已保存: {out}")
     print(f"已记录扫描范围: {saved_meta}（{scan_meta.scope_badge(meta)[0]}）")
 

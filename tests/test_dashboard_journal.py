@@ -340,10 +340,10 @@ def test_the_entry_page_keeps_the_form_in_a_card(tmp_path):
     assert len(cards) == 1, f"录入表单应恰好一个卡片容器，实际 {len(cards)} 个"
     inside = list(_walk(cards[0]))
     assert any(getattr(e, "key", None) == jui.SUBMIT_KEY for e in inside), \
-        "「记这一笔」不在卡片里"
+        "“记这一笔”不在卡片里"
     assert not any(getattr(e, "key", None) == jui.OTHER_SUBMIT_KEY for e in inside), \
-        "「其他记录」不该再挤在录入卡片里"
-    assert at.button(key=jui.OTHER_SUBMIT_KEY), "「其他记录」的入口不能丢"
+        "“其他记录”不该再挤在录入卡片里"
+    assert at.button(key=jui.OTHER_SUBMIT_KEY), "“其他记录”的入口不能丢"
     submit = at.button(key=jui.SUBMIT_KEY)
     assert (submit.label, submit.proto.icon) == ("记这一笔", ":material/add:"), \
         "按钮的图标走 icon=，不拼在文字前面（2026-11-16）"
@@ -457,7 +457,7 @@ def test_editing_a_date_into_the_future_is_refused(tmp_path):
     before = path.read_bytes()
     at = _page(root)
     # 改格子和点保存必须在同一次注入里：AppTest 不会把 st.data_editor 的改动带到下一次 run，
-    # 分开做的话改动会丢，而「文件没变」的断言照样通过。
+    # 分开做的话改动会丢，而“文件没变”的断言照样通过。
     at = edit_table(at, {0: {"date": str(TODAY + timedelta(days=1))}},
                     dataframe=_log_table_index(at), click=jui.SAVE_KEY)
 
@@ -880,7 +880,7 @@ def test_recording_from_a_signal_jumps_to_the_journal_with_the_form_prefilled(tm
     assert not at.exception, at.exception
     heads = [e.proto.body for e in at.get("html") if 'class="qd-head"' in e.proto.body]
     assert any(f'class="qd-title">{PAGE}<' in h for h in heads), \
-        f"点了「记一笔」没跳到日志页：{heads}"
+        f"点了“记一笔”没跳到日志页：{heads}"
     assert at.text_input(key=jui.SYMBOL_KEY).value == "000333"
     assert at.date_input(key=jui.DATE_KEY).value == date(2026, 8, 25), "收盘后才出信号，最早下一个交易日成交"
     assert at.button_group(key=jui.KIND_KEY).value == "buy"
@@ -1100,7 +1100,7 @@ def test_the_entry_page_explains_the_record_types_behind_the_question_mark(tmp_p
     tip = head.split('class="qd-help-tip"', 1)[1]
     assert "四种记录" in tip and "不会报错" in tip and "其他记录" in tip, tip
     for name in jui.KIND_LABELS.values():
-        assert name in tip, f"页名旁的说明里没提「{name}」: {tip}"
+        assert name in tip, f"页名旁的说明里没提“{name}”: {tip}"
     assert not at.main.markdown, f"页面上又有常驻的解释了: {[m.value for m in at.main.markdown]}"
 
 
@@ -1176,7 +1176,7 @@ def test_the_pool_reminder_link_is_kept_out_from_under_the_table_toolbar(tmp_pat
     (notice,) = _notices(at)
     assert any(e is notice for e in row), "空当上面紧挨着的应该是那条提醒"
     links = [e.proto.label for e in row if getattr(e, "type", "") == "page_link"]
-    assert links == [_guide().JOURNAL_OUTSIDE_POOL_LINK], f"「去信号池」应该还在那一行里: {links}"
+    assert links == [_guide().JOURNAL_OUTSIDE_POOL_LINK], f"“去信号池”应该还在那一行里: {links}"
     assert [e for e in _walk(at.main) if _is_room(e)] == [room], "整页只垫这一处"
 
 
@@ -1334,7 +1334,7 @@ def test_the_report_page_carries_no_standing_explanation(tmp_path):
     head = next(b for e in at.get("html") if 'class="qd-head"' in (b := e.proto.body))
     tip = head.split('class="qd-help-tip">', 1)[1].split("</span></span>", 1)[0]
     for fragment in ("按你记的账", "不是券商数据", "配股", "税务"):
-        assert fragment in tip, f"页名后面的圆点里缺「{fragment}」：{tip}"
+        assert fragment in tip, f"页名后面的圆点里缺“{fragment}”：{tip}"
     assert "qd-help-wide" in head, "两段话加两条，要用宽档的提示框"
 
 
@@ -1355,11 +1355,11 @@ def test_nothing_on_the_report_page_speaks_in_the_engines_words(tmp_path, state)
                      if not e.proto.body.lstrip().startswith("<style>"))
     text += "\n".join(c.value for c in at.main.caption) + "\n".join(m.value for m in at.main.markdown)
     for word in REPORT_JARGON:
-        assert word not in text, f"页面上还有「{word}」：…{text[max(0, text.index(word) - 40):text.index(word) + 40]}…"
+        assert word not in text, f"页面上还有“{word}”：…{text[max(0, text.index(word) - 40):text.index(word) + 40]}…"
     columns = jui.positions_columns() | jui.matches_columns() | jui.by_source_columns()
     helps = "".join(str(c.get("help") or "") for c in columns.values()) + _guide().STOP_COLUMN_HELP
     for word in REPORT_JARGON:
-        assert word not in helps, f"列头说明里还有「{word}」"
+        assert word not in helps, f"列头说明里还有“{word}”"
 
 
 def _in_a_column(at: AppTest, element) -> bool:
@@ -1432,7 +1432,7 @@ def test_the_curve_takes_the_whole_row_when_everything_is_sold(tmp_path):
     assert not _in_a_column(at, chart)
     assert "累计已实现盈亏" in json.loads(chart.proto.spec)["layout"]["title"]["text"]
     assert not list(at.main.caption), [c.value for c in at.main.caption]
-    assert "当前没有持仓" in _texts(at), "「当前持仓」下面那句还在"
+    assert "当前没有持仓" in _texts(at), "“当前持仓”下面那句还在"
     assert _texts(at).count("没有持仓") == 1, "没有持仓这件事同一屏说了两遍"
     assert not _weights_html(at) and not list(at.radio), "没有持仓：不出一个空的持仓占比"
     assert _guide().JOURNAL_WEIGHTS_TITLE not in _texts(at)
@@ -1536,7 +1536,7 @@ def test_the_donut_folds_everything_past_the_fifth_into_others(tmp_path):
     assert keys[:5] == [f"qd-donut-key qd-donut-key-{i}" for i in range(5)] and keys[5] == "qd-donut-key"
     theme = app_module("theme")
     svg = base64.b64decode(re.search(r'src="data:image/svg\+xml;base64,([^"]+)"', html).group(1)).decode()
-    assert re.findall(r'stroke="([^"]+)"', svg) == [*theme.PRIMARY_RAMP, theme.MUTED], "「其他」那一段弧是灰的"
+    assert re.findall(r'stroke="([^"]+)"', svg) == [*theme.PRIMARY_RAMP, theme.MUTED], "“其他”那一段弧是灰的"
 
 
 def test_exactly_six_holdings_are_all_drawn_and_the_sixth_is_gray(tmp_path):
@@ -1583,8 +1583,8 @@ def test_color_steps_follow_the_rank_and_leave_two_kinds_of_block_gray():
     own = {"others": 0}
     assert jui.weight_steps([own, own, own], ramp=5) == [0, 1, 2]
     assert jui.weight_steps([own] * 6, ramp=5) == [0, 1, 2, 3, 4, None], "第六只落在色板之外"
-    # 页面上「其他」总排在第六、本来就在色板之外，走不到这条判断，只有这里测得到
-    assert jui.weight_steps([own, own, {"others": 4}], ramp=5) == [0, 1, None], "「其他」在色板够得着的位置上也是灰"
+    # 页面上“其他”总排在第六、本来就在色板之外，走不到这条判断，只有这里测得到
+    assert jui.weight_steps([own, own, {"others": 4}], ramp=5) == [0, 1, None], "“其他”在色板够得着的位置上也是灰"
     assert jui.weight_steps([own] * 5 + [{"others": 3}], ramp=5) == [0, 1, 2, 3, 4, None]
     assert jui.weight_steps([], ramp=5) == []
 
@@ -1667,7 +1667,7 @@ def test_filter_summary_names_every_condition_in_words():
     assert "600519、000333" in text, text
     assert "卖出" in text and "sell" not in text, text
     assert "自主决策" in text and "discretionary" not in text and "ma_cross" not in text, text
-    assert "「跌破」" in text, text
+    assert "“跌破”" in text, text
 
 
 def test_filter_summary_reads_naturally_with_only_one_end_of_the_date_range():
@@ -1768,7 +1768,7 @@ def test_changed_rows_can_leave_out_the_ones_being_deleted():
 def test_the_pending_note_counts_rows_and_says_where_to_save():
     assert jui.pending_note(0) == ""
     said = jui.pending_note(2)
-    assert "改了 2 行" in said and "还没保存" in said and "「保存修改」" in said, said
+    assert "改了 2 行" in said and "还没保存" in said and "“保存修改”" in said, said
     assert "删除" not in said, "删除不再等保存，这句话里不该再提它"
 
 
@@ -1868,7 +1868,7 @@ def _keys_inside(node) -> set:
 
 def _expander(at: AppTest, label: str):
     found = [e for e in at.expander if e.label == label]
-    assert len(found) == 1, f"应恰好一个「{label}」折叠区: {[e.label for e in at.expander]}"
+    assert len(found) == 1, f"应恰好一个“{label}”折叠区: {[e.label for e in at.expander]}"
     return found[0]
 
 
@@ -1883,7 +1883,7 @@ def _check_line(at: AppTest) -> str:
 def test_fees_and_the_two_optional_fields_are_tucked_into_more(tmp_path):
     at = _fill_entry(_page(_root(tmp_path)))
     more = _expander(at, _guide().JOURNAL_MORE)
-    assert more.proto.expanded is False, "「更多」默认应该收起"
+    assert more.proto.expanded is False, "“更多”默认应该收起"
     tucked = {jui.FEE_KEY, jui.TAX_KEY, jui.TIME_KEY, jui.NOTE_KEY}
     assert _keys_inside(more) == tucked, _keys_inside(more)
     assert at.number_input(key=jui.FEE_KEY).value == 17.88, "收起来不等于不算"
@@ -1932,7 +1932,7 @@ def test_an_active_filter_is_spelled_out_above_the_table_and_can_be_cleared(tmp_
     root = _root(tmp_path)
     _journal(root, _buy(), _sell())
     at = _page(root)
-    # 六个条件全设上，才看得出「清除筛选」漏没漏清哪一个
+    # 六个条件全设上，才看得出“清除筛选”漏没漏清哪一个
     at.date_input(key=jui.FILTER_START_KEY).set_value(D_SELL)
     at.date_input(key=jui.FILTER_END_KEY).set_value(D_SELL)
     at.multiselect(key=jui.FILTER_SYMBOL_KEY).set_value(["000333"])
@@ -1943,7 +1943,7 @@ def test_an_active_filter_is_spelled_out_above_the_table_and_can_be_cleared(tmp_
 
     said = [c.value for c in at.main.caption if "筛出" in c.value]
     assert len(said) == 1, [c.value for c in at.main.caption]
-    assert "筛出 1 / 2 条" in said[0] and "卖出" in said[0] and "「跌破」" in said[0], said
+    assert "筛出 1 / 2 条" in said[0] and "卖出" in said[0] and "“跌破”" in said[0], said
     assert "导出" not in said[0], said
     exports = at.get("download_button")
     assert len(exports) == 2 and all("筛选" in e.proto.help for e in exports), \
@@ -1971,7 +1971,7 @@ def test_filtering_everything_away_says_so_and_keeps_the_way_out(tmp_path):
     at = at.run()
     assert not at.exception, at.exception
     assert _guide().JOURNAL_FILTER_NONE in _texts(at)
-    assert at.button(key=jui.FILTER_CLEAR_KEY), "筛没了更需要「清除筛选」"
+    assert at.button(key=jui.FILTER_CLEAR_KEY), "筛没了更需要“清除筛选”"
     assert not [e for e in at.get("dataframe") if e.proto.id], "筛没了就不画一张空的编辑表"
     keys = action_button_keys(at)
     assert jui.SAVE_KEY not in keys, keys
@@ -2375,7 +2375,7 @@ def test_a_refused_trade_does_not_cost_the_table_its_unsaved_edits(tmp_path):
     assert path.read_bytes() == before, "前提：没记下来"
     assert "".join(str(e.value) for e in at.error), "前提：被拒了，有那句为什么"
     assert any("改了 1 行" in note for note in _pending_notes(at)), \
-        f"点了一下「记这一笔」，表里没保存的改动就不提了: {_pending_notes(at)}"
+        f"点了一下“记这一笔”，表里没保存的改动就不提了: {_pending_notes(at)}"
 
 
 def test_recording_does_not_drop_the_history_filter_for_a_round(tmp_path):
@@ -2456,7 +2456,7 @@ def test_the_confirmation_names_the_record_and_says_how_to_undo(tmp_path):
     for part in ("2026-08-03", "买入", "美的集团（000333）", "1,000 股 × 71.50"):
         assert part in said, f"确认框里没写 {part}: {said}"
     assert "2026-08-24" not in said, "没点的那一条不该出现在确认框里"
-    assert guide.JOURNAL_DELETE_UNDO in said and "「恢复上一版」" in guide.JOURNAL_DELETE_UNDO
+    assert guide.JOURNAL_DELETE_UNDO in said and "“恢复上一版”" in guide.JOURNAL_DELETE_UNDO
     assert "还没保存" not in said and "换不回来" not in said, f"没有的事不许说: {said}"
     for key in ("buy", "T1", "trade_id", "ma_cross"):
         assert key not in said, f"确认框里冒出了 {key!r}: {said}"
@@ -2765,7 +2765,7 @@ def test_the_second_delete_in_a_row_says_the_first_can_no_longer_come_back(tmp_p
     at = _click_delete(at, 1)
     said = _dialog_text(at)
     assert guide.JOURNAL_DELETE_FADING.format(n=1) in said, said
-    assert "换不回来" in guide.JOURNAL_DELETE_FADING and "「恢复上一版」" in guide.JOURNAL_DELETE_FADING
+    assert "换不回来" in guide.JOURNAL_DELETE_FADING and "“恢复上一版”" in guide.JOURNAL_DELETE_FADING
     asked, fading = said.index("贵州茅台"), said.index("美的集团")
     assert asked < said.index(guide.JOURNAL_DELETE_FADING.format(n=1)) < fading, \
         f"先说要删哪一条，再说哪一条会跟着换不回来: {said}"
@@ -2826,7 +2826,7 @@ def _reference_edit_paragraph(text: str) -> str:
 def test_the_reference_describes_the_delete_button_not_the_tick_box():
     said = _reference_edit_paragraph(REFERENCE)
     for part in ("删除按钮", "确认框", "会一起保存", "换不回来", "on_delete_click"):
-        assert part in said, f"参考手册「改与删」一段没写到：{part}"
+        assert part in said, f"参考手册“改与删”一段没写到：{part}"
     assert "勾最左边" not in said and "勾了几行要删" not in said, "参考手册还在讲那一列勾选框"
 
 
@@ -2844,7 +2844,7 @@ def test_delete_trades_removes_by_record_id_and_leaves_the_previous_version(tmp_
     assert list(store.load_trades(path)["trade_id"]) == ["T1", "T3"]
     assert store.backup_path(path).read_bytes() == before, "删之前的那一版得留着"
     assert [level for level, _ in said] == ["ok"], said
-    assert "已删除 1 条" in said[0][1] and "「恢复上一版」" in said[0][1], said
+    assert "已删除 1 条" in said[0][1] and "“恢复上一版”" in said[0][1], said
 
 
 def test_delete_trades_touches_nothing_when_the_record_is_already_gone(tmp_path, monkeypatch):
@@ -2960,7 +2960,7 @@ def test_a_write_that_fails_leaves_the_journal_and_the_previous_version_as_they_
 
     assert path.read_bytes() == journal, "页面说没动，日志却变了"
     assert store.backup_path(path).read_bytes() == previous, \
-        "页面说没动，上一版却被换成了当前这一版：点「恢复上一版」再也换不回原来那一版"
+        "页面说没动，上一版却被换成了当前这一版：点“恢复上一版”再也换不回原来那一版"
     assert sorted(p.name for p in path.parent.iterdir()) == [
         "trades.csv", "trades.csv.bak", "trades.csv.lock"]
     assert len(said) == 1, said
@@ -3370,9 +3370,9 @@ def test_direction_is_a_toggle_above_the_fields_not_one_of_them(tmp_path):
     at = _page(_root(tmp_path))
     kind = at.button_group(key=jui.KIND_KEY)
     assert kind.options == ["买入", "卖出"] and kind.value == "buy"
-    assert kind.proto.required, "点已经选中的那个不许变成「都没选」"
+    assert kind.proto.required, "点已经选中的那个不许变成“都没选”"
     assert kind.proto.label_visibility.value == kind.proto.label_visibility.COLLAPSED, \
-        "「买入｜卖出」自己就说清了这是什么，上面不必再顶一行「方向」"
+        "“买入｜卖出”自己就说清了这是什么，上面不必再顶一行“方向”"
     assert getattr(element_path(at, jui.KIND_KEY)[-1], "type", "") != "column", \
         "方向又被塞回某一行分栏里了"
     order = _page_order(at)
@@ -3466,14 +3466,14 @@ def test_the_check_lines_sit_in_the_footer_beside_the_submit_button(tmp_path):
     assert _keys_inside(right) == {jui.SUBMIT_KEY}
     order = _page_order(at)
     assert order.index(jui.FEE_KEY) < order.index(said[0]) < order.index(jui.SUBMIT_KEY), \
-        "核对在「更多」之后、主按钮之前——它是表单的最后一样东西"
+        "核对在“更多”之后、主按钮之前——它是表单的最后一样东西"
 
 
 def test_the_submit_button_is_the_primary_one_in_the_bottom_right(tmp_path):
     at = _page(_root(tmp_path))
     button = at.button(key=jui.SUBMIT_KEY)
     assert (button.label, button.proto.type) == ("记这一笔", "primary")
-    assert sits_on_the_right(at, jui.SUBMIT_KEY), "「记这一笔」应在表单右下角"
+    assert sits_on_the_right(at, jui.SUBMIT_KEY), "“记这一笔”应在表单右下角"
     card_keys = [k for k in _page_order(at) if k in (jui.KIND_KEY, jui.SYMBOL_KEY, jui.REASON_KEY,
                                                      jui.FEE_KEY, jui.SUBMIT_KEY)]
     assert card_keys[-1] == jui.SUBMIT_KEY, f"主按钮是表单里的最后一个控件: {card_keys}"
@@ -3624,7 +3624,7 @@ def test_report_tables_in_tabs_get_a_short_help_line_above_them(tmp_path):
     for body in lines:
         line = next(e for e in order if getattr(getattr(e, "proto", None), "body", None) == body)
         after = order[order.index(line) + 1]
-        assert any(after is t for t in tables), "「读表说明」下面紧跟的应该是表格"
+        assert any(after is t for t in tables), "“读表说明”下面紧跟的应该是表格"
 
 
 def test_an_empty_report_table_gets_no_help_line(tmp_path):
@@ -3678,7 +3678,7 @@ def test_the_clear_button_is_kept_out_from_under_the_table_toolbar(tmp_path):
     room = _just_above(at, _log_table(at))
     assert _is_room(room), f"表格正上方应该是一条空当，实际是 {getattr(room, 'type', room)}"
     row = _just_above(at, room)
-    assert jui.FILTER_CLEAR_KEY in _keys_inside(row), "空当上面紧挨着的应该是「清除筛选」那一行"
+    assert jui.FILTER_CLEAR_KEY in _keys_inside(row), "空当上面紧挨着的应该是“清除筛选”那一行"
     assert sits_on_the_right(at, jui.FILTER_CLEAR_KEY)
     assert [c.value for c in _walk(row) if getattr(c, "type", "") == "caption"] == [
         _guide().JOURNAL_FILTERED.format(shown=1, total=2, summary="类型 卖出")]
@@ -3701,7 +3701,7 @@ def test_without_a_filter_the_table_still_sits_right_under_the_filter_box(tmp_pa
     at = _filtered_page(tmp_path)
     above = _just_above(at, _log_table(at))
     assert above is _expander(at, _guide().JOURNAL_FILTER), \
-        f"表格上面紧挨着的应该是「筛选」折叠区，实际是 {getattr(above, 'type', above)}"
+        f"表格上面紧挨着的应该是“筛选”折叠区，实际是 {getattr(above, 'type', above)}"
     rooms = [e for e in _walk(at.main) if _is_room(e)]
     assert len(rooms) == 1, "没有筛选时，整页只有折叠区里那一条空当"
 

@@ -55,13 +55,13 @@ def trend_gate(df: pd.DataFrame, n: int) -> pd.Series:
 
 
 def atr_trailing_stop(df: pd.DataFrame, base: pd.Series, *, n: int, k: float) -> pd.Series:
-    """收盘价跌破「入场以来最高价 − k×ATR」就离场，之后保持空仓，直到基础信号重新从 0 变 1。"""
+    """收盘价跌破“入场以来最高价 − k×ATR”就离场，之后保持空仓，直到基础信号重新从 0 变 1。"""
     band = k * atr(df, n)
     held = False
     blocked = False
     peak = 0.0
     out: list[int] = []
-    # 先取成列表：逐行用 .iloc 取数慢几十倍，「信号池」页要一次算上百只票。
+    # 先取成列表：逐行用 .iloc 取数慢几十倍，“信号池”页要一次算上百只票。
     for wanted, c, b in zip(base.tolist(), df["adj_close"].tolist(), band.tolist(), strict=True):
         if wanted == 0:
             held, blocked = False, False

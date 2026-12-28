@@ -1,4 +1,4 @@
-"""在「信号」页点「记一笔」之后：日期与股数预填成什么，说明怎么写，保存下来是什么。"""
+"""在“信号”页点“记一笔”之后：日期与股数预填成什么，说明怎么写，保存下来是什么。"""
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -47,7 +47,7 @@ def _trade(root: Path, kind: str, shares: float, day: date) -> None:
 def _record(root: Path) -> AppTest:
     at = AppTest.from_file(str(copy_app(root)), default_timeout=30).run()
     at = goto_page(at, "信号").button(key="signals_record").click().run()
-    # 跳页是应用自己做的，AppTest 不知道换了页，下一次 run 会回到「信号」页。
+    # 跳页是应用自己做的，AppTest 不知道换了页，下一次 run 会回到“信号”页。
     at = goto_page(at, "记账")
     assert not at.exception, at.exception
     return at
@@ -58,7 +58,7 @@ def _values(at: AppTest) -> tuple:
 
 
 def _note(at: AppTest) -> str:
-    return "".join(c.value for c in at.main.caption if c.value.startswith("已按「"))
+    return "".join(c.value for c in at.main.caption if c.value.startswith("已按“"))
 
 
 def test_next_trading_day_skips_days_off_and_admits_what_it_does_not_know(root):
@@ -111,7 +111,7 @@ def test_without_calendar_coverage_the_date_is_left_to_the_user(root, last):
     _signal(root, FRI)
     at = _record(root)
     assert _values(at)[0] is None
-    assert _note(at).endswith("日期先空着。"), "什么都没替他填，就不说「请改掉」"
+    assert _note(at).endswith("日期先空着。"), "什么都没替他填，就不说“请改掉”"
 
 
 def test_a_sell_signal_prefills_the_shares_held_now_and_can_be_saved(root):

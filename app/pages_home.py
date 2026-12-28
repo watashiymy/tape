@@ -61,7 +61,7 @@ DECISION_KEY = "home_decision"
 
 
 def _remembered_decision(cal: Calendar | None) -> Decision:
-    """优先用上一轮的判定：没有日历时 _decide(None) 只会是「未知」，
+    """优先用上一轮的判定：没有日历时 _decide(None) 只会是“未知”，
     交易时段会放行跨日旧值，休市日会走 25 秒的短缓存。
     """
     raw = st.session_state.get(DECISION_KEY)
@@ -223,7 +223,7 @@ def _live_60(expected_key: str) -> None:
 
 
 def _page_interval() -> int:
-    """优先用行情区上一轮判出的间隔：没有日历时 _decide(None) 只会是「未知」，休市日会一直选回 30 秒那个。"""
+    """优先用行情区上一轮判出的间隔：没有日历时 _decide(None) 只会是“未知”，休市日会一直选回 30 秒那个。"""
     remembered = st.session_state.get(INTERVAL_KEY)
     if remembered in (session.LIVE_INTERVAL_S, session.TICK_INTERVAL_S):
         return remembered
@@ -231,7 +231,7 @@ def _page_interval() -> int:
 
 
 def _job_key() -> str:
-    """跨过收盘数据就绪时刻时会变：「落后几个交易日」不在行情 fragment 里，靠它触发整页重跑才会刷新。"""
+    """跨过收盘数据就绪时刻时会变：“落后几个交易日”不在行情 fragment 里，靠它触发整页重跑才会刷新。"""
     return "ready" if market.breadth_ready(market.now()) else "early"
 
 
@@ -300,7 +300,7 @@ def _thermometer(snap: live.LiveSnapshot) -> None:
 
 def _first_run_hint() -> None:
     if not process.has_ever_run(ui.RUNS_DIR):
-        st.page_link(ui.page_ref("guide"), label="第一次用？先看「使用说明」",
+        st.page_link(ui.page_ref("guide"), label="第一次用？先看“使用说明”",
                      icon=":material/menu_book:", help=guide.guide_page("guide").lead)
 
 

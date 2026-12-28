@@ -81,7 +81,7 @@ _library_send = socketutil.send_msg
 
 
 def _send(msg: str) -> str:
-    """baostock 收发失败时只返回 None，翻页时会被当成「已经读完」，半截数据就混过去了。"""
+    """baostock 收发失败时只返回 None，翻页时会被当成“已经读完”，半截数据就混过去了。"""
     reply = _library_send(msg)
     if reply is None or not reply.strip():
         _close_socket()

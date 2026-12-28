@@ -44,7 +44,7 @@ def test_the_time_on_the_page_is_the_time_in_the_schedule():
 
 
 def test_the_manual_names_the_switch_as_it_is_on_the_page():
-    assert f"「{guide.CONSOLE_AUTO_TITLE}」" in guide.section("workflow").body
+    assert f"“{guide.CONSOLE_AUTO_TITLE}”" in guide.section("workflow").body
 
 
 def test_the_signals_come_first_and_the_closes_last():
@@ -320,7 +320,7 @@ def test_the_notification_text_is_passed_as_data_not_code(tmp_path, monkeypatch)
     command.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{tmp_path}/said"\n')
     command.chmod(0o755)
     monkeypatch.setenv("TAPE_OSASCRIPT", str(command))
-    text = '他说「"quoted"」 & do shell script'
+    text = '他说“"quoted"” & do shell script'
     autorun.notify("标题", text)
     said = (tmp_path / "said").read_text().splitlines()
     assert said[-2:] == [text, "标题"]

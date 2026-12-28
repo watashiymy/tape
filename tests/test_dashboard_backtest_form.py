@@ -101,10 +101,10 @@ def test_typed_codes_are_checked_and_echoed(tmp_path, started):
 
 
 @pytest.mark.parametrize("change, said", [
-    (lambda at: at.number_input("bt_form_ma_cross_fast").set_value(80), "「短均线」必须小于 长均线"),
-    (lambda at: at.number_input("bt_form_ma_cross_slow").set_value(0), "「长均线」必须是不小于 1 的整数"),
-    (lambda at: at.number_input("bt_form_trend_n").set_value(0), "「趋势过滤的均线天数」必须是"),
-    (lambda at: at.number_input("bt_form_atr_k").set_value(-1.0), "「ATR 止损的倍数」必须是大于 0 的数"),
+    (lambda at: at.number_input("bt_form_ma_cross_fast").set_value(80), "“短均线”必须小于 长均线"),
+    (lambda at: at.number_input("bt_form_ma_cross_slow").set_value(0), "“长均线”必须是不小于 1 的整数"),
+    (lambda at: at.number_input("bt_form_trend_n").set_value(0), "“趋势过滤的均线天数”必须是"),
+    (lambda at: at.number_input("bt_form_atr_k").set_value(-1.0), "“ATR 止损的倍数”必须是大于 0 的数"),
 ])
 def test_illegal_values_are_named_in_plain_words_and_never_start(tmp_path, started, change, said):
     at = _open(tmp_path)

@@ -95,7 +95,7 @@ def load_meta(csv_path: str | Path) -> ScanMeta | None:
     except Exception as e:
         raise RuntimeError(
             f"扫描范围文件损坏: {path}（{type(e).__name__}: {e}），"
-            f"删除该文件后该次扫描会退回显示「范围未知」；重跑扫描可重新生成") from e
+            f"删除该文件后该次扫描会退回显示“范围未知”；重跑扫描可重新生成") from e
 
 
 def is_day(csv_path: str | Path) -> bool:

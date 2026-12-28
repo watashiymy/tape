@@ -51,7 +51,7 @@ _READINGS = {"行": "HX", "重": "ZC", "长": "CZ", "藏": "ZC", "厦": "XS", "�
 
 
 def initials(name: str) -> tuple[str, ...]:
-    """「招商银行」→ ("ZSYH", "ZSYX")。认不出的字跳过。"""
+    """“招商银行”→ ("ZSYH", "ZSYX")。认不出的字跳过。"""
     letters = filter(None, map(_letters, unicodedata.normalize("NFKC", name)))
     return tuple("".join(one) for one in product(*letters))
 

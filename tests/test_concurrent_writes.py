@@ -72,7 +72,7 @@ def test_concurrent_appends_keep_every_trade(tmp_path):
 
     df = store.load_trades(path)
     assert len(df) == WORKERS + 1, f"丢了 {WORKERS + 1 - len(df)} 笔"
-    assert df["trade_id"].is_unique, "主键撞车：重复主键的表现是「删一笔少两笔」"
+    assert df["trade_id"].is_unique, "主键撞车：重复主键的表现是“删一笔少两笔”"
 
 
 def test_the_unlocked_version_really_does_lose_trades(tmp_path):

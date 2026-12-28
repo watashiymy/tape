@@ -624,7 +624,7 @@ def test_every_flag_says_which_stock_and_which_day(case):
 def test_no_flag_speaks_in_the_engines_own_words(case):
     for message in _messages(*_ISSUE_CASES[case]):
         for word in JARGON:
-            assert word not in message, f"「{word}」是算盈亏那一层自己的词：{message}"
+            assert word not in message, f"“{word}”是算盈亏那一层自己的词：{message}"
         assert "None" not in message and "nan" not in message.lower(), message
 
 

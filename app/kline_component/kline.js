@@ -212,7 +212,7 @@
     ["wheel", "pointerdown"].forEach(function (type) {
       box.chart.addEventListener(type, function () { touched = true; }, { capture: true, passive: true });
     });
-    // 点过图之后键盘焦点会留在图里，页面上「← →」这些快捷键就收不到了。
+    // 点过图之后键盘焦点会留在图里，页面上“← →”这些快捷键就收不到了。
     window.addEventListener("pointerup", function () { window.setTimeout(function () { window.parent.focus(); }, 0); });
   }
 
@@ -273,7 +273,7 @@
     heldLayer.set(hidden.has("held") ? [] : data.held);
   }
 
-  // 「成本」「止损」的标签画在最右边，要给它们留出地方，不然正好盖住最近几根 K 线。
+  // “成本”“止损”的标签画在最右边，要给它们留出地方，不然正好盖住最近几根 K 线。
   function labelShare() {
     return data.levels.length ? Math.min(0.3, LEVEL_LABEL / Math.max(1, box.chart.clientWidth - PRICE_AXIS)) : 0;
   }

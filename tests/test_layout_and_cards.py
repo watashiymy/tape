@@ -68,7 +68,7 @@ def test_six_cards_take_one_row_when_wide_and_two_rows_of_three_when_narrow(widt
 
 
 def test_the_card_row_is_not_a_query_container():
-    assert "container-type" not in _rules()[".qd-card-row"], "那样「？」的提示框会被后面的内容盖住"
+    assert "container-type" not in _rules()[".qd-card-row"], "那样“？”的提示框会被后面的内容盖住"
 
 
 HIDDEN = ".qd-card .qd-help-dot, .qd-metric .qd-help-dot"

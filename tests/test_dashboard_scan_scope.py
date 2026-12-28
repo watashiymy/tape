@@ -120,4 +120,4 @@ def test_a_corrupt_meta_is_reported_as_broken_not_as_an_old_product(tmp_path):
 def test_the_signals_page_renders_in_every_scope_state(tmp_path, label, setup):
     setup(tmp_path)
     at = _open(tmp_path)
-    assert not at.error, f"扫描范围状态「{label}」不该报错: {[e.value for e in at.error]}"
+    assert not at.error, f"扫描范围状态“{label}”不该报错: {[e.value for e in at.error]}"

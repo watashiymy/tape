@@ -1,4 +1,4 @@
-"""「持仓与盈亏」页：先看到自己的票，平仓笔数少的时候不写百分比。"""
+"""“持仓与盈亏”页：先看到自己的票，平仓笔数少的时候不写百分比。"""
 import json
 from datetime import date
 from pathlib import Path

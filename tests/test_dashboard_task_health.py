@@ -52,7 +52,7 @@ def test_a_missing_package_is_one_chinese_sentence_with_the_original_in_the_full
     at = _console(tmp_path)
     assert not at.exception, at.exception
     assert [n for n in _notices(at) if "缺少运行组件 baostock" in n]
-    assert _log_tails(at) == [], "原因已经说清了，英文原文只该留在「完整日志」里"
+    assert _log_tails(at) == [], "原因已经说清了，英文原文只该留在“完整日志”里"
     full = _expanders(at, _guide().CONSOLE_FULL_LOG)
     assert len(full) == 1
     assert "ModuleNotFoundError: No module named 'baostock'" in full[0].code[0].value

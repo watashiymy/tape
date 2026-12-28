@@ -21,7 +21,7 @@ DATE, TIME, SYMBOL, NAME, KIND = "date", "time", "symbol", "name", "kind"
 SHARES, PRICE, AMOUNT, NET = "shares", "price", "amount", "net"
 COMMISSION, OTHER_FEES, TAX = "commission", "other_fees", "tax"
 
-# 排在前面的优先。「委托数量」「委托价格」不能加进来：那是挂单的数，不是成交的数。
+# 排在前面的优先。“委托数量”“委托价格”不能加进来：那是挂单的数，不是成交的数。
 TITLES = {
     DATE: ("成交日期", "交易日期", "发生日期", "业务日期", "委托日期", "日期", "交割日期", "交收日期",
            "清算日期"),
@@ -48,14 +48,14 @@ HEADER_WITHIN = 40
 
 NEW, EXISTS = "new", "exists"
 
-NO_HEADER = ("没认出表头：找不到写着「成交日期」「证券代码」「成交数量」的那一行。"
-             "要的是券商软件导出的「交割单」「历史成交」或「当日成交」。")
+NO_HEADER = ("没认出表头：找不到写着“成交日期”“证券代码”“成交数量”的那一行。"
+             "要的是券商软件导出的“交割单”“历史成交”或“当日成交”。")
 WRONG_FORMAT = "这种格式这里读不了。用 Excel 或 WPS 打开它，另存为 CSV 再选。"
 BROKEN_WORKBOOK = "这个 Excel 文件打不开。用 Excel 或 WPS 打开它，另存为 CSV 再选。"
 NO_EXCEL_READER = "这台电脑上还没装读 Excel 的组件。用 Excel 或 WPS 打开它，另存为 CSV 再选。"
 
 _SKIP, _SHORT, _RIGHTS, _NEW_STOCK = "skip", "short", "rights", "new_stock"
-# 从上往下第一条对上的算数，次序不能换：「融券回购」「配股认购」「红利税」也都对得上后面的规则。
+# 从上往下第一条对上的算数，次序不能换：“融券回购”“配股认购”“红利税”也都对得上后面的规则。
 _KIND_RULES = tuple((re.compile(pattern, re.IGNORECASE), verdict) for pattern, verdict in (
     (r"撤|废单|冻", _SKIP),
     (r"回购|购回|返售", _SKIP),
@@ -187,7 +187,7 @@ def preview(table: Table, trades: pd.DataFrame, *, costs: Costs, names: Mapping[
         said = [issue.message for issue in issues if issue.code == schema.PRICE_OUT_OF_RANGE]
         if written and not set(written) & set(name):
             # 港股的 0700 在 Excel 里存一遍会变成 700，补零之后成了另一只票，只有名称看得出不对。
-            said.append(f"文件里写的名称是「{written}」")
+            said.append(f"文件里写的名称是“{written}”")
         notes.append(said)
     lines = [Line(status, record, "；".join(filter(None, [note, *said])) if status == NEW else "")
              for record, said, (status, note) in zip(records, notes, compare(records, trades))]
@@ -198,7 +198,7 @@ def preview(table: Table, trades: pd.DataFrame, *, costs: Costs, names: Mapping[
 def compare(records: Sequence[Mapping], trades: pd.DataFrame) -> list[tuple[str, str]]:
     """每条记录是新的还是账本里已经有了，附一句要留意的。
 
-    按笔数抵，不按「出现过没有」：同一天同价同量买了两次、账本里只记了一次，另一次仍然是新的。
+    按笔数抵，不按“出现过没有”：同一天同价同量买了两次、账本里只记了一次，另一次仍然是新的。
     """
     ledger = Counter(_identity(row) for row in trades.to_dict("records"))
     marks: list[tuple[str, str]] = []
@@ -228,10 +228,10 @@ def compare(records: Sequence[Mapping], trades: pd.DataFrame) -> list[tuple[str,
 def write(records: Sequence[Mapping], path: str | Path, *, now: datetime | None = None) -> list[str]:
     with store.locked(path):
         if not (Path(path).exists() or store.backup_path(path).exists()):
-            # 第一次记账就是导入时，先存一份空的：没有上一版，「恢复上一版」就撤不回这次导入。
+            # 第一次记账就是导入时，先存一份空的：没有上一版，“恢复上一版”就撤不回这次导入。
             store.save_trades(store.empty_trades(), path)
         trades = store.load_trades(path)
-        # 锁里再比一遍：连点两下，或者另一个标签页刚导过同一份文件，预览时算的「会导入」就过时了。
+        # 锁里再比一遍：连点两下，或者另一个标签页刚导过同一份文件，预览时算的“会导入”就过时了。
         fresh = [record for record, (status, _) in zip(records, compare(records, trades)) if status == NEW]
         if not fresh:
             return []
@@ -368,7 +368,7 @@ def _record(row: _Row, day: date | None) -> dict:
         raise _NotATrade(REVERSE_REPO)
     day = day or _day(row.text(DATE))
     if day is None:
-        raise _Unreadable(f"日期「{row.text(DATE)}」看不懂" if row.text(DATE) else "没有日期")
+        raise _Unreadable(f"日期“{row.text(DATE)}”看不懂" if row.text(DATE) else "没有日期")
     record = {"date": day, "time": _clock(row.text(TIME))[:5], "symbol": symbol,
               "name": row.text(NAME), "kind": kind}
     if kind == "dividend":
@@ -382,7 +382,7 @@ def _kind(row: _Row) -> str:
     said = row.texts(KIND)
     verdict, text = next(((v, text) for text in said if (v := _verdict(text))), (None, ""))
     if verdict is None:
-        raise _Unreadable(f"不认识的类型「{_label(said[0])}」" if said else "没写是买入还是卖出")
+        raise _Unreadable(f"不认识的类型“{_label(said[0])}”" if said else "没写是买入还是卖出")
     if verdict == _SKIP:
         raise _NotATrade(_label(text))
     if verdict == _SHORT:
@@ -397,13 +397,13 @@ def _kind(row: _Row) -> str:
 
 
 def _label(text: str) -> str:
-    # 类型常常要从「摘要」里认，那里面会带银行名和卡号尾数，只取最前面那个词。
+    # 类型常常要从“摘要”里认，那里面会带银行名和卡号尾数，只取最前面那个词。
     return re.split(r"[\s(:\d]", text)[0] or text[:10]
 
 
 def _verdict(text: str) -> str | None:
     if "买" in text and "卖" in text:
-        return None  # 「证券买卖」这种只说是买卖，方向写在别的列里
+        return None  # “证券买卖”这种只说是买卖，方向写在别的列里
     return next((verdict for pattern, verdict in _KIND_RULES if pattern.search(text)), None)
 
 
@@ -427,7 +427,7 @@ def _costs(row: _Row, kind: str, amount: float) -> tuple[float | None, float | N
     fee = None
     if row.has(COMMISSION) or row.has(OTHER_FEES):
         fee = round(abs(row.number(COMMISSION) or 0) + sum(abs(n) for n in row.numbers(OTHER_FEES)), 2)
-    # 成交金额和发生金额都有时，两者之差才是真正扣掉的钱：「手续费」有的券商写的是合计，加上印花税就算重了。
+    # 成交金额和发生金额都有时，两者之差才是真正扣掉的钱：“手续费”有的券商写的是合计，加上印花税就算重了。
     net = abs(row.number(NET) or 0)
     paid = round(net - amount if kind == "buy" else amount - net, 2) if net and amount else 0
     if (tax or 0) <= paid <= amount * _FEE_CEILING and paid > 0:
@@ -440,7 +440,7 @@ def _dividend(row: _Row) -> float:
     if amount is None:
         raise _Unreadable("分红没写到账多少钱")
     if amount < 0:
-        raise _Unreadable("分红的金额是负的，多半是补扣的红利税：填进那笔分红的「佣金」")
+        raise _Unreadable("分红的金额是负的，多半是补扣的红利税：填进那笔分红的“佣金”")
     return amount
 
 
@@ -452,7 +452,7 @@ def _symbol(text: str) -> str:
     if re.fullmatch(r"[1-9][0-9]{0,3}", bare):
         return bare.zfill(6)
     if not re.fullmatch(r"[0-9]{6}", bare):
-        raise _Unreadable(f"「{text}」不是 A 股的 6 位代码")
+        raise _Unreadable(f"“{text}”不是 A 股的 6 位代码")
     return bare
 
 
@@ -488,7 +488,7 @@ def _number(text: str, name: str) -> float | None:
     except ValueError:
         value = math.nan
     if not math.isfinite(value):
-        raise _Unreadable(f"{name}「{text}」不是数字")
+        raise _Unreadable(f"{name}“{text}”不是数字")
     return value
 
 

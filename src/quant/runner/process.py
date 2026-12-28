@@ -21,7 +21,7 @@ TERM_GRACE_S = 10.0
 REAP_WAIT_S = 2.0
 # 日志这么久没动静，就当 PID 已被别的进程占用。调小的话，回测写报告时几分钟不出声会被误判成已结束。
 LOG_STALE_S = 600.0
-# 各脚本收尾那一行的开头，按子串在日志里找。不能加「报告目录:」：回测每个策略打一次，第一次出现时还没跑完。
+# 各脚本收尾那一行的开头，按子串在日志里找。不能加“报告目录:”：回测每个策略打一次，第一次出现时还没跑完。
 DONE_MARKERS = ("已保存:", "全部完成:")
 
 _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -154,7 +154,7 @@ def read_state(job_name: str, runs_dir: str | Path) -> RunState | None:
     try:
         state = RunState(**json.loads(p.read_text(encoding="utf-8")))
     except (json.JSONDecodeError, TypeError, OSError) as e:
-        # 不能当成「没跑过」返回 None：真任务可能还在跑，互斥就失效了。
+        # 不能当成“没跑过”返回 None：真任务可能还在跑，互斥就失效了。
         raise RuntimeError(f"运行状态文件损坏: {p}，删除该文件后重开面板即可") from e
     if state.status != RUNNING:
         return state
@@ -214,7 +214,7 @@ def running_chain(runs_dir: str | Path) -> Chain | None:
 
 
 class Turn:
-    """占住「正在依次跑」的位置，关掉或进程结束才让出来。"""
+    """占住“正在依次跑”的位置，关掉或进程结束才让出来。"""
 
     def __init__(self, fd: int) -> None:
         self._fd = fd
@@ -270,7 +270,7 @@ def spawn(cmd: list[str], log, cwd: str | Path | None = None) -> subprocess.Pope
 def start(job_name: str, argv: list[str], runs_dir: str | Path) -> RunState:
     busy = any_running(runs_dir)
     if busy:
-        raise RuntimeError(f"「{busy}」正在运行，同时只允许一个任务（baostock 单会话）")
+        raise RuntimeError(f"“{busy}”正在运行，同时只允许一个任务（baostock 单会话）")
     # 必须 resolve：状态文件里存相对路径的话，换个工作目录就读不到日志，而 read_log 不报错。
     logs = (Path(runs_dir) / "logs").resolve()
     logs.mkdir(parents=True, exist_ok=True)

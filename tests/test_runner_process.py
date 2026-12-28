@@ -15,7 +15,7 @@ from quant.runner.process import RunState
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures"
 BACKTEST_LOG = (FIXTURES / "backtest_sample.log").read_text(encoding="utf-8")
-# 只跑完第一个策略的日志：最后一行就是「报告目录:」，不能拿它当整轮完成的标记。
+# 只跑完第一个策略的日志：最后一行就是“报告目录:”，不能拿它当整轮完成的标记。
 BACKTEST_HALF = BACKTEST_LOG.split("\n\n===== donchian")[0] + "\n"
 PY = sys.executable
 SLEEP = [PY, "-c", "import time; time.sleep(30)"]

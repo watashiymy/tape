@@ -89,7 +89,7 @@ def _prefilled_shares(done: journal_ui.Prefilled) -> str:
 
 
 def _four_fields() -> list:
-    """一行四格，左右各两格，竖线与下一行「一长两短」的对得齐。
+    """一行四格，左右各两格，竖线与下一行“一长两短”的对得齐。
 
     1024 宽的窗口里，日期那格要到 145 像素才显示得全；右边两格要窄于 120 像素，
     再宽一点，数字框就会带上加减按钮，把数字挤掉。
@@ -333,7 +333,7 @@ def _log_actions(filtered, edited) -> bool:
                                 type="primary" if pending else "secondary",
                                 help=guide.JOURNAL_EDIT_HINT)
     # 这句要放在按钮行下面：它改了第一格才冒出来，放在上面会把整行按钮顶下去，
-    # 奔着「保存修改」去的点击会落到「恢复上一版」上。
+    # 奔着“保存修改”去的点击会落到“恢复上一版”上。
     if pending:
         with st.container(horizontal=True, horizontal_alignment="right"):
             st.caption(pending, width="content")

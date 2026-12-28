@@ -1,4 +1,4 @@
-"""止损提醒上的「知道了」和「改止损」。"""
+"""止损提醒上的“知道了”和“改止损”。"""
 from pathlib import Path
 
 import pytest
@@ -104,7 +104,7 @@ def test_a_got_it_that_cannot_be_saved_says_so_and_keeps_reminding(root, monkeyp
     at = _click(at, SEEN_KEY)
     assert len(_notices(at)) == 1 and _toasts(at) == []
     [said] = [e.value for e in at.error]
-    assert "没能记住「知道了」" in said and "没有权限" in said and "还会出现" in said, said
+    assert "没能记住“知道了”" in said and "没有权限" in said and "还会出现" in said, said
 
 
 # 改止损
@@ -122,7 +122,7 @@ def test_one_box_changes_the_stop_right_where_the_reminder_is(root, page):
     at = _save(at, 70.0)
     assert _dialog(at) is None and _notices(at) == []
     assert _toasts(at) == ["美的集团（000333）的止损价改成 70.00 了，最新价再跌 2.10% 就到。"
-                           "改错了，到「记账」页点「恢复上一版」换回。"]
+                           "改错了，到“记账”页点“恢复上一版”换回。"]
     assert _stops(root) == [70.0]
     assert store.backup_path(_ledger(root)).read_bytes() == before, "上一版没留着，换不回来"
 
@@ -152,7 +152,7 @@ def test_clearing_the_box_takes_the_stop_off(root, typed):
     _below(root)
     at = _save(_click(_open(root, REPORT), CHANGE_KEY), typed)
     assert _dialog(at) is None and _notices(at) == []
-    assert _toasts(at) == ["美的集团（000333）不设止损价了，跌多少都不再提醒。改错了，到「记账」页点「恢复上一版」换回。"]
+    assert _toasts(at) == ["美的集团（000333）不设止损价了，跌多少都不再提醒。改错了，到“记账”页点“恢复上一版”换回。"]
     assert store.load_trades(_ledger(root))["stop_plan"].isna().all()
     row = _table(at).loc["000333"]
     assert row["计划止损"] == "没填" and row[["离止损%"]].isna().all()

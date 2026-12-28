@@ -1,5 +1,5 @@
 """依次跑信号跟踪、全市场扫描和收盘数据，已经有结果的跳过。
-系统到点启动的那一次，有要留意的事会发一条系统通知；面板上点「更新」带的是 --now，不发通知。
+系统到点启动的那一次，有要留意的事会发一条系统通知；面板上点“更新”带的是 --now，不发通知。
 """
 from __future__ import annotations
 
@@ -31,8 +31,8 @@ WAIT_MAX_S = 3600.0
 # 第一次全量扫描要两小时；一直不结束的话要放手，否则第二天到点时这个脚本还占着，不会再启动。
 JOB_MAX_S = 3 * 3600.0
 
-BUSY = "「{label}」一直在运行，等了 {minutes} 分钟还没结束。等它跑完再点「更新」。"
-TOO_LONG = "跑了 {hours} 小时还没结束，可能卡住了。去任务控制台看看，需要的话点「停止」。"
+BUSY = "“{label}”一直在运行，等了 {minutes} 分钟还没结束。等它跑完再点“更新”。"
+TOO_LONG = "跑了 {hours} 小时还没结束，可能卡住了。去任务控制台看看，需要的话点“停止”。"
 
 
 class GaveUp(Exception):
@@ -58,7 +58,7 @@ def wait_until_idle(runs_dir: Path) -> None:
         if time.monotonic() >= deadline:
             raise GaveUp(BUSY.format(label=view.job_label(busy), minutes=round(WAIT_MAX_S / 60)))
         if not told:
-            say(f"「{view.job_label(busy)}」正在运行，等它结束")
+            say(f"“{view.job_label(busy)}”正在运行，等它结束")
             told = True
         time.sleep(POLL_S)
 

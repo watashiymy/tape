@@ -12,7 +12,7 @@ from quant.universe import normalize_universe
 
 LOCAL_HEADER = (
     "# 本地信号池（v0.3.2）：**不受版本控制**，只属于这台机器。\n"
-    "# 由面板「信号池」页整份重写，也可以手改（代码要带引号，"
+    "# 由面板“信号池”页整份重写，也可以手改（代码要带引号，"
     "否则 000333 会被 YAML 读成 219）。\n"
     "# 删掉这个文件即可回到 config/settings.yaml 里的默认池子。\n"
 )

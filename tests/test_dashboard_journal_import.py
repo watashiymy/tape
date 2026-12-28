@@ -59,7 +59,7 @@ def _box(at: AppTest):
 
 
 def _said(at: AppTest) -> str:
-    """「导入交割单」那一块里说的话。"""
+    """“导入交割单”那一块里说的话。"""
     parts = []
     for e in _walk(_box(at)):
         parts.append(getattr(getattr(e, "proto", None), "body", "") or "")
@@ -157,7 +157,7 @@ def test_the_source_is_other_unless_chosen_for_the_whole_batch(tmp_path):
     path = _journal(root, _buy())
     at = _choose(_page(root), _csv(*BOTH_NEW))
     source = at.selectbox(key=_iui().SOURCE_KEY)
-    assert source.value == "other", "记成「自主决策」会混进来源对比里"
+    assert source.value == "other", "记成“自主决策”会混进来源对比里"
     source.set_value("ma_cross")
     _import(at)
     assert list(store.load_trades(path)["source"]) == ["ma_cross"] * 3
@@ -200,7 +200,7 @@ def test_restoring_a_large_batch_lists_a_dozen_and_counts_the_rest(tmp_path):
 def test_long_lists_are_cut_only_when_that_hides_more_than_one(tmp_path):
     _page(_root(tmp_path))
     lines = [f"第 {n} 行" for n in range(1, 10)]
-    assert _iui().brief(lines[:7], keep=6) == lines[:7], "只多出一条时，那句「还有几条」和它一样占一行"
+    assert _iui().brief(lines[:7], keep=6) == lines[:7], "只多出一条时，那句“还有几条”和它一样占一行"
     assert _iui().brief(lines[:8], keep=6) == [*lines[:6], "还有 2 条没列出来"]
 
 
@@ -212,7 +212,7 @@ def test_what_cannot_be_read_or_is_not_a_trade_is_spelled_out(tmp_path):
         "20260809,,,银行转证券,0,0,0,0", "20260810,,,银行转证券,0,0,0,0", "20260811,,,利息归本,0,0,0,0"))
     said = _said(at)
     assert "2 条读不懂" in said and "跳过 3 条不是成交的：银行转证券 2、利息归本 1。" in said, said
-    assert "第 4、5 行：「00700」不是 A 股的 6 位代码" in said, "同一个原因的合成一行说"
+    assert "第 4、5 行：“00700”不是 A 股的 6 位代码" in said, "同一个原因的合成一行说"
     assert '<div class="qd-notice">' in said, "有读不懂的，要人去看一眼，用警告色"
     assert '<div class="qd-notice qd-notice-plain">' in _said(_choose(at, _csv(*BOTH_NEW))), "都读懂了，只是陈述"
 
@@ -249,7 +249,7 @@ def test_a_column_that_is_not_recognised_can_be_pointed_at(tmp_path):
     root = _root(tmp_path)
     path = _journal(root, _buy())
     at = _choose(_page(root), _csv(*BOTH_NEW, header=HEADER.replace("操作", "做了什么")))
-    assert _guide().JOURNAL_IMPORT_MISSING.format(names="「买入还是卖出」") in _said(at)
+    assert _guide().JOURNAL_IMPORT_MISSING.format(names="“买入还是卖出”") in _said(at)
     assert not _can_import(at)
     pick = [s for s in at.selectbox if s.label == "买入还是卖出"][0]
     assert pick.value is None and pick.options == ["证券名称", "做了什么", "佣金", "印花税"], pick.options
@@ -458,7 +458,7 @@ def test_the_import_button_is_on_the_right_after_the_source(tmp_path):
     at = _choose(_page(root), _csv(*BOTH_NEW))
     assert sits_on_the_right(at, _iui().SUBMIT_KEY)
     assert "column" not in [getattr(e, "type", "") for e in element_path(at, _iui().SUBMIT_KEY)], \
-        "放进分栏里，窗口窄的时候两位数的「导入 12 条」会被切掉"
+        "放进分栏里，窗口窄的时候两位数的“导入 12 条”会被切掉"
     order = _page_order(at)
     assert order.index(_iui().SOURCE_KEY) < order.index(_iui().SUBMIT_KEY)
 

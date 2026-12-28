@@ -19,7 +19,7 @@ DAILY_STALE_LOG = (FIXTURES / "daily_signal_stale_sample.log").read_text(encodin
 
 SCAN_HEADER_ONLY = "\n".join(SCAN_LOG.splitlines()[:2]) + "\n"
 SCAN_MID = "\n".join(SCAN_LOG.splitlines()[:20]) + "\n"
-# 只跑完第一个策略的日志：最后一行就是「报告目录:」，不能拿它当整轮完成的标记。
+# 只跑完第一个策略的日志：最后一行就是“报告目录:”，不能拿它当整轮完成的标记。
 BACKTEST_HALF = BACKTEST_LOG.split("\n\n===== donchian")[0] + "\n"
 
 TRACEBACK_LOG = """login success!
@@ -105,7 +105,7 @@ def test_market_scan_running_phase_is_not_done():
 def test_traceback_beats_saved_marker():
     p = parse_market_scan(SCAN_LOG + TRACEBACK_LOG)
     assert "异常" in p.phase
-    # stdout 是块缓冲、stderr 不是，崩溃前打的「已保存」可能落在 traceback 之后。
+    # stdout 是块缓冲、stderr 不是，崩溃前打的“已保存”可能落在 traceback 之后。
     p2 = parse_market_scan(TRACEBACK_LOG + "已保存: output/scan/2026-08-24.csv\n")
     assert "异常" in p2.phase
 

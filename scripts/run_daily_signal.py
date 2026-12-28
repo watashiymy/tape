@@ -131,7 +131,7 @@ def main() -> None:
 
     usable, stale = split_by_day(bars, base)
     if not usable:
-        # 面板按这句的开头识别「数据未就绪」（runner/progress.py 的 _STALE），改字要两边一起改。
+        # 面板按这句的开头识别“数据未就绪”（runner/progress.py 的 _STALE），改字要两边一起改。
         latest = sorted({d for d in stale.values() if d is not None})
         print(f"全部标的数据均未更新到 {base}，稍后再试（最新: {latest}）")
         sys.exit(1)

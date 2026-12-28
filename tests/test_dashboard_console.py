@@ -21,7 +21,7 @@ WITH_OPTIONS = tuple(name for name in CONSOLE_JOBS if jobs.JOBS[name].params)
 
 
 def _htmls(at: AppTest) -> list[str]:
-    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让「页面上有某个类」的断言永远成立。"""
+    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让“页面上有某个类”的断言永远成立。"""
     return [b for e in at.get("html")
             if not (b := e.proto.body).lstrip().startswith("<style>")]
 
@@ -142,7 +142,7 @@ def _guide_links(at: AppTest) -> list[str]:
 def test_console_points_first_time_users_at_the_guide(tmp_path):
     at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
     assert not at.exception, at.exception
-    assert _guide_links(at) == ["第一次用？先看「使用说明」"], _guide_links(at)
+    assert _guide_links(at) == ["第一次用？先看“使用说明”"], _guide_links(at)
 
 
 def test_the_first_run_hint_disappears_once_anything_has_run(tmp_path):
@@ -168,7 +168,7 @@ def test_every_job_has_a_card(tmp_path):
     text = " ".join(_card_titles(at))
     for name in CONSOLE_JOBS:
         label = jobs.JOBS[name].label
-        assert f'class="qd-task-title">{label}<' in text, f"缺少「{label}」卡片，实际: {text}"
+        assert f'class="qd-task-title">{label}<' in text, f"缺少“{label}”卡片，实际: {text}"
     for name in CONSOLE_JOBS:
         assert at.button(f"start_{name}"), name
 
@@ -224,7 +224,7 @@ def test_stop_button_exists_only_on_the_running_card(tmp_path):
     keys = [b.key for b in at.button]
     assert at.button("stop_market_scan").disabled is False
     assert "stop_backtest" not in keys and "stop_daily_signal" not in keys, keys
-    assert at.button("start_market_scan").disabled is True, "「开始」还在原位，只是禁用"
+    assert at.button("start_market_scan").disabled is True, "“开始”还在原位，只是禁用"
     assert at.button("rerun_market_scan").disabled is True, "运行中不得重跑（互斥）"
 
 
@@ -272,7 +272,7 @@ def test_the_stop_button_on_a_card_sits_to_the_right_of_the_progress(tmp_path):
     at = _console(tmp_path)
     row = element_path(at, "stop_market_scan")[-1]
     kinds = [getattr(e, "type", "") for e in row.children.values()]
-    assert kinds == ["progress", "button"], f"进度那一行应是「进度条、停止」: {kinds}"
+    assert kinds == ["progress", "button"], f"进度那一行应是“进度条、停止”: {kinds}"
     assert sits_on_the_right(at, "stop_market_scan")
     # 停止不能和开始在同一行：任务跑完那一刻，光标底下的按钮会从停止变成开始，再点一下就误启动。
     assert not [n for n in element_path(at, "start_market_scan") if n is row]
@@ -288,7 +288,7 @@ def test_stopped_midway_scan_shows_where_it_stopped_without_faking_eta(tmp_path)
     text = " ".join([bars[0].proto.text, *(c.value for c in at.main.caption)])
     assert "1,800/3,010" in text and "已用" in text, text
     assert "预计剩余" not in text, f"任务已停止却还在报 ETA: {text}"
-    assert "扫描中" not in text, f"任务已停止却还在说「扫描中」: {text}"
+    assert "扫描中" not in text, f"任务已停止却还在说“扫描中”: {text}"
     assert "已停止" in bars[0].proto.text, bars[0].proto.text
     assert at.get("status") == [], "已终止的任务不该再转圈"
 
@@ -436,7 +436,7 @@ def test_limit_widget_carries_the_whitelist_bounds(tmp_path):
 
 def test_start_failure_from_runner_is_shown_not_raised(tmp_path, monkeypatch):
     def boom(*a, **k):
-        raise RuntimeError("「全市场扫描」正在运行，同时只允许一个任务（baostock 单会话）")
+        raise RuntimeError("“全市场扫描”正在运行，同时只允许一个任务（baostock 单会话）")
 
     monkeypatch.setattr(process, "start", boom)
     at = _console(tmp_path)
@@ -490,7 +490,7 @@ def test_strategy_dropdown_displays_chinese_labels_but_the_value_is_the_key(tmp_
     at = _console(tmp_path)
     box = at.selectbox("backtest_strategy")
     assert box.options == ["全部"] + [strategy_label(k) for k in REGISTRY], \
-        "选项的显示文案应是中文显示名（「全部」除外）"
+        "选项的显示文案应是中文显示名（“全部”除外）"
     assert "双均线交叉" in box.options and "ma_cross" not in box.options
     box.set_value("ma_cross").run()
     assert at.selectbox("backtest_strategy").value == "ma_cross", "底层值必须仍是键"
@@ -514,10 +514,10 @@ def test_strategy_all_option_omits_the_flag(tmp_path, monkeypatch):
     started: list[tuple] = []
     monkeypatch.setattr(process, "start", lambda *a, **k: started.append(a))
     at = _console(tmp_path)
-    assert at.selectbox("backtest_strategy").value == "全部", "默认应为「全部」"
+    assert at.selectbox("backtest_strategy").value == "全部", "默认应为“全部”"
     at.button("start_backtest").click().run()
     assert [a[1] for a in started] == [
-        [sys.executable, "-u", jobs.JOBS["backtest"].script]], "「全部」不该拼进 argv"
+        [sys.executable, "-u", jobs.JOBS["backtest"].script]], "“全部”不该拼进 argv"
     assert not at.error, [e.value for e in at.error]
 
 
@@ -597,7 +597,7 @@ def test_card_requests_full_rerun_when_the_running_job_finishes(tmp_path, monkey
     entered_card = {"yes": False}
 
     def read_state_probe(*a, **kw):
-        # 卡片一开始就调 read_state，用它分开「整页快照时还在跑」和「卡片再问时已跑完」两个阶段；
+        # 卡片一开始就调 read_state，用它分开“整页快照时还在跑”和“卡片再问时已跑完”两个阶段；
         # 不能数 any_running 的调用次数：页头也会调一次，会错位。
         entered_card["yes"] = True
         return real_read_state(*a, **kw)
@@ -683,10 +683,10 @@ def test_each_card_starts_with_a_plain_button_and_only_the_update_is_amber(tmp_p
     for name in CONSOLE_JOBS:
         btn = at.button(f"start_{name}")
         assert btn.label == guide.CONSOLE_START[name], btn.label
-        assert btn.proto.type == "secondary", f"{name} 的「开始」不该是琥珀色"
+        assert btn.proto.type == "secondary", f"{name} 的“开始”不该是琥珀色"
         assert btn.proto.icon == ":material/play_arrow:", btn.proto.icon
     amber = [b.key for b in at.button if b.proto.type == "primary"]
-    assert amber == ["update_start"], f"这一页的琥珀色按钮只该有右上角的「更新」: {amber}"
+    assert amber == ["update_start"], f"这一页的琥珀色按钮只该有右上角的“更新”: {amber}"
 
 
 def test_only_the_scan_card_offers_a_trial_run(tmp_path):
@@ -731,7 +731,7 @@ def test_trial_button_obeys_the_global_mutex(tmp_path):
 def test_params_and_rerun_live_in_a_collapsed_options_expander(tmp_path):
     at = _console(tmp_path)
     options = _expanders(at, _guide().CONSOLE_OPTIONS)
-    assert len(options) == len(WITH_OPTIONS), "没有参数的任务，折叠区里只会剩一个和「开始」一样的重跑"
+    assert len(options) == len(WITH_OPTIONS), "没有参数的任务，折叠区里只会剩一个和“开始”一样的重跑"
     assert all(e.proto.expanded is False for e in options), "更多选项默认该是收起的"
     inside = set().union(*(_keys_under(e) for e in options))
     widgets = {f"{job.name}_{p.name}" for name in CONSOLE_JOBS
@@ -739,7 +739,7 @@ def test_params_and_rerun_live_in_a_collapsed_options_expander(tmp_path):
     assert widgets <= inside, f"有参数控件露在折叠区外面: {sorted(widgets - inside)}"
     assert {b.key for b in at.button if b.key.startswith("rerun_")} == {f"rerun_{n}" for n in WITH_OPTIONS}
     assert {f"rerun_{n}" for n in WITH_OPTIONS} <= inside, sorted(inside)
-    assert not {f"start_{n}" for n in CONSOLE_JOBS} & inside, "「开始」不该被藏进折叠区"
+    assert not {f"start_{n}" for n in CONSOLE_JOBS} & inside, "“开始”不该被藏进折叠区"
 
 
 def _callouts(at: AppTest) -> list[str]:
@@ -814,7 +814,7 @@ def test_the_start_button_says_what_it_will_run_on_hover(tmp_path, name):
              "daily_signal": ("data_ready",), "backtest": ("backtest_seconds",),
              "market_breadth": ("breadth_first_run",)}[name]
     for key in facts:
-        assert guide.FACTS[key] in tip, f"{name}「开始」的悬停说明里缺 {key}: {tip}"
+        assert guide.FACTS[key] in tip, f"{name}“开始”的悬停说明里缺 {key}: {tip}"
 
 
 def test_the_limit_box_says_what_blank_means_inside_the_box(tmp_path):
@@ -888,7 +888,7 @@ def test_a_successful_run_folds_into_one_summary_line(tmp_path):
     assert said[0].startswith(f"上次运行：{_started(tmp_path, 'market_scan')}，完成"), said
     logs = _expanders(at, guide.CONSOLE_LOG)
     assert len(logs) == 1 and logs[0].proto.expanded is False, [e.label for e in at.expander]
-    assert _expanders(at, guide.CONSOLE_FULL_LOG) == [], "没有摊着的日志尾部，就没有「完整日志」"
+    assert _expanders(at, guide.CONSOLE_FULL_LOG) == [], "没有摊着的日志尾部，就没有“完整日志”"
     assert _log_tails(at) == [], "成功了卡片上还摊着日志尾部"
     assert [c.value.strip() for c in at.code] == [SCAN_LOG.strip()], \
         "日志只该出现一次（全文，在折叠区里）"
@@ -984,7 +984,7 @@ def test_a_run_that_failed_on_an_earlier_day_keeps_its_reason_but_folds_the_log(
     notices = [h for h in _card_html(at, "backtest") if "qd-notice" in h]
     assert len(notices) == 1 and "ValueError: boom" in notices[0], notices
     assert _log_tails(at) == []
-    assert "「完整日志」" in notices[0], "前提：原因里让人去看「完整日志」"
+    assert "“完整日志”" in notices[0], "前提：原因里让人去看“完整日志”"
     logs = _expanders(at, "完整日志")
     assert len(logs) == 1 and logs[0].proto.expanded is False
     assert _expanders(at, _guide().CONSOLE_LOG) == []
@@ -1089,7 +1089,7 @@ def test_a_filled_in_strategy_is_named_by_its_display_name(tmp_path):
 
 
 def _boom(*a, **k):
-    raise RuntimeError("「全市场扫描」正在运行，同时只允许一个任务")
+    raise RuntimeError("“全市场扫描”正在运行，同时只允许一个任务")
 
 
 def test_a_failed_start_is_reported_under_the_buttons_not_below_the_results(tmp_path, monkeypatch):
@@ -1183,7 +1183,7 @@ def test_a_failed_backtest_points_at_the_report_page_not_at_scanning(tmp_path):
     at = _console(tmp_path)
     notes = [c.value for c in at.main.caption if "没有保存任何结果" in c.value]
     assert len(notes) == 1, notes
-    assert "回测报告" in notes[0] and "第 1 只" not in notes[0] and "「信号」页" not in notes[0], notes[0]
+    assert "回测报告" in notes[0] and "第 1 只" not in notes[0] and "“信号”页" not in notes[0], notes[0]
 
 
 def test_the_first_time_callout_survives_a_run_of_the_closing_data_job(tmp_path):

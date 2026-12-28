@@ -189,7 +189,7 @@ def spec(df: pd.DataFrame, *, key: str, freq: str = "D", adjusted: bool = True,
         "p": _numbers(bars["adj_close"].pct_change(), 5),
         "v": _numbers(bars["volume"]),
         "a": _numbers(bars["amount"]),
-        # 周 K、月 K 上取该周期最后一天的值，画的仍是「N 日」线，不是 N 周线。
+        # 周 K、月 K 上取该周期最后一天的值，画的仍是“N 日”线，不是 N 周线。
         "lines": [{"name": x.name, "color": x.color, "width": x.width, "step": x.step,
                    "v": _numbers((x.values * scale).reindex(index), 3)} for x in view.lines],
         "held": _spans(held),

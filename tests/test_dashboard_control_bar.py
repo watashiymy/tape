@@ -79,7 +79,7 @@ def _backtest_run(root: Path, name: str = "ma_cross_20260826_112606") -> None:
 
 
 def _htmls(at: AppTest) -> list[str]:
-    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让「页面上有某个类」的断言永远成立。"""
+    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让“页面上有某个类”的断言永远成立。"""
     return [b for e in at.get("html")
             if not (b := e.proto.body).lstrip().startswith("<style>")]
 
@@ -148,7 +148,7 @@ def test_page_title_is_not_stale():
 
 def test_only_the_backtest_page_has_a_bar(tmp_path):
     assert _bar_keys(_page(tmp_path, PAGE)) == ["bar_start_backtest"]
-    assert _bar_keys(_page(tmp_path, "信号")) == [], "信号由右上角的「更新」来跑"
+    assert _bar_keys(_page(tmp_path, "信号")) == [], "信号由右上角的“更新”来跑"
 
 
 def test_the_bar_is_there_even_with_no_results_yet(tmp_path):
@@ -157,7 +157,7 @@ def test_the_bar_is_there_even_with_no_results_yet(tmp_path):
     start = at.button("bar_start_backtest")
     assert start.disabled is False
     hints = " ".join(i.value for i in at.info)
-    assert f"「{start.label}」" in hints, f"空态没点名「{start.label}」: {hints}"
+    assert f"“{start.label}”" in hints, f"空态没点名“{start.label}”: {hints}"
 
 
 def test_control_bar_shows_the_current_status(tmp_path):
@@ -224,7 +224,7 @@ def test_control_bar_says_why_the_last_run_failed(tmp_path):
     assert len(said) == 1, said
     started = view.started_text(process.read_state(JOB, tmp_path / "output" / "runs"),
                                 datetime.now().date())
-    assert f"「{jobs.JOBS[JOB].label}」上次没跑成（{started}）：缺少运行组件 baostock" in said[0], said
+    assert f"“{jobs.JOBS[JOB].label}”上次没跑成（{started}）：缺少运行组件 baostock" in said[0], said
     order = _htmls(at)
     assert order.index(said[0]) > next(i for i, h in enumerate(order) if 'class="qd-strip"' in h), \
         "原因要排在任务行下面，排在上面会把开始按钮顶下去"
@@ -261,7 +261,7 @@ def test_control_bar_start_requests_a_full_rerun(tmp_path, monkeypatch):
 
 def test_control_bar_start_failure_is_shown_not_raised(tmp_path, monkeypatch):
     def boom(*a, **k):
-        raise RuntimeError("「全市场扫描」正在运行，同时只允许一个任务（baostock 单会话）")
+        raise RuntimeError("“全市场扫描”正在运行，同时只允许一个任务（baostock 单会话）")
 
     monkeypatch.setattr(process, "start", boom)
     at = _page(tmp_path, "回测报告")
@@ -310,12 +310,12 @@ def test_the_start_button_cannot_slide_under_the_stop_button(tmp_path):
     _fake_run(tmp_path, JOB, "running", log=BACKTEST_LOG_HALFWAY)
     at = _page(tmp_path, PAGE)
     assert not at.exception, at.exception
-    assert _bar_keys(at) == ["bar_start_backtest", "bar_stop_backtest"], "「停止」要排在任务行下面"
+    assert _bar_keys(at) == ["bar_start_backtest", "bar_stop_backtest"], "“停止”要排在任务行下面"
     assert at.button("bar_start_backtest").disabled and not at.button("bar_stop_backtest").disabled
     stop_row = element_path(at, "bar_stop_backtest")[-1]
     assert [getattr(e, "type", "") for e in stop_row.children.values()] == ["status", "button"]
     assert not [n for n in element_path(at, "bar_start_backtest") if n is stop_row], \
-        "「停止」不许与「开始」同一行"
+        "“停止”不许与“开始”同一行"
     for key in ("bar_start_backtest", "bar_stop_backtest"):
         assert sits_on_the_right(at, key), f"{key} 不在右边"
 
@@ -360,7 +360,7 @@ def test_the_bar_requests_a_full_rerun_when_the_running_job_finishes(tmp_path, m
     entered_bar = {"yes": False}
 
     def read_state_probe(*a, **kw):
-        # 任务条一开始就调 read_state，页头只调 any_running：拿它分开「整页快照」和「任务条再问」两个阶段。
+        # 任务条一开始就调 read_state，页头只调 any_running：拿它分开“整页快照”和“任务条再问”两个阶段。
         entered_bar["yes"] = True
         return real_read_state(*a, **kw)
 
@@ -476,7 +476,7 @@ def test_bar_buttons_carry_the_console_labels_and_material_icons(tmp_path):
 def _reference_section(title: str) -> str:
     lines = REFERENCE.splitlines()
     starts = [i for i, ln in enumerate(lines) if ln.startswith("#") and title in ln]
-    assert starts, f"参考手册缺少「{title}」一节"
+    assert starts, f"参考手册缺少“{title}”一节"
     i = starts[0]
     level = len(lines[i]) - len(lines[i].lstrip("#"))
     for j in range(i + 1, len(lines)):
@@ -492,7 +492,7 @@ CONSOLE_SECTION = "面板任务控制台"
 def test_reference_has_a_console_section_covering_all_three_jobs():
     section = _reference_section(CONSOLE_SECTION)
     for label in ("全市场扫描", "信号跟踪", "回测"):
-        assert label in section, f"参考手册控制台一节没写「{label}」"
+        assert label in section, f"参考手册控制台一节没写“{label}”"
 
 
 def test_reference_explains_stop_is_a_gentle_sigterm():

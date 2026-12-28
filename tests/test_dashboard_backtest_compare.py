@@ -274,7 +274,7 @@ def test_the_pair_shows_the_same_numbers_as_the_two_reports(tmp_path):
     [chart] = at.get("plotly_chart")
     figure = json.loads(chart.proto.spec)
     assert [t["name"] for t in figure["data"]] == ["甲 时序动量"] * 2 + ["乙 双均线交叉"] * 2
-    assert "bt_form_again" not in [b.key for b in at.button], "两次一起看时没有「重跑这次」"
+    assert "bt_form_again" not in [b.key for b in at.button], "两次一起看时没有“重跑这次”"
 
 
 def test_the_same_settings_are_greyed_out_and_the_different_ones_are_not(tmp_path):

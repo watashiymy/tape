@@ -107,7 +107,7 @@ def _log_full(text: str) -> None:
 
 
 def _folded(state: process.RunState) -> bool:
-    """成功的，和不是今天的：只留一行「上次运行」，日志收起来。"""
+    """成功的，和不是今天的：只留一行“上次运行”，日志收起来。"""
     return state.status == process.SUCCESS or not (
         state.status == process.RUNNING or view.finished_on(state, date.today()))
 
@@ -207,7 +207,7 @@ def _card_body(job: jobs.Job) -> str | None:
     notes = st.container()
     panel = st.container()
     params: dict = {}
-    # 没有参数的任务不画「更多选项」：里面只剩一个和「开始」一样的重跑。
+    # 没有参数的任务不画“更多选项”：里面只剩一个和“开始”一样的重跑。
     if job.params:
         options = st.expander(guide.CONSOLE_OPTIONS, type="compact")
         with options:
@@ -232,7 +232,7 @@ def _card_body(job: jobs.Job) -> str | None:
     with panel:
         _run_panel(job, state, log, prog)
     if log and _folded(state):
-        # 失败原因里让人去看「完整日志」，名字要对得上。
+        # 失败原因里让人去看“完整日志”，名字要对得上。
         failed = state.status == process.FAILED
         with st.expander(guide.CONSOLE_FULL_LOG if failed else guide.CONSOLE_LOG, type="compact"):
             _log_full(log)
@@ -289,7 +289,7 @@ def _manual_step_strip() -> None:
     text.html(theme.manual_row("人工步骤", f"加进信号池：{status.text}"))
     with links.container(horizontal=True, horizontal_alignment="right"):
         st.page_link(ui.page_ref("signals"), label="去看扫描结果",
-                     icon=":material/notifications:", help="到「信号」页看最近一次扫描的结果")
+                     icon=":material/notifications:", help="到“信号”页看最近一次扫描的结果")
         st.page_link(ui.page_ref("universe"), label="去增删信号池",
                      icon=":material/list:", help=guide.PIPELINE_MANUAL_HELP)
 

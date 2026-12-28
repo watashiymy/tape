@@ -165,7 +165,7 @@ def test_dates_in_any_usual_shape(text):
 
 @pytest.mark.parametrize("text", ["2026-13-03", "8月3日", "12345678", "昨天"])
 def test_a_date_that_cannot_be_read_is_said_not_guessed(text):
-    assert _why(_csv(f"{text},000333,美的集团,买入,1000,71.5")) == f"日期「{text}」看不懂"
+    assert _why(_csv(f"{text},000333,美的集团,买入,1000,71.5")) == f"日期“{text}”看不懂"
 
 
 @pytest.mark.parametrize("text, clock", [("9:05", "09:05"), ("09:05:33", "09:05"), ("90533", "09:05"),
@@ -186,10 +186,10 @@ def test_codes_come_back_to_six_digits(text):
 @pytest.mark.parametrize("text", ["00700", "AAPL", "0", "1234567"])
 def test_a_code_that_is_not_an_a_share_is_not_padded_into_one(text):
     found = _found(_csv(f"20260803,{text},某某,买入,500,11.2"))
-    assert found.broken == ((2, f"「{text}」不是 A 股的 6 位代码"),)
+    assert found.broken == ((2, f"“{text}”不是 A 股的 6 位代码"),)
 
 
-@pytest.mark.parametrize("written, note", [("某某控股", "文件里写的名称是「某某控股」"), ("XD美的集", ""), ("", "")])
+@pytest.mark.parametrize("written, note", [("某某控股", "文件里写的名称是“某某控股”"), ("XD美的集", ""), ("", "")])
 def test_a_code_that_became_another_stock_shows_in_the_name(written, note):
     line, = _found(_csv(f"20260803,333,{written},买入,500,11.2"), names={"000333": "美的集团"}).lines
     assert (line.record["name"], line.note) == ("美的集团", note)
@@ -217,8 +217,8 @@ def test_what_is_not_a_trade_is_counted_by_name(text):
 @pytest.mark.parametrize("text, why", [
     ("融券卖出", "账本不记融券"),
     ("配股认购", "配股要自己记：记成一笔买入，成交价填配股价"),
-    ("份额拆分", "不认识的类型「份额拆分」"),
-    ("红股上市流通", "不认识的类型「红股上市流通」"),  # 入账那天已经加过一次股数
+    ("份额拆分", "不认识的类型“份额拆分”"),
+    ("红股上市流通", "不认识的类型“红股上市流通”"),  # 入账那天已经加过一次股数
     ("", "没写是买入还是卖出"),
 ])
 def test_what_the_ledger_cannot_hold_is_reported_with_a_reason(text, why):
@@ -264,8 +264,8 @@ def test_sold_shares_may_be_written_as_negative():
 
 @pytest.mark.parametrize("cells, why", [
     ("买入,-1000,71.5", "买入的股数是负的，可能是撤单"),
-    ("买入,一千,71.5", "成交数量「一千」不是数字"),
-    ("买入,1000,nan", "成交价「nan」不是数字"),
+    ("买入,一千,71.5", "成交数量“一千”不是数字"),
+    ("买入,1000,nan", "成交价“nan”不是数字"),
     ("买入,1000,--", "买入必须填写成交价"),
     ("卖出,,71.5", "卖出必须填写股数"),
     ("买入,1000,-3", "成交价必须为正，实际 -3"),
@@ -290,7 +290,7 @@ def test_a_clawed_back_dividend_is_not_booked_as_income():
 
 def test_fees_are_what_was_really_taken():
     header = HEADER + ",成交金额,发生金额,手续费,印花税,过户费"
-    # 「手续费」写的是合计：只按列加的话，印花税和过户费会多算一遍
+    # “手续费”写的是合计：只按列加的话，印花税和过户费会多算一遍
     record = _only(_csv("20260803,000333,美的集团,卖出,1000,75,75000,74943,57.00,37.50,0.75", header=header))
     assert (record["fee"], record["tax"]) == (19.5, 37.5)
 
@@ -500,7 +500,7 @@ def test_a_batch_is_written_once_and_undone_in_one_step(tmp_path, monkeypatch):
     assert ids == ["20261225-160000-001", "20261225-160000-002", "20261225-160000-003"]
     booked = store.load_trades(path)
     assert list(booked["trade_id"]) == ["T1", *ids] and list(booked["price"]) == [71.5, 70, 71, 72]
-    assert len(saves) == 1, "写了不止一次，「恢复上一版」就只撤得回最后那次"
+    assert len(saves) == 1, "写了不止一次，“恢复上一版”就只撤得回最后那次"
     store.restore_backup(path)
     assert path.read_bytes() == before
 

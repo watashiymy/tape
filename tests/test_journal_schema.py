@@ -449,7 +449,7 @@ def test_a_cleared_kind_cell_is_refused_in_the_pages_own_words():
     for key in schema.KINDS:
         assert key not in said, f"校验信息里冒出了存进文件的键 {key!r}: {said}"
     for name in schema.KIND_NAMES.values():
-        assert name in said, f"没告诉他可以选「{name}」: {said}"
+        assert name in said, f"没告诉他可以选“{name}”: {said}"
 
 
 def test_an_unknown_kind_is_quoted_and_the_choices_are_listed_by_their_page_names():
@@ -460,7 +460,7 @@ def test_an_unknown_kind_is_quoted_and_the_choices_are_listed_by_their_page_name
     for key in schema.KINDS:
         assert key not in said, f"校验信息里冒出了存进文件的键 {key!r}: {said}"
     for name in schema.KIND_NAMES.values():
-        assert name in said, f"没列出「{name}」: {said}"
+        assert name in said, f"没列出“{name}”: {said}"
 
 
 def test_both_kind_messages_list_the_same_names_in_the_same_order():
@@ -549,4 +549,4 @@ def test_no_validation_message_is_in_scientific_notation(row, facts):
 
 def test_an_odd_symbol_is_quoted_the_way_the_page_quotes_things():
     said = _message(schema.SYMBOL_FORMAT, _buy(symbol="333"))
-    assert "代码「333」不是 6 位数字" in said and "'" not in said, said
+    assert "代码“333”不是 6 位数字" in said and "'" not in said, said

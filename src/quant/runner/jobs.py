@@ -114,7 +114,7 @@ def _number(text: str) -> int | float:
 
 def _as_strategy_params(spec: Param, value) -> str:
     if not isinstance(value, dict) or not value:
-        raise _bad(spec, value, "必须是一组「名称: 数值」")
+        raise _bad(spec, value, "必须是一组“名称: 数值”")
     for name in value:
         if not isinstance(name, str) or not _NAME_RE.match(name):
             raise _bad(spec, name, "参数名不合法")
@@ -181,7 +181,7 @@ def parse_symbols(text: str) -> tuple[str, ...]:
 
 def check_backtest(given: dict) -> None:
     if given.get("default_pool") and given.get("symbols") is not None:
-        raise ValueError("「默认池子」和「股票」只能选一个")
+        raise ValueError("“默认池子”和“股票”只能选一个")
     start, end = (str(given[k]) if given.get(k) else None for k in ("start", "end"))
     if start and start > date.today().isoformat():
         raise ValueError(f"起始日 {start} 还没有到")

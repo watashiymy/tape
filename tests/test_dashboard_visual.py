@@ -35,7 +35,7 @@ def _page(tmp_path: Path, page: str = "回测报告") -> AppTest:
 
 
 def _htmls(at: AppTest) -> list[str]:
-    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让「页面上有某个类」的断言永远成立。"""
+    """theme.inject() 的 <style> 也走 st.html：不滤掉的话，CSS 里的类名会让“页面上有某个类”的断言永远成立。"""
     return [b for e in at.get("html")
             if not (b := e.proto.body).lstrip().startswith("<style>")]
 
@@ -124,7 +124,7 @@ def test_every_metric_is_rendered_as_our_own_card(tmp_path):
     sharpe = next(h for h in re.findall(r'<div class="qd-metric-label">.*?</div>', blob, re.S)
                   if "夏普比率" in h)
     assert "无风险利率为 0" in sharpe and "qd-help-end" in sharpe, \
-        f"夏普按无风险利率 0 算，要在它的「？」里说；它在最右一列，提示框要往左展开: {sharpe}"
+        f"夏普按无风险利率 0 算，要在它的“？”里说；它在最右一列，提示框要往左展开: {sharpe}"
     assert at.metric == [], "指标卡已改成 .qd-metric，不该再有 st.metric"
 
 
@@ -212,7 +212,7 @@ def test_runs_overview_is_arrow_compatible_when_only_some_runs_have_a_snapshot(t
 def test_no_column_holds_a_whole_card(tmp_path):
     at = _page(tmp_path, "任务控制台")
     assert not at.exception, at.exception
-    for name in CONSOLE_JOBS:  # 卡片不在的话，下面的「不在同一列」恒成立
+    for name in CONSOLE_JOBS:  # 卡片不在的话，下面的“不在同一列”恒成立
         assert at.button(f"start_{name}"), name
     for col in at.get("column"):
         if any('class="qd-task-status"' in b for b in _bodies_under(col)):
@@ -232,7 +232,7 @@ def test_the_backtest_card_sits_in_its_own_zone_below_the_pipeline(tmp_path):
         return hits[0]
 
     assert first("start_market_scan") < first("start_daily_signal") < first("start_market_breadth") \
-        < first("研究工具") < first("start_backtest"), "回测应在「研究工具」区标题之下、每天要跑的三张卡片之后"
+        < first("研究工具") < first("start_backtest"), "回测应在“研究工具”区标题之下、每天要跑的三张卡片之后"
 
 
 def test_card_title_carries_a_status_pill(tmp_path):
@@ -290,7 +290,7 @@ def test_stopped_run_shows_no_eta_in_any_line(tmp_path):
     everything = " ".join([bars[0].proto.text, *(c.value for c in at.main.caption)])
     assert "1,800/3,010" in everything and "已用" in everything, everything
     assert "预计剩余" not in everything, f"任务已停止却还在报 ETA: {everything}"
-    assert "扫描中" not in everything, f"任务已停止却还说「扫描中」: {everything}"
+    assert "扫描中" not in everything, f"任务已停止却还说“扫描中”: {everything}"
     assert at.get("status") == [], "已终止的任务不该再转圈"
 
 
@@ -481,7 +481,7 @@ FUNCTION_PAGES = ["市场概览", "任务控制台", "信号", "信号池", "记
 
 
 def _with_settings(tmp_path: Path) -> Path:
-    """没有 settings.yaml 的话，「记账」页不给录入表单、「信号池」页整页降级，按钮一个都数不到，检查就是空跑。"""
+    """没有 settings.yaml 的话，“记账”页不给录入表单、“信号池”页整页降级，按钮一个都数不到，检查就是空跑。"""
     import shutil
     (tmp_path / "config").mkdir(exist_ok=True)
     shutil.copy(ROOT / "config" / "settings.yaml", tmp_path / "config" / "settings.yaml")
@@ -526,7 +526,7 @@ def test_the_stop_button_sits_right_of_the_progress_wherever_a_job_runs(tmp_path
     at = _page(tmp_path, page)
     assert not at.exception, at.exception
     assert stop_key in action_button_keys(at), action_button_keys(at)
-    assert sits_on_the_right(at, stop_key), f"{page} 页的「停止」不在右边"
+    assert sits_on_the_right(at, stop_key), f"{page} 页的“停止”不在右边"
     stop = at.button(stop_key)
     assert stop.label == "停止" and stop.proto.icon == ":material/stop:"
     guide = app_module("guide")

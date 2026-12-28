@@ -1,4 +1,4 @@
-"""每页右上角的状态和「更新」。后台依次跑的那一串由 test_update_chain 核对，这里看到的任务都是假的。"""
+"""每页右上角的状态和“更新”。后台依次跑的那一串由 test_update_chain 核对，这里看到的任务都是假的。"""
 import os
 import re
 import time
@@ -125,7 +125,7 @@ def test_what_is_behind_is_said_in_one_phrase_with_the_time_on_the_button(root, 
     assert f"qd-pill-stale\">{said}<" in look.pill, look.pill
     assert look.start == button if button else look.start.startswith("更新 · 约 "), look.start
     assert not look.busy and not look.stop and look.trouble == ()
-    assert "点「更新」依次补到 09-18" in look.tip
+    assert "点“更新”依次补到 09-18" in look.tip
 
 
 def test_the_first_time_says_it_takes_hours_before_the_click(tmp_path, update_ui, monkeypatch):
@@ -193,7 +193,7 @@ def test_a_run_waiting_for_another_job_names_it_and_can_be_stopped(root, update_
     chain_elsewhere(_runs(root), "daily_signal", 1, 3)
     _fake_run(root, "backtest", "running")
     look = update_ui.read(root)
-    assert "等「回测」跑完" in look.pill and "「回测」不受影响" in look.stop and not look.start, look
+    assert "等“回测”跑完" in look.pill and "“回测”不受影响" in look.stop and not look.start, look
 
 
 def test_another_job_on_its_own_does_not_take_the_button_away(root, update_ui):
@@ -201,7 +201,7 @@ def test_another_job_on_its_own_does_not_take_the_button_away(root, update_ui):
     _fake_run(root, "backtest", "running")
     look = update_ui.read(root)
     assert "回测 运行中" in look.pill and look.start == "更新" and not look.stop, look
-    assert "会等「回测」跑完" in look.tip
+    assert "会等“回测”跑完" in look.tip
     _all(root, FRI)
     assert update_ui.read(root).start == "", "都到了，就没有什么要排队的"
 
@@ -256,7 +256,7 @@ def test_what_replaces_a_clicked_button_never_shows_up_under_the_cursor(root, ch
 
 
 def test_the_help_link_keeps_its_place_when_there_is_no_button(root):
-    """一挪位，整页重跑时旧的还没撤，会闪出两个「帮助中心」。"""
+    """一挪位，整页重跑时旧的还没撤，会闪出两个“帮助中心”。"""
     _all(root, FRI)
     at = _open(root)
     link = next(e for e in at.get("page_link") if e.proto.label == "帮助中心")

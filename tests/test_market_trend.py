@@ -67,7 +67,7 @@ UPTO = [d for d in WEEKDAYS if d <= ASOF]
     (60, set(UPTO[-60:]) - {UPTO[-50], UPTO[-8]}, {UPTO[-50], UPTO[-8]},
      trend.Shortfall("gap", 53, (UPTO[-50], UPTO[-8]))),
     (250, set(UPTO[-200:]), set(), trend.Shortfall("short", 50)),
-    # 快照齐全也至少写 1 天，不写「还差约 0 天」。
+    # 快照齐全也至少写 1 天，不写“还差约 0 天”。
     (20, set(UPTO[-20:]), set(), trend.Shortfall("short", 1)),
 ])
 def test_shortfall_counts_the_cards_own_lookback(n, have, permanent, expect):

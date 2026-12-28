@@ -65,7 +65,7 @@ def progress_ratio(p: Progress) -> float | None:
 
 
 def _phase(p: Progress, status: str) -> str:
-    """任务结束后不能再用日志解析出的阶段：被停掉的扫描会一直停在「扫描中」。"""
+    """任务结束后不能再用日志解析出的阶段：被停掉的扫描会一直停在“扫描中”。"""
     if status == RUNNING or p.phase in _LOG_TERMINAL:
         return p.phase
     return _END_PHASES.get(status, p.phase)
@@ -129,7 +129,7 @@ def no_progress_note(state: RunState) -> str:
     if quiet < NO_PROGRESS_S:
         return ""
     return (f"已经 {int(quiet // 60)} 分钟没有新进展，可能卡住了。"
-            f"再等几分钟还不动，就点「停止」重新开始。")
+            f"再等几分钟还不动，就点“停止”重新开始。")
 
 
 def started_text(state: RunState, today: date) -> str:
@@ -157,25 +157,25 @@ def job_label(name: str) -> str:
 def start_button_state(busy: str | None, job_name: str) -> tuple[bool, str]:
     if busy is None:
         return False, ""
-    return True, f"「{job_label(busy)}」正在运行，同时只能跑一个任务"
+    return True, f"“{job_label(busy)}”正在运行，同时只能跑一个任务"
 
 
 def bar_follow_up(busy: str | None, status: str | None) -> tuple[str, str] | None:
     if busy is not None:
         if status == RUNNING:
-            return "console", "去「任务控制台」看实时日志"
-        return "console", "去「任务控制台」看进度与日志"
+            return "console", "去“任务控制台”看实时日志"
+        return "console", "去“任务控制台”看进度与日志"
     if status in (FAILED, STOPPED):
-        return "console", "去「任务控制台」看上次的日志"
+        return "console", "去“任务控制台”看上次的日志"
     return None
 
 
 _NO_OUTPUT_NOTES = {
     "market_scan": ("本次**没有保存任何结果**：结果要整轮跑完才会写入文件，上面那些计数都没有保存下来。"
-                    "「信号」页看到的仍是上一次的结果（注意清单左上角的日期）。"
+                    "“信号”页看到的仍是上一次的结果（注意清单左上角的日期）。"
                     "重跑会从第 1 只开始、不会接着跑，耗时与完整跑一遍相同。"),
-    "daily_signal": "本次**没有保存任何结果**。「信号」页看到的仍是上一次的结果（注意清单左上角的日期）。",
-    "backtest": "本次**没有保存任何结果**。「回测报告」里看到的仍是上一次的结果。",
+    "daily_signal": "本次**没有保存任何结果**。“信号”页看到的仍是上一次的结果（注意清单左上角的日期）。",
+    "backtest": "本次**没有保存任何结果**。“回测报告”里看到的仍是上一次的结果。",
 }
 
 

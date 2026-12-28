@@ -1,4 +1,4 @@
-"""照 baostock 协议回话的本机假服务器，用来模拟「登录不回」「取到一半不回」「断开」。"""
+"""照 baostock 协议回话的本机假服务器，用来模拟“登录不回”“取到一半不回”“断开”。"""
 import json
 import socket
 import threading

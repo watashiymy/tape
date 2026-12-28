@@ -70,7 +70,7 @@ def section(ledger: Ledger | None, calendar: Calendar | None) -> None:
 def _holdings_table(held: Sequence[stops_ui.Holding], *, stale: bool) -> None:
     table = journal_ui.positions_table(held[:HOLDINGS_SHOWN], market.now().date())[HOLDINGS_COLUMNS]
     table = chart_link.table(table, after=HOLDINGS_COLUMNS[-1])
-    # 看图那一列给全部持仓，不止列出来的几只：点过去之后「下一只」要翻得到其余的。
+    # 看图那一列给全部持仓，不止列出来的几只：点过去之后“下一只”要翻得到其余的。
     ui.data_table(table, {**journal_ui.positions_columns(),
                           chart_link.COLUMN: chart_link.column([h.symbol for h in held],
                                                                chart_link.POSITIONS_CLICK_KEY)}, "",

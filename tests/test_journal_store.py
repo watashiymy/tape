@@ -407,7 +407,7 @@ def test_a_failed_write_does_not_conjure_a_backup(tmp_path, monkeypatch):
         store.append_trade(_row(symbol="600519", name="贵州茅台", reason="第二笔"), path, now=NOW)
 
     assert path.read_bytes() == journal
-    assert not store.backup_path(path).exists(), "没写成的保存留下了一份「上一版」"
+    assert not store.backup_path(path).exists(), "没写成的保存留下了一份“上一版”"
     assert sorted(p.name for p in tmp_path.iterdir()) == ["trades.csv", "trades.csv.lock"]
 
 

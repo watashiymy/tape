@@ -105,7 +105,7 @@ CSS = f""":root {{
   padding-left: 2rem;
   padding-right: 2rem;
 }}
-/* 提示条原来在右上角，正好盖住「更新」。框架不给位置选项，所以破例写它的类名。 */
+/* 提示条原来在右上角，正好盖住“更新”。框架不给位置选项，所以破例写它的类名。 */
 .stToastContainer {{
   top: 0.25rem;
   right: auto;
@@ -562,7 +562,7 @@ CSS = f""":root {{
   padding: 0.125rem 0.5rem;
 }}
 /* 一排卡片：够宽时每张至少占 15%，最多六张一行；容器窄于 56rem 时每张至少占 30%，换成三张一行。
-   中间那一项在 56rem 两侧一正一负、数值极大，clamp 就只会落在两头。不用容器查询：那会让「？」的提示框被后面的内容盖住。 */
+   中间那一项在 56rem 两侧一正一负、数值极大，clamp 就只会落在两头。不用容器查询：那会让“？”的提示框被后面的内容盖住。 */
 .qd-card-row {{
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(clamp(15%, (56rem - 100%) * 999, 30%), 1fr));
@@ -581,7 +581,7 @@ CSS = f""":root {{
   color: var(--qd-muted);
   white-space: nowrap;
 }}
-/* 只包住数值：放到整张卡上的话，有的浏览器里「？」提示框会被旁边的卡盖住。 */
+/* 只包住数值：放到整张卡上的话，有的浏览器里“？”提示框会被旁边的卡盖住。 */
 .qd-card-fit {{
   container-type: inline-size;
 }}
@@ -1004,7 +1004,7 @@ def _tip_lines(lines: list[str]) -> str:
 
 
 def _tip_markup(text: str) -> str:
-    """只认三种写法：**加粗**、空行分段、行首「- 」的列表（缩进的行是续行）；其余 Markdown 原样显示。"""
+    """只认三种写法：**加粗**、空行分段、行首“- ”的列表（缩进的行是续行）；其余 Markdown 原样显示。"""
     blocks: list[str] = []
     para: list[str] = []
     items: list[list[str]] = []

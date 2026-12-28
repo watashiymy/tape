@@ -22,7 +22,7 @@ class State:
 
 def states(bars: pd.DataFrame, strategies: Sequence[Strategy], *,
            overlays: OverlaysCfg) -> tuple[State, ...]:
-    """bars 要和「信号跟踪」交给 scan() 的是同一份，从本地文件读的先过一遍 tracked_bars()。
+    """bars 要和“信号跟踪”交给 scan() 的是同一份，从本地文件读的先过一遍 tracked_bars()。
     overlays 不设默认值，理由同 scan()。
     """
     if bars.empty:
@@ -38,7 +38,7 @@ def state_of(strategy: str, positions: pd.Series) -> State:
 
 
 def tracked_bars(raw: pd.DataFrame | None, covered_start: str | None, start: date) -> pd.DataFrame:
-    """「信号跟踪」会拿去算信号的那段行情，只用本地已有的；历史没拉全时是空表。
+    """“信号跟踪”会拿去算信号的那段行情，只用本地已有的；历史没拉全时是空表。
 
     它遇到没拉全的票会先补齐再算。拿半截历史算不会报错，但从哪天起、有时连持有还是空仓都和信号对不上。
     """

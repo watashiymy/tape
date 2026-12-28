@@ -1,4 +1,4 @@
-"""「持仓与盈亏」页的持仓表，和首页上的那张小表。"""
+"""“持仓与盈亏”页的持仓表，和首页上的那张小表。"""
 import json
 import re
 from pathlib import Path

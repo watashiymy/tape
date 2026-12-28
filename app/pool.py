@@ -149,7 +149,7 @@ def state_text(state: State, today: date) -> str:
 
 
 def state_width(texts: Iterable[str]) -> int:
-    """策略列的宽度，像素。不能交给表格自己量：一列里只有一两格写着「持有 · …」时，
+    """策略列的宽度，像素。不能交给表格自己量：一列里只有一两格写着“持有 · …”时，
     它按多数的短格子定宽，那一两格的日期会被截掉。
     """
     return 162 if any(len(t) > len(f"{HOLDING} · 12-03 起") for t in texts) else 122
@@ -182,7 +182,7 @@ def paint(table: pd.DataFrame, strategies: Iterable[str],
 
 
 def flash(level: str, text: str) -> None:
-    """留到下一轮再显示：「信号池」页加完票会 st.rerun()，当场画的提示会丢。"""
+    """留到下一轮再显示：“信号池”页加完票会 st.rerun()，当场画的提示会丢。"""
     st.session_state[FLASH_KEY] = (level, text)
 
 

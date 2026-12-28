@@ -75,7 +75,7 @@ PAGE_INTRO = {
     "信号": guide.SIGNALS_INTRO,
     "记账": guide.JOURNAL_INTRO,
     "持仓与盈亏": guide.JOURNAL_REPORT_INTRO,
-    "信号池": "增删「信号跟踪」每天盯着的那批标的，看它们在各个策略下现在是持有还是空仓。",
+    "信号池": "增删“信号跟踪”每天盯着的那批标的，看它们在各个策略下现在是持有还是空仓。",
     "回测报告": "历史检验的结果。表里点一行看那次的报告，勾两行并排比。",
     "个股K线": guide.KLINE_INTRO,
 }
@@ -111,7 +111,7 @@ def metric_grid(metrics: dict, per_row: int = 4) -> None:
         for col, (key, label) in zip(st.columns(per_row), row):
             value = metrics.get(key)
             short = key == "cagr" and key in metrics and value is None
-            # 有「？」的在最右一列：提示框要往左展开，往右会伸出页面。
+            # 有“？”的在最右一列：提示框要往左展开，往右会伸出页面。
             col.html(theme.metric(label, fmt.fmt_metric(key, value),
                                   fmt.metric_color(key, value),
                                   subs=(guide.RUNS_NO_CAGR,) if short else fmt.benchmark_lines(metrics, key),
@@ -326,7 +326,7 @@ def running_row(state: process.RunState, prog, *, stop_key: str) -> str:
     return detail
 
 
-# 状态文件读不出来时用它，不能用 None：None 是「全空闲」，会被当成跑完了，报错与整页重跑来回打转。
+# 状态文件读不出来时用它，不能用 None：None 是“全空闲”，会被当成跑完了，报错与整页重跑来回打转。
 BUSY_UNKNOWN = update_ui.UNKNOWN
 
 

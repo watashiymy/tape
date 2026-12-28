@@ -31,7 +31,7 @@ class Holding:
     position: pnl.Position
     quote: LastClose
     stop: stops.StopCheck | None
-    alert: dict | None = None  # 跌破了要提醒的才有，是点「知道了」时该记下的那份
+    alert: dict | None = None  # 跌破了要提醒的才有，是点“知道了”时该记下的那份
 
     @property
     def symbol(self) -> str:
@@ -85,7 +85,7 @@ def ledger_link(why: str, symbol: str, label: str = guide.JOURNAL_FIX_LINK) -> t
 
 
 def notice_rows(held: Sequence[Holding], *, behind: str) -> list[ui.NoticeRow]:
-    """一页只能调一次，和 breach_rows 也不能都调：「改止损」的小框由它打开，一轮只许开一个。"""
+    """一页只能调一次，和 breach_rows 也不能都调：“改止损”的小框由它打开，一轮只许开一个。"""
     _settle(held)
     rows = _breach_rows(held)
     if html := _behind(held, behind):
@@ -98,7 +98,7 @@ def breach_rows() -> list[ui.NoticeRow]:
     try:
         held = load()
     except RuntimeError:
-        return []  # 首页和「持仓与盈亏」页会说账本读不出来
+        return []  # 首页和“持仓与盈亏”页会说账本读不出来
     _settle(held)
     return _breach_rows(held)
 
@@ -136,7 +136,7 @@ def _acknowledge(h: Holding) -> None:
 
 
 def paint(table: pd.DataFrame, *, directions: bool = True):
-    """跌破了的「离止损%」用警告色。directions=False 时盈亏、涨跌不标红绿。"""
+    """跌破了的“离止损%”用警告色。directions=False 时盈亏、涨跌不标红绿。"""
     styler = fmt.direction_styler(table, journal_ui.DIRECTION_COLUMNS if directions else ())
     return styler.map(lambda room: f"color: {theme.WARN};" if room < 0 else "", subset=[journal_ui.ROOM_COLUMN])
 

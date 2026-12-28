@@ -69,7 +69,7 @@ def test_pool_status_separates_broken_config_from_empty_pool():
     broken = steps.pool_status(None)
     empty = steps.pool_status(())
     assert "读不到" in broken.text and broken.ready is False
-    assert "文件" not in broken.text, "别把人支去找文件——「信号池」页的错误会指名"
+    assert "文件" not in broken.text, "别把人支去找文件——“信号池”页的错误会指名"
     assert "空的" in empty.text and empty.ready is False
     assert broken.text != empty.text
 

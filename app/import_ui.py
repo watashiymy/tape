@@ -26,7 +26,7 @@ REFUSED_KEY = "journal_import_refused"
 SOURCE_KEY = "journal_import_source"
 SUBMIT_KEY = "journal_import_submit"
 
-# 不用「自主决策」：文件里看不出是照信号做的还是自己决定的，记成它就混进来源对比里了。
+# 不用“自主决策”：文件里看不出是照信号做的还是自己决定的，记成它就混进来源对比里了。
 DEFAULT_SOURCE = "other"
 SOURCE_WIDTH = 200
 
@@ -50,7 +50,7 @@ def file_key() -> str:
 
 
 def section(trades: pd.DataFrame, costs: Costs, names: Mapping[str, str], today: date) -> list[dict]:
-    """点了「导入」时交回要写的记录，由页面在整页画完之后再写。"""
+    """点了“导入”时交回要写的记录，由页面在整页画完之后再写。"""
     refused = st.session_state.pop(REFUSED_KEY, "")
     with st.expander(guide.JOURNAL_IMPORT_TITLE, key=box_key()):
         uploaded = st.file_uploader(guide.JOURNAL_IMPORT_PICK, key=file_key(), max_upload_size=MAX_MB,
@@ -94,7 +94,7 @@ def _completed(table: importer.Table, file_id: str, today: date) -> importer.Tab
 def _pointed_out(table: importer.Table, missing: Sequence[str], dates: Sequence[int],
                  file_id: str) -> importer.Table:
     st.write(guide.JOURNAL_IMPORT_MISSING.format(
-        names="、".join(f"「{importer.FIELD_NAMES[field]}」" for field in missing)))
+        names="、".join(f"“{importer.FIELD_NAMES[field]}”" for field in missing)))
     taken = {i for field, columns in table.columns.items() if field in importer.REQUIRED for i in columns}
     options = [i for i, title in enumerate(table.header) if title and i not in taken]
     picked = {}
@@ -233,7 +233,7 @@ def settle() -> bool:
         st.session_state[JUST_KEY] = {**just, "shown": True}
         return True
     recorded = journal_ui.CLEAR_KEY in st.session_state
-    # 上一轮没画「清除筛选」，多半是去过别的页：别的筛选条件都没了，这一条也不留。
+    # 上一轮没画“清除筛选”，多半是去过别的页：别的筛选条件都没了，这一条也不留。
     left = journal_ui.FILTER_CLEAR_KEY not in st.session_state
     if recorded or left:
         forget()

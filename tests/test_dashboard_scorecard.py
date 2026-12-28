@@ -177,7 +177,7 @@ def test_signals_still_waiting(root):
 def test_signals_without_prices(root):
     _signals(root, ("600519", "donchian"))
     at = _ready(root)
-    assert "跑一次「全市场扫描」就会补上" in _text(at)
+    assert "跑一次“全市场扫描”就会补上" in _text(at)
     assert _metrics(at) == {}
 
 

@@ -199,12 +199,12 @@ def _past(files: Sequence[tuple[str, int]]) -> tuple[pd.DataFrame, list[tuple[st
 
 
 def _signal_rows(df: pd.DataFrame, names: dict[str, str]) -> pd.DataFrame:
-    """查不到名字的留空，不写「—」：记账表单会把「—」当成股票名填进去。"""
+    """查不到名字的留空，不写“—”：记账表单会把“—”当成股票名填进去。"""
     return df.assign(name=[names.get(s) for s in df["symbol"]], strategies=[[k] for k in df["strategy"]])
 
 
 def _only(rows: pd.DataFrame, strategy: str) -> pd.DataFrame:
-    """strategy 一列换成筛中的那个，图上的线和「记一笔」的来源才跟筛选一致。"""
+    """strategy 一列换成筛中的那个，图上的线和“记一笔”的来源才跟筛选一致。"""
     if not strategy:
         return rows
     return rows[[strategy in keys for keys in rows["strategies"]]].assign(strategy=strategy)
@@ -246,7 +246,7 @@ def _list(view: str, rows: pd.DataFrame) -> int:
     st.dataframe(fmt.direction_styler(table, ("action", "pct_chg")), width="stretch", height="stretch",
                  hide_index=True, column_config=config, placeholder=fmt.MISSING, key=key,
                  on_select=lambda: _on_select(view, ids, at, set(rows.columns), first_down),
-                 # 带上 single-column：点表头就由这里来排序。让表格自己排的话，「下一只」的次序会和眼前的不一样。
+                 # 带上 single-column：点表头就由这里来排序。让表格自己排的话，“下一只”的次序会和眼前的不一样。
                  selection_mode=["single-row-required", "single-cell", "single-column"])
     return at
 
@@ -274,7 +274,7 @@ def _on_select(view: str, ids: Sequence[tuple], at: int, columns: set[str], firs
         return
     rows, cells = chosen["rows"], chosen["cells"]
     row = rows[0] if rows and rows[0] != at else cells[0][0] if cells else at
-    # 没换行就什么都不动：点「下一只」时这里也会被叫到，改了会把它冲掉。
+    # 没换行就什么都不动：点“下一只”时这里也会被叫到，改了会把它冲掉。
     if row != at and 0 <= row < len(ids):
         _look_at(view, ids[row])
 

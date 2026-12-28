@@ -67,7 +67,7 @@ def test_the_two_small_numbers_the_reference_does_quote_are_true():
 
     skips = sum(s.count("pytest.skip(") for s in sources)
     assert skips == 1, (
-        f"条件跳过现在有 {skips} 条，而参考手册写着「1 skipped」——"
+        f"条件跳过现在有 {skips} 条，而参考手册写着“1 skipped”——"
         f"要么改参考手册，要么想清楚新增那条为什么要跳过")
 
     import ast
@@ -87,7 +87,7 @@ def test_the_two_small_numbers_the_reference_does_quote_are_true():
                 decorated = any("network" in ast.unparse(d) for d in n.decorator_list)
                 marked += bool(module_marked or decorated)
     assert marked == 6, (
-        f"联网用例现在有 {marked} 项，而参考手册写着「6 deselected」")
+        f"联网用例现在有 {marked} 项，而参考手册写着“6 deselected”")
 
 
 def test_no_upper_bound_excludes_the_version_actually_installed():
@@ -113,7 +113,7 @@ def test_the_quickstart_section_pointers_all_resolve():
     assert refs, "导航块里一个指针都没有？"
     for n in refs:
         assert re.search(rf"^## {n}\. ", REFERENCE, re.M), \
-            f"「5 分钟上手」指向 §{n}，但参考手册里没有 `## {n}.` 这一节"
+            f"“5 分钟上手”指向 §{n}，但参考手册里没有 `## {n}.` 这一节"
 
 
 def test_the_readme_points_at_the_reference_manual():

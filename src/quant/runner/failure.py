@@ -8,7 +8,7 @@ from dataclasses import dataclass
 TRACEBACK = "Traceback (most recent call last):"
 
 SOURCE_DOWN = "连不上数据源，重连几次都没有成功。检查一下网络，过几分钟再重跑。"
-SOURCE_REFUSED = "数据源没有给数据，它的说法是「{message}」。过几分钟再重跑。"
+SOURCE_REFUSED = "数据源没有给数据，它的说法是“{message}”。过几分钟再重跑。"
 NOT_PUBLISHED = "{day} 的数据还没发布，收盘后约 17:30 才有，晚一点再重跑。"
 NOT_TRADING_DAY = "{day}不是交易日，没有行情可算。换一个交易日，或者把基准交易日留空。"
 MISSING_PACKAGE = ("缺少运行组件{name}，任务没法开始。在项目目录里运行 "
@@ -16,7 +16,7 @@ MISSING_PACKAGE = ("缺少运行组件{name}，任务没法开始。在项目目
 CANNOT_WRITE = "文件写不进去{path}。检查磁盘空间和文件夹的写入权限，再重跑。"
 STOPPED_EARLY = "连续 {n} 只股票取不到数据，已提前停下。{cause}"
 NOTHING_FETCHED = "所有股票都没取到数据。{cause}"
-UNKNOWN_ERROR = "程序出错了（{error}）。可以先重跑一次；还不行，看「完整日志」。"
+UNKNOWN_ERROR = "程序出错了（{error}）。可以先重跑一次；还不行，看“完整日志”。"
 KILLED = "任务被系统或别的程序中止了，没有跑完。重跑一次即可。"
 VANISHED = "任务中途断了，没有留下原因，可能是电脑关机或重启过。重跑一次即可。"
 NO_CLUE = "任务没有跑完，日志里也没写原因。可以先重跑一次。"
@@ -57,7 +57,7 @@ def _last_nonempty(text: str) -> str:
 
 
 def _from_error(error: str) -> Failure:
-    """error 是「异常类名: 消息」这种写法的一行。"""
+    """error 是“异常类名: 消息”这种写法的一行。"""
     if _SOURCE_DOWN.search(error):
         return Failure(SOURCE_DOWN)
     found = _ERROR_LINE.match(error)

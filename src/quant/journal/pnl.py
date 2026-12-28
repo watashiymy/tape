@@ -346,7 +346,7 @@ _EPS = 1e-9
 
 
 def _ordered_rows(trades: pd.DataFrame) -> list[dict]:
-    """同一天的按录入顺序，不看 time：它常常空着，拿来排序会让「填没填时刻」影响先进先出的结果。"""
+    """同一天的按录入顺序，不看 time：它常常空着，拿来排序会让“填没填时刻”影响先进先出的结果。"""
     if trades.empty:
         return []
     rows = trades.to_dict("records")

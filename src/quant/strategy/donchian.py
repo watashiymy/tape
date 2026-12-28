@@ -33,7 +33,7 @@ class Donchian(Strategy):
 
         pos: list[int] = []
         holding = False
-        # 先取成列表：逐行用 .iloc 取数慢几十倍，「信号池」页要一次算上百只票。
+        # 先取成列表：逐行用 .iloc 取数慢几十倍，“信号池”页要一次算上百只票。
         for enters, exits in zip(entry.tolist(), exit_.tolist()):
             if holding and exits:
                 holding = False

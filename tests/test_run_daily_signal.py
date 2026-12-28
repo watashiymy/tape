@@ -70,7 +70,7 @@ def test_split_by_day_reports_everything_stale_when_nobody_has_the_requested_day
     assert usable == {} and set(stale) == {"A", "B"}
     src = Path(run_daily_signal.__file__).read_text(encoding="utf-8")
     assert "全部标的数据均未更新到 {base}，" in src, \
-        "「数据未就绪」那句的前缀变了——runner/progress.py 的 _STALE 正则会认不出来"
+        "“数据未就绪”那句的前缀变了——runner/progress.py 的 _STALE 正则会认不出来"
 
 
 def test_the_script_accepts_a_date_flag_and_does_not_hardcode_today():

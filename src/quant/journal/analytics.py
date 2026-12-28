@@ -45,7 +45,7 @@ def cumulative_realized(trades: pd.DataFrame) -> list[tuple[date, float]]:
 
 
 def _dividends(trades: pd.DataFrame) -> Iterable[tuple[date, float]]:
-    """跳过哪些行、净额怎么算，要与 pnl._apply_dividend 一致，否则曲线终点和「总已实现」对不上。"""
+    """跳过哪些行、净额怎么算，要与 pnl._apply_dividend 一致，否则曲线终点和“总已实现”对不上。"""
     if trades.empty:
         return
     for row in trades.to_dict("records"):
@@ -91,7 +91,7 @@ def position_weights(positions: Iterable[pnl.Position],
 
 def fold_weights(rows: list[dict], keep: int) -> list[dict]:
     """others 是这一块并了几只，0 表示就是单独一只。rows 要已经按市值降序排好。"""
-    # 只多出一只时不并：「其他 1 只」不如直接画它自己。
+    # 只多出一只时不并：“其他 1 只”不如直接画它自己。
     if len(rows) <= keep + 1:
         return [dict(row, others=0) for row in rows]
     tail = rows[keep:]

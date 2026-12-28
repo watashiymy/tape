@@ -23,8 +23,8 @@ LOCK_SUFFIX = filelock.LOCK_SUFFIX
 # 要带 BOM：没有的话 Excel 按 GBK 解，中文全是乱码。读的时候有没有 BOM 都行。
 ENCODING = "utf-8-sig"
 
-# 附在异常上，页面接在「…未被修改。」后面显示给使用者（journal_ui.spent_note）。
-PREVIOUS_VERSION_SPENT = "不过留着的那份上一版已经被换成了和现在的记录一样的内容，点「恢复上一版」换不回更早的记录了。"
+# 附在异常上，页面接在“…未被修改。”后面显示给使用者（journal_ui.spent_note）。
+PREVIOUS_VERSION_SPENT = "不过留着的那份上一版已经被换成了和现在的记录一样的内容，点“恢复上一版”换不回更早的记录了。"
 
 
 def backup_path(path: str | Path = TRADES_PATH) -> Path:
@@ -70,7 +70,7 @@ def lock_path(path: str | Path = TRADES_PATH) -> Path:
 
 @contextmanager
 def locked(path: str | Path = TRADES_PATH) -> Iterator[None]:
-    """调用方要把「读 → 改 → 写」整段包进来。只锁写的话，两边读到同一份旧表，后写的会冲掉先写的，不报错。"""
+    """调用方要把“读 → 改 → 写”整段包进来。只锁写的话，两边读到同一份旧表，后写的会冲掉先写的，不报错。"""
     with filelock.locked(path):
         yield
 
@@ -118,7 +118,7 @@ def _backup(path: Path) -> None:
 
 def restore_backup(path: str | Path = TRADES_PATH) -> int:
     """是互换，不是单向覆盖：备份会变成刚才那一版，再调一次就换回来。
-    除了 RestoreHalfDone，报错时两个文件都还是原样，页面据此说「记录未被修改」。
+    除了 RestoreHalfDone，报错时两个文件都还是原样，页面据此说“记录未被修改”。
     """
     path = Path(path)
     bak = backup_path(path)

@@ -408,7 +408,7 @@ def test_trades_show_the_name_and_put_the_profit_before_prices_and_shares():
                                    "exit_reason", "buy_price", "sell_price", "shares"]
     assert shown.loc[0, "name"] == "贵州茅台"
     assert fmt.trades_display(trips, {}).loc[0, "name"] == fmt.MISSING
-    # 「看图」那一列另算 66：1024 宽时表格只有 563 像素，盈亏要整列看得见
+    # “看图”那一列另算 66：1024 宽时表格只有 563 像素，盈亏要整列看得见
     config = fmt.trades_column_config()
     assert 66 + sum(config[c]["width"] for c in shown.columns[:5]) <= 563
     # 1440 宽时是 978 像素，所有的列都要看得见，不用横着滚。

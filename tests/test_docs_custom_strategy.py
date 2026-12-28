@@ -19,9 +19,9 @@ def test_the_doc_exists_and_the_readme_points_at_it():
 def test_the_doc_has_the_two_steps_and_three_hard_rules():
     assert "REGISTRY" in BODY, "没讲注册那一步（REGISTRY 加一行）"
     assert "label" in BODY and "name" in BODY, "没讲内部键与显示名的分工"
-    assert "adj_close" in BODY, "没讲「价格一律用后复权」这条硬规则"
-    assert "shift(1)" in BODY, "没讲「前 N 日窗口自己 shift(1)」这条硬规则"
-    assert "未来函数" in BODY, "没讲「只用当日及以前数据」这条硬规则"
+    assert "adj_close" in BODY, "没讲“价格一律用后复权”这条硬规则"
+    assert "shift(1)" in BODY, "没讲“前 N 日窗口自己 shift(1)”这条硬规则"
+    assert "未来函数" in BODY, "没讲“只用当日及以前数据”这条硬规则"
     assert "死信号" in BODY, "没引用唐奇安全 0 死信号的教训"
 
 

@@ -12,7 +12,7 @@ import ui
 def _joined(text: str) -> str:
     """中文句子中间的换行直接接上：Markdown 会把它显示成一个空格。"""
     text = re.sub(r"([^\x00-\x7f]\**)\n(?:> | *)(?=\**[^\x00-\x7f])", r"\1", text)
-    return re.sub(r"([，。；：、！？）」]\**)\n(?:> | *)(?=\**(?!\d+\. )\w)", r"\1", text)
+    return re.sub(r"([，。；：、！？）”]\**)\n(?:> | *)(?=\**(?!\d+\. )\w)", r"\1", text)
 
 
 def _render(page_key: str) -> None:

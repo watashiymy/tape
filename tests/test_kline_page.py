@@ -211,7 +211,7 @@ def test_the_url_decides_which_stock_is_shown(tmp_path):
 
 
 @pytest.mark.parametrize("code, says", [("300750", "本地还没有 300750 的行情"),
-                                        ("abc", "「abc」不是股票代码")])
+                                        ("abc", "“abc”不是股票代码")])
 def test_a_code_that_cannot_be_shown_says_why(tmp_path, code, says):
     _config(tmp_path)
     _bars(tmp_path, "600519", "000333")
@@ -428,7 +428,7 @@ def _press(at: AppTest, key: str) -> AppTest:
 
 
 def _open_the_big_chart(at: AppTest, row: int = 0) -> AppTest:
-    """在「信号」页选中一行，再点「看大图」。"""
+    """在“信号”页选中一行，再点“看大图”。"""
     at = goto_page(_press(select_in_table(at, rows=[0], cells=[(row, "name")]), "signals_open"), PAGE)
     assert not at.exception, at.exception
     return at
@@ -447,7 +447,7 @@ def test_the_buttons_flip_through_the_table_you_came_from(tmp_path):
     at = _from_scan(tmp_path)
     assert _picked(at) == "000333" and _pager(at) == "1 / 3", "没有行情的那只不算在内"
     assert at.button(key="kline_prev").disabled
-    assert at.button(key="kline_next").proto.help == "「全市场扫描」里的 600036 某股6"
+    assert at.button(key="kline_next").proto.help == "“全市场扫描”里的 600036 某股6"
     at = _press(at, "kline_next")
     assert _picked(at) == "600036" and at.query_params["symbol"] in ("600036", ["600036"])
     at = _press(at, "kline_next")
@@ -460,7 +460,7 @@ def test_opened_directly_the_buttons_flip_through_the_pool(tmp_path):
     _bars(tmp_path, "600519", "000333", "600036", "000651")
     at = _open(tmp_path, symbol="000333")
     assert _pager(at) == "2 / 3"
-    assert at.button(key="kline_next").proto.help == "「信号池」里的 600036"
+    assert at.button(key="kline_next").proto.help == "“信号池”里的 600036"
     at.query_params["symbol"] = "000651"
     at = at.run()
     assert not _pager(at) and "kline_next" not in {b.key for b in at.button}, "不在任何一张表里就没得翻"

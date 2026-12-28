@@ -41,7 +41,7 @@ GUIDE_PAGE_OBJS = {
                    url_path=p.url_path, visibility="hidden")
     for p in guide.GUIDE_PAGES
 }
-# default=True 时 url_path 不生效：这一页只在 / 上，直接打开 /home 会先弹「Page not found」。
+# default=True 时 url_path 不生效：这一页只在 / 上，直接打开 /home 会先弹“Page not found”。
 HOME_PAGE = st.Page(page_home, title="市场概览",
                     icon=":material/monitoring:", url_path="home", default=True)
 CONSOLE_PAGE = st.Page(page_console, title="任务控制台",
@@ -98,7 +98,7 @@ with st.sidebar:
                    "请从项目根目录启动，或加 `--server.address 127.0.0.1`；"
                    "切勿用 `--server.address 0.0.0.0` 暴露到局域网。")
 if nav is not ENTRY_PAGE:
-    # 「记账」页的确认框还挂着就切到别的页时，要在这里撤掉，否则回来时它会自己弹出来。
+    # “记账”页的确认框还挂着就切到别的页时，要在这里撤掉，否则回来时它会自己弹出来。
     journal_ui.forget_asked()
 stops_ui.forget_elsewhere(getattr(nav, "url_path", ""))
 nav.run()

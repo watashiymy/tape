@@ -18,7 +18,7 @@ CUT_SHORT = ("正在连接数据源…\nlogin success!\n待补 60 天\n"
 
 
 def _wrote_last(log: Path, at: datetime) -> None:
-    # 读取时刻故意留在现在：量的要是「最后一次写入」。
+    # 读取时刻故意留在现在：量的要是“最后一次写入”。
     os.utime(log, (time.time(), at.timestamp()))
 
 
@@ -99,7 +99,7 @@ def test_a_task_found_dead_two_days_later_is_dated_now_but_timed_by_its_log(tmp_
     state = process.read_state("market_breadth", runs)
     assert (state.status, state.exit_code) == (FAILED, None)
     assert datetime.fromisoformat(state.finished_at) >= before, \
-        "finished_at 要留着当「哪天发现的」用，不能改成日志的时刻"
+        "finished_at 要留着当“哪天发现的”用，不能改成日志的时刻"
     assert view.finished_on(state, datetime.fromisoformat(state.finished_at).date())
     assert view.elapsed_seconds(state) == 33.0
 

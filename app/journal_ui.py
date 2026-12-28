@@ -394,17 +394,17 @@ def restore_backup(*, path: str | Path) -> bool:
     except FileNotFoundError as e:
         flash("error", str(e))
         return False
-    # RestoreHalfDone 也是 RuntimeError，必须排在下面那个 except 前面：这时记录已经换成了上一版，不能说「未被修改」。
+    # RestoreHalfDone 也是 RuntimeError，必须排在下面那个 except 前面：这时记录已经换成了上一版，不能说“未被修改”。
     except store.RestoreHalfDone as e:
         why = e.__cause__ or e
         kept, bak = e.kept.name, store.backup_path(path).name
         flash("error", f"只恢复了一半（{type(why).__name__}: {why}）：记录已经换成了上一版，"
-                       f"但点恢复之前的那一版没能留成新的上一版，现在点「恢复上一版」换不回它。"
+                       f"但点恢复之前的那一版没能留成新的上一版，现在点“恢复上一版”换不回它。"
                        f"它没有丢，在记录文件旁边的 `{kept}` 里。要把它换回来：\n\n"
                        f"1. 先解决括号里的问题（比如磁盘满了，就先腾出些空间）；\n"
                        f"2. 先把文件夹里现有的 `{bak}` 删掉——它现在和记录一模一样，删了不丢东西；\n"
                        f"3. 再把 `{kept}` 改名为 `{bak}`；\n"
-                       f"4. 回到这里点「恢复上一版」。")
+                       f"4. 回到这里点“恢复上一版”。")
         return True
     except (OSError, ValueError, RuntimeError) as e:
         flash("error", f"恢复失败（{type(e).__name__}: {e}），记录未被修改。")
@@ -498,7 +498,7 @@ def number_style(table: pd.DataFrame | None, name: str, shown: str) -> dict:
 
 
 def price_format(prices: Iterable[float]) -> str:
-    """分几次成交的均价有三位小数，只显示两位的话，乘上股数和「金额」对不上。"""
+    """分几次成交的均价有三位小数，只显示两位的话，乘上股数和“金额”对不上。"""
     return MONEY_FORMAT if all(pd.isna(p) or round(p, 2) == p for p in prices) else "%,.3f"
 
 
@@ -523,7 +523,7 @@ def editor_columns(ids: Sequence[str] = (), table: pd.DataFrame | None = None) -
         "trade_id": st.column_config.TextColumn(
             LOG_LABELS["trade_id"], disabled=True,
             help="系统生成的记录编号，改删都靠它定位；"
-                 "「持仓与盈亏」页的平仓明细也用它指回这里的某一笔。"),
+                 "“持仓与盈亏”页的平仓明细也用它指回这里的某一笔。"),
     }
     formats = {"shares": "localized", "price": price_format(() if table is None else table["price"])}
     for name in ("shares", "price", "amount", "fee", "tax", "stop_plan"):
@@ -574,7 +574,7 @@ def pending_changes(shown: pd.DataFrame, edited: pd.DataFrame) -> int:
 def pending_note(edited: int) -> str:
     if not edited:
         return ""
-    return f"改了 {edited:,} 行，**还没保存**——点「保存修改」才写入。"
+    return f"改了 {edited:,} 行，**还没保存**——点“保存修改”才写入。"
 
 
 def blocking_rows(rows: pd.DataFrame, *, today: date) -> list[str]:
@@ -613,7 +613,7 @@ def save_edits(edited: pd.DataFrame, *, path: str | Path, today: date) -> bool:
     except (OSError, ValueError, RuntimeError) as e:
         flash("error", f"保存失败（{type(e).__name__}: {e}），日志文件未被修改。{spent_note(e)}")
         return False
-    flash("ok", f"已保存：改了 {changed:,} 行。改错了可以点「恢复上一版」换回。")
+    flash("ok", f"已保存：改了 {changed:,} 行。改错了可以点“恢复上一版”换回。")
     return True
 
 
@@ -638,7 +638,7 @@ def change_stop(symbol: str, stop: float | None, *, path: str | Path, cache_dir:
     except (OSError, ValueError, RuntimeError) as e:
         flash("error", f"止损价没有改：保存失败（{type(e).__name__}: {e}）。{spent_note(e)}")
         return False
-    flash("ok", f"{_stop_now(position, stops.check(position, raw))}改错了，到「记账」页点「恢复上一版」换回。"
+    flash("ok", f"{_stop_now(position, stops.check(position, raw))}改错了，到“记账”页点“恢复上一版”换回。"
           if changed else "止损价没有变。")
     return True
 
@@ -703,7 +703,7 @@ def delete_trades(ids: Sequence[str], *, path: str | Path, today: date,
     done = f"已删除 {len(wanted):,} 条记录"
     if changed:
         done += f"，并保存了表里改动的 {changed:,} 行"
-    flash("ok", f"{done}。删错了可以点「恢复上一版」换回。")
+    flash("ok", f"{done}。删错了可以点“恢复上一版”换回。")
     return True
 
 
@@ -747,7 +747,7 @@ def filter_summary(flt: Mapping) -> str:
     if sources := list(flt.get("sources") or ()):
         parts.append("来源 " + "、".join(SOURCE_LABELS.get(v, v) for v in sources))
     if reason := str(flt.get("reason") or "").strip():
-        parts.append(f"理由含「{reason}」")
+        parts.append(f"理由含“{reason}”")
     return "；".join(parts)
 
 
@@ -811,7 +811,7 @@ def positions_table(held: Iterable, today: date) -> pd.DataFrame:
     table = pd.DataFrame(rows, columns=[
         SYMBOL_COLUMN, NAME_COLUMN, PRICE_COLUMN, FLOAT_PNL_COLUMN, GAIN_COLUMN, CHANGE_COLUMN, ROOM_COLUMN,
         DAYS_COLUMN, SHARES_COLUMN, UNIT_COST_COLUMN, STOP_COLUMN, PRICE_DAY_COLUMN])
-    # 都是同一天的时候，标题旁边的「价格截至」已经说了。
+    # 都是同一天的时候，标题旁边的“价格截至”已经说了。
     several_days = len(set(table[PRICE_DAY_COLUMN]) - {fmt.MISSING}) > 1
     return table if several_days else table.drop(columns=PRICE_DAY_COLUMN)
 
@@ -835,11 +835,11 @@ def positions_columns(table: pd.DataFrame | None = None) -> dict:
                             "最新价再跌百分之几就到计划止损价，负数是已经跌破。"
                             "没填止损价、或者买入之后还没有收盘价的显示 —。"),
         DAYS_COLUMN: number(DAYS_COLUMN, "%,d",
-                            "从还没卖完的最早一笔算起，和「平均持仓天数」同一种算法，数的是自然日。"),
+                            "从还没卖完的最早一笔算起，和“平均持仓天数”同一种算法，数的是自然日。"),
         SHARES_COLUMN: number(SHARES_COLUMN, "localized"),
         UNIT_COST_COLUMN: number(UNIT_COST_COLUMN, MONEY_FORMAT, "每股花了多少钱，含佣金和税。"),
         PRICE_DAY_COLUMN: text(PRICE_DAY_COLUMN, width=fmt.DATE_WIDTH,
-                               help="「最新价」是哪天的收盘价。停牌的股票停在停牌前最后一天。"),
+                               help="“最新价”是哪天的收盘价。停牌的股票停在停牌前最后一天。"),
     }
 
 

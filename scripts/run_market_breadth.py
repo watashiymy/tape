@@ -1,5 +1,5 @@
 """日志格式是给 runner 的接口：progress.parse_market_breadth 按它解析，改字要两边一起改。
-不许打出 process.DONE_MARKERS 里「已保存」开头的那个标记：runner 按子串判成败，失败的一轮会被记成成功。
+不许打出 process.DONE_MARKERS 里“已保存”开头的那个标记：runner 按子串判成败，失败的一轮会被记成成功。
 """
 from __future__ import annotations
 

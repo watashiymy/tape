@@ -1,4 +1,4 @@
-"""滚动窗口都含当日；要「前 N 日」时由调用方先 shift(1)。"""
+"""滚动窗口都含当日；要“前 N 日”时由调用方先 shift(1)。"""
 from __future__ import annotations
 
 import pandas as pd

@@ -38,7 +38,7 @@ def test_clearing_a_kind_and_saving_is_refused_in_the_pages_own_words(tmp_path):
     assert "T1（2026-08-03 000333）：" in said, said
     _assert_no_program_words(said)
     for name in jui.KIND_LABELS.values():
-        assert name in said, f"没告诉他可以选「{name}」: {said}"
+        assert name in said, f"没告诉他可以选“{name}”: {said}"
 
 
 def test_a_cleared_kind_stops_the_delete_in_the_pages_own_words(tmp_path):
@@ -126,11 +126,11 @@ def test_a_short_code_is_quoted_the_way_the_page_quotes_things(tmp_path):
     at = at.button(key=jui.SUBMIT_KEY).click().run()
     assert not at.exception, at.exception
     said = " ".join(str(w.value) for w in at.warning)
-    assert "代码「333」不是 6 位数字" in said, said
+    assert "代码“333”不是 6 位数字" in said, said
     assert "'" not in said, said
 
 
 def test_the_reference_quotes_the_missing_kind_refusal_as_the_page_says_it():
     [issue] = [i for i in schema.validate_trade(_buy(kind=float("nan")), today=TODAY)
                if i.field == "kind"]
-    assert f"「{issue.message}」" in REFERENCE, issue.message
+    assert f"“{issue.message}”" in REFERENCE, issue.message

@@ -104,7 +104,7 @@ def _said(at: AppTest) -> str:
 
 
 def _entry(at: AppTest) -> tuple:
-    """点「记一笔」之后，表单里的代码、方向和来源。"""
+    """点“记一笔”之后，表单里的代码、方向和来源。"""
     at = goto_page(_press(at, "signals_record"), "记账")
     assert not at.exception, at.exception
     jui = app_module("journal_ui")
@@ -287,7 +287,7 @@ def test_switching_the_strategy_of_one_stock_leaves_the_next_one_alone(tmp_path)
 def test_the_big_chart_flips_through_the_same_list(scanned):
     at = _big(_press(_sort(_open(scanned, PAGE), "amount"), "signals_next"))
     assert _picked(at) == "000333" and _html(at, "qd-pager").count("2 / 3") == 1
-    assert at.button(key="kline_next").proto.help == "「全市场扫描」里的 600036 某股乙"
+    assert at.button(key="kline_next").proto.help == "“全市场扫描”里的 600036 某股乙"
     assert at.query_params["day"] in (DAY, [DAY])
     assert _picked(_press(at, "kline_prev")) == "000651"
 
@@ -321,7 +321,7 @@ def test_a_broken_pool_costs_the_marks_not_the_list(scanned):
     assert "读不到信号池" in _said(at) and "in_pool" not in _table(at).columns
     assert "signals_add" not in {b.key for b in at.button}
     at = goto_page(_press(at, "signals_record"), "记账")
-    assert not at.exception and "已按「双均线交叉信号" in _said(at), _said(at)
+    assert not at.exception and "已按“双均线交叉信号" in _said(at), _said(at)
     assert at.session_state[app_module("journal_ui").SOURCE_KEY] == "ma_cross"
 
 
@@ -390,11 +390,11 @@ def test_a_day_without_signals_says_so_and_points_at_the_pool(scanned):
 def test_before_the_first_run_every_list_says_what_to_click(tmp_path):
     _config(tmp_path)
     at = _open(tmp_path, PAGE)
-    assert _view(at) == "track" and "右上角的「更新」" in _said(at)
+    assert _view(at) == "track" and "右上角的“更新”" in _said(at)
     assert at.button_group(key="signals_view").options == ["信号跟踪", "全市场扫描", "成绩单", "历史信号"], \
         "还没跑过就写个 0，像是跑过了、什么都没有"
     assert not [p for p in at.main.get("page_link") if p.proto.page == "universe"], "还没跑过，没有状态可看"
-    assert "右上角的「更新」" in _said(_to(at, "scan"))
+    assert "右上角的“更新”" in _said(_to(at, "scan"))
     assert "还没有更早的信号" in _said(_to(at, "history"))
     assert not _to(at, "score").exception
 
@@ -453,7 +453,7 @@ def test_a_backup_among_the_signal_files_is_not_taken_for_the_newest_day(scanned
 
 
 def test_leaving_the_page_is_handed_over_to_the_whole_script(scanned, monkeypatch):
-    """在浏览器里点「看大图」只重跑清单和图这一块，换页却是主脚本做的；AppTest 每次都整页跑，看不出漏了这一步。"""
+    """在浏览器里点“看大图”只重跑清单和图这一块，换页却是主脚本做的；AppTest 每次都整页跑，看不出漏了这一步。"""
     _open(scanned, PAGE)
     page, link = app_module("pages_signals"), app_module("chart_link")
 
@@ -502,7 +502,7 @@ def test_a_stock_whose_name_is_unknown_is_not_recorded_under_a_dash(tmp_path):
     at = goto_page(_press(_open(tmp_path, PAGE), "signals_record"), "记账")
     jui = app_module("journal_ui")
     assert (at.text_input(key=jui.SYMBOL_KEY).value, at.button_group(key=jui.KIND_KEY).value) == ("000333", "sell")
-    assert jui.NAME_HINT_KEY not in at.session_state, "把「—」当成股票名带过来了"
+    assert jui.NAME_HINT_KEY not in at.session_state, "把“—”当成股票名带过来了"
 
 
 def test_tracked_signals_get_their_names_from_the_scans(scanned):

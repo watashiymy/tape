@@ -177,7 +177,7 @@ def test_engine_charges_the_minimum_commission_on_both_sides():
 
 def test_existing_position_is_never_rebought():
     # 跌到 40 时，剩下的 9,387.3775（500,000 − 490,490 − 122.6225）才够再买；
-    # 价格不变的话，漏了「已持仓不再买」也测不出来。
+    # 价格不变的话，漏了“已持仓不再买”也测不出来。
     df = _mk(D3, [100.0, 100.0, 40.0])
     res = Backtester({"TEST": df}, {"TEST": _positions(df, [1, 1, 1])},
                      settings(capital=500_000)).run()

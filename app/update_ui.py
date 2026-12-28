@@ -25,8 +25,8 @@ class Look:
     tip: str
     busy: str = ""
     days: tuple[date | None, ...] = ()
-    start: str = ""  # 「更新」按钮上的字，空的就不画
-    stop: str = ""  # 「停止」的悬停说明，空的就不画
+    start: str = ""  # “更新”按钮上的字，空的就不画
+    stop: str = ""  # “停止”的悬停说明，空的就不画
     trouble: tuple[str, ...] = ()
     on_card: bool = True  # 控制台的卡片上也写着，那一页就不再说一遍
 
@@ -36,7 +36,7 @@ def _runs(root: Path) -> Path:
 
 
 def head(root: Path, page: str, lead: str, *, console, manual=None) -> None:
-    """console、manual 是「任务控制台」和帮助中心的 Page 对象；manual 不给就不放帮助中心的链接。"""
+    """console、manual 是“任务控制台”和帮助中心的 Page 对象；manual 不给就不放帮助中心的链接。"""
     look = read(root)
     every = STILL_S if page in KEEP_STILL else BUSY_S if look.busy else IDLE_S
     st.fragment(_head, run_every=every)(root, page, lead, (look.busy, look.days), console, manual)
@@ -52,7 +52,7 @@ def _head(root: Path, page: str, lead: str, was: tuple, console, manual) -> None
     lines = [error] if (error := st.session_state.get(ERROR_KEY)) else []
     tip = look.tip
     if page in KEEP_STILL:
-        # 自己冒出来的一行会把正在填的表单往下顶，写进「？」。
+        # 自己冒出来的一行会把正在填的表单往下顶，写进“？”。
         tip = "\n\n".join((*look.trouble, look.tip))
     elif page != CONSOLE or not look.on_card:
         lines += look.trouble
@@ -60,8 +60,8 @@ def _head(root: Path, page: str, lead: str, was: tuple, console, manual) -> None
         with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center",
                           gap="xsmall"):
             st.html(theme.page_head(page, help=lead))
-            # 「停止」在进度的左边，「更新」在日期的右边：点完一个，另一个不会正好冒到光标底下。
-            # 不画的那个也占着位置：后面的一挪位，整页重跑时旧的还没撤，会闪出两个「帮助中心」。
+            # “停止”在进度的左边，“更新”在日期的右边：点完一个，另一个不会正好冒到光标底下。
+            # 不画的那个也占着位置：后面的一挪位，整页重跑时旧的还没撤，会闪出两个“帮助中心”。
             if look.stop:
                 st.button(guide.CONSOLE_STOP, key="update_stop", icon=":material/stop:",
                           help=look.stop, on_click=_stop, args=(root,))

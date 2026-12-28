@@ -25,7 +25,7 @@ class DataService:
         if cached is None or cached.empty:
             fetch_start = start
         elif covered_start is None or covered_start > start:
-            # 用「请求过的起始日」判断，不用缓存里第一根 K 线的日期：起始日是节假日时后者永远更晚，每次都会全量重拉。
+            # 用“请求过的起始日”判断，不用缓存里第一根 K 线的日期：起始日是节假日时后者永远更晚，每次都会全量重拉。
             fetch_start = start
         else:
             fetch_start = max(start, cached.index.max().date() - timedelta(days=OVERLAP_DAYS))

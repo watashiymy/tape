@@ -175,7 +175,7 @@ def _plain(message: str) -> str:
     def label(name: str) -> str:
         return _OVERLAY_LABELS.get(name) or param_label(name)
 
-    message = re.sub(r"参数 ([a-z_.0-9]+) ", lambda m: f"「{label(m.group(1))}」", message)
+    message = re.sub(r"参数 ([a-z_.0-9]+) ", lambda m: f"“{label(m.group(1))}”", message)
     return re.sub(r"[a-z][a-z_0-9]*", lambda m: param_label(m.group()), message) + "。"
 
 
@@ -202,7 +202,7 @@ def _strategy_params(settings: Settings, strategy: str, given: dict, errors: lis
 
 
 def _span(settings: Settings, given: dict) -> None:
-    # 比下面几行的格子宽：选了日期会多一个清除按钮，1024 宽下窄了就盖住「日」。
+    # 比下面几行的格子宽：选了日期会多一个清除按钮，1024 宽下窄了就盖住“日”。
     a, b, _ = st.columns([3, 3, 2])
     limits = {"value": None, "min_value": _EARLIEST, "max_value": date.today(), "format": "YYYY-MM-DD",
               "persist_state": "session"}

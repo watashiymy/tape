@@ -1,4 +1,4 @@
-"""依次更新信号、扫描和收盘数据：到点自动跑，或者点「更新」马上跑，跑的是同一个脚本。
+"""依次更新信号、扫描和收盘数据：到点自动跑，或者点“更新”马上跑，跑的是同一个脚本。
 这里管的是：定时项的安装与检查、该跑哪个交易日、各自更新到哪天、开始与停止、运行记录、有没有要提醒的事。
 """
 from __future__ import annotations
@@ -37,7 +37,7 @@ JOB_NAMES = ("daily_signal", "market_scan", "market_breadth")
 # 比 RUN_AT 晚这么多才启动的，是电脑睡醒后补的那一次。
 ON_TIME = timedelta(minutes=10)
 STATE_DIR = Path("output") / "autorun"
-# 到点自动跑的和手动点「更新」的分开记：前者还用来判断有没有哪天到了点却没启动。
+# 到点自动跑的和手动点“更新”的分开记：前者还用来判断有没有哪天到了点却没启动。
 LAST, MANUAL = "last.json", "manual.json"
 START_WAIT_S = 20.0
 
@@ -527,7 +527,7 @@ def latest_record(root: Path) -> Record:
 
 
 def start_now(root: Path) -> None:
-    """点「更新」。返回时那一串已经占上位置（或者已经跑完），页面马上就认得出来。"""
+    """点“更新”。返回时那一串已经占上位置（或者已经跑完），页面马上就认得出来。"""
     runs_dir, log = _runs_dir(root), _log_path(root)
     if process.running_chain(runs_dir) is not None:
         # 连点两下时，多起的那个要是赶上第一个被停掉，会自己再跑起来。

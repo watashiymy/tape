@@ -36,7 +36,7 @@ def scan_status(scan_dir: Path | str) -> StepStatus:
 
 def pool_status(symbols: tuple[str, ...] | None) -> StepStatus:
     if symbols is None:
-        return StepStatus("读不到信号池配置——去「信号池」页看具体原因", ready=False)
+        return StepStatus("读不到信号池配置——去“信号池”页看具体原因", ready=False)
     if not symbols:
         return StepStatus("信号池是空的——没有任何标的会被跟踪", ready=False)
     return StepStatus(f"正在跟踪 {len(symbols)} 只", ready=True)

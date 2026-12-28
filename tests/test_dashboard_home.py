@@ -34,7 +34,7 @@ def _captions(at) -> list[str]:
 
 def _section_tip(at, title: str) -> str:
     heads = [h for h in _htmls(at) if f'class="qd-section">{title}' in h]
-    assert len(heads) == 1, f"「{title}」小标题应恰有一个: {heads}"
+    assert len(heads) == 1, f"“{title}”小标题应恰有一个: {heads}"
     if 'class="qd-help-tip">' not in heads[0]:
         return ""
     return heads[0].split('class="qd-help-tip">', 1)[1].split("</span></span>", 1)[0]
@@ -194,7 +194,7 @@ def test_unknown_to_trading_on_the_same_interval_drops_the_previous_days_fallbac
         calls["n"] += 1
         return real_round(*a, **k)
     monkeypatch.setattr(live, "fetch_round", counting)
-    # 要开新会话：旧会话的 session_state 记着上一轮的判定，走不到「未知 → 交易中」。
+    # 要开新会话：旧会话的 session_state 记着上一轮的判定，走不到“未知 → 交易中”。
     at = _home(tmp_path)
     assert not at.exception, at.exception
     assert calls["n"] == 1  # 两种状态同为 30 秒档，不会整页重跑
@@ -217,7 +217,7 @@ def test_status_line_shows_closed_with_the_data_date(tmp_path):
 
 def test_unknown_state_shows_the_data_date_not_a_clock_time(tmp_path, monkeypatch):
     day = _fixture_day()
-    # 9:20 还没到判休市的截止时刻，又没有日历，状态才是「未知」。
+    # 9:20 还没到判休市的截止时刻，又没有日历，状态才是“未知”。
     _freeze(monkeypatch, datetime.combine(_next_weekday(day), time(9, 20)))
     at = _home(tmp_path)
     assert not at.exception, at.exception
@@ -230,7 +230,7 @@ def test_unknown_state_shows_the_data_date_not_a_clock_time(tmp_path, monkeypatc
 def test_saturday_is_closed_and_never_marked_stale(tmp_path, monkeypatch):
     day = _fixture_day()
     saturday = day + timedelta(days=(5 - day.weekday()) % 7)
-    # 10:15 在平日是交易时段：只看时钟的写法会误报「数据延迟」，换成收盘后的时刻就测不出来。
+    # 10:15 在平日是交易时段：只看时钟的写法会误报“数据延迟”，换成收盘后的时刻就测不出来。
     _freeze(monkeypatch, datetime.combine(saturday, time(10, 15)))
     at = _home(tmp_path)
     assert not at.exception, at.exception
@@ -334,7 +334,7 @@ def test_holiday_without_calendar_converges_instead_of_looping(tmp_path, monkeyp
     at = _home(tmp_path)
     assert not at.exception
     assert "休市" in _status(at)
-    assert calls["n"] == 2  # 没有日历：取数前判「未知」走 30 秒档，拿到数据判「休市」换 60 秒档，共取两次
+    assert calls["n"] == 2  # 没有日历：取数前判“未知”走 30 秒档，拿到数据判“休市”换 60 秒档，共取两次
     assert at.session_state["home_interval"] == session.TICK_INTERVAL_S
     assert intervals and intervals[-1] == session.TICK_INTERVAL_S
 
@@ -421,7 +421,7 @@ def test_thermometer_shows_four_readings_and_a_dash_for_zero_division(tmp_path, 
     live.STORE.reset()
     at2 = _home(tmp_path)
     body2 = " ".join(_htmls(at2)) + " ".join(_captions(at2))
-    # 涨停池是空的、分布却有涨停家数，两边对不上，整块判「暂不可用」。
+    # 涨停池是空的、分布却有涨停家数，两边对不上，整块判“暂不可用”。
     assert "暂不可用" in body2 and "0.0%" not in body2
 
 
@@ -499,14 +499,14 @@ def test_without_any_closing_data_the_trend_block_says_what_to_click_and_how_lon
     g = app_module("guide")
     said = [m.value for m in at.markdown if "收盘数据" in m.value]
     assert said == [g.HOME_TREND_NEVER], said
-    assert "右上角的「更新」" in said[0] and g.FACTS["breadth_first_run"] in said[0]
+    assert "右上角的“更新”" in said[0] and g.FACTS["breadth_first_run"] in said[0]
 
 
 def test_the_home_page_starts_nothing_by_itself(tmp_path):
     _breadth_fixture(tmp_path, 3)
     at = _home(tmp_path)
     assert not at.exception, at.exception
-    assert _keys(at) == {"update_start"}, "收盘数据只从右上角的「更新」和控制台补"
+    assert _keys(at) == {"update_start"}, "收盘数据只从右上角的“更新”和控制台补"
 
 
 def test_the_home_page_keeps_its_notes_in_help_dots_not_in_plain_sight(tmp_path):
@@ -633,8 +633,8 @@ def test_trend_block_has_numbers_only_cards_and_one_chart_with_a_span_switch(tmp
     assert not at.exception, at.exception
     for label in ("站上 20 日线", "站上 60 日线", "站上 200 日线", "52 周新高 / 新低"):
         assert "qd-card-img" not in _card(at, label), label
-    assert "qd-card-note" not in _card(at, "站上 20 日线"), "有数的卡片不再有「近 N 个交易日」注脚"
-    assert "还差约" in _card_note(_card(at, "站上 200 日线")), "「—」的卡片仍写缺多少天"
+    assert "qd-card-note" not in _card(at, "站上 20 日线"), "有数的卡片不再有“近 N 个交易日”注脚"
+    assert "还差约" in _card_note(_card(at, "站上 200 日线")), "“—”的卡片仍写缺多少天"
     g = app_module("guide")
     assert g.HOME_HELP["above_ma"].format(n=20) in _card(at, "站上 20 日线")
     assert [name for _, name, _ in charts.BREADTH_LINES] == [g.HOME_ABOVE_MA.format(n=n) for n, _, _ in charts.BREADTH_LINES], \
@@ -681,7 +681,7 @@ def test_home_has_no_popover(tmp_path):
     _breadth_fixture(tmp_path, 22)
     at = _home(tmp_path)
     assert not at.exception, at.exception
-    assert at.get("popover") == [], "带下拉箭头的「? ⌄」弹出框不该再出现"
+    assert at.get("popover") == [], "带下拉箭头的“? ⌄”弹出框不该再出现"
 
 
 def test_each_thermometer_card_explains_only_itself_and_opens_leftward(tmp_path):
@@ -695,7 +695,7 @@ def test_each_thermometer_card_explains_only_itself_and_opens_leftward(tmp_path)
 
 
 def test_each_trend_card_explains_only_itself_and_the_right_half_opens_leftward(tmp_path):
-    _breadth_fixture(tmp_path, 22)  # 22 天：20 日线有数、其余是「—」，两种卡片都画到
+    _breadth_fixture(tmp_path, 22)  # 22 天：20 日线有数、其余是“—”，两种卡片都画到
     at = _home(tmp_path)
     assert not at.exception, at.exception
     help_ = app_module("guide").HOME_HELP
@@ -707,7 +707,7 @@ def test_each_trend_card_explains_only_itself_and_the_right_half_opens_leftward(
         assert not [o for other, o in texts.items() if other != label and o in card], label
         assert ("qd-help-end" in card) is end, label
     assert "近 60 日均价" in _card(at, "站上 60 日线")
-    assert "qd-card-sub" not in _card(at, "52 周新高 / 新低"), "「—」时不出「共 N 只」"
+    assert "qd-card-sub" not in _card(at, "52 周新高 / 新低"), "“—”时不出“共 N 只”"
 
 
 def test_high_low_card_shows_its_denominator_and_help(tmp_path):

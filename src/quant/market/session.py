@@ -43,7 +43,7 @@ class State(Enum):
 
 @dataclass(frozen=True)
 class Calendar:
-    """只在 first 到 last 之间有效；范围外的日子要当作「未知」，不能当作休市。"""
+    """只在 first 到 last 之间有效；范围外的日子要当作“未知”，不能当作休市。"""
     first: date
     last: date
     trading: frozenset[date]

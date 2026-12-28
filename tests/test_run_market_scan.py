@@ -285,8 +285,8 @@ def test_all_stale_is_data_not_ready_not_a_quiet_day(tmp_path, monkeypatch, cach
     msg, out = str(e.value), capsys.readouterr().out
     assert _nonzero_exit(e.value), f"数据未就绪却是成功退出: {e.value.code!r}"
     assert str(BASE_DAY) in msg and "17:30" in msg, f"没说清是哪天的数据没到、几点再来: {msg}"
-    assert _csvs(tmp_path) == [], "数据未就绪却留下了 CSV（面板「信号」页会当成正常无信号）"
-    assert "今日无新信号" not in out, '把「数据没到位」说成了「今日无新信号」'
+    assert _csvs(tmp_path) == [], "数据未就绪却留下了 CSV（面板“信号”页会当成正常无信号）"
+    assert "今日无新信号" not in out, '把“数据没到位”说成了“今日无新信号”'
 
 
 def test_the_plain_daily_command_is_gated_too(tmp_path, monkeypatch):
@@ -382,7 +382,7 @@ def test_the_real_configs_trend_filter_reaches_this_entry_point(tmp_path, monkey
     monkeypatch.setattr(FakeService, "bars_per_symbol", HEALTHY_BARS)
     _run_scan(tmp_path, monkeypatch, [])
     assert _scan_symbols(tmp_path) == {s for s, _ in FAKE_ROWS}, \
-        "历史够长时必须照常报 BUY，否则上面那条断言测的只是「这套行情从来没信号」"
+        "历史够长时必须照常报 BUY，否则上面那条断言测的只是“这套行情从来没信号”"
 
 
 def test_a_stale_symbol_among_healthy_ones_is_a_suspension_not_an_outage(tmp_path,
@@ -478,7 +478,7 @@ def test_the_saved_path_printed_for_the_panel_is_the_real_one(tmp_path, monkeypa
 
     out = capsys.readouterr().out
     saved = [line for line in out.splitlines() if line.startswith("已保存: ")]
-    assert len(saved) == 1, f"「已保存:」不止一行: {saved}"
+    assert len(saved) == 1, f"“已保存:”不止一行: {saved}"
     assert saved[0].endswith(f"{BASE_DAY}_limit2.csv"), saved[0]
 
 

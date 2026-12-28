@@ -294,21 +294,21 @@ def test_no_output_note_points_at_the_signals_page_only():
     p = Progress(phase="已停止", current=2500, total=3012,
                  extras={"信号": "130 条"}, outputs=())
     note = view.no_output_note(p, status=STOPPED, job_name="market_scan")
-    assert "「信号」页" in note and "页尾" not in note, note
+    assert "“信号”页" in note and "页尾" not in note, note
 
 
 def test_no_output_note_for_signal_tracking_does_not_talk_about_scanning():
     p = Progress(phase="异常退出", extras={}, outputs=())
     note = view.no_output_note(p, status=FAILED, job_name="daily_signal")
-    assert "没有保存任何结果" in note and "「信号」页" in note, note
+    assert "没有保存任何结果" in note and "“信号”页" in note, note
     assert "第 1 只" not in note and "整轮" not in note, note
 
 
 def test_no_output_note_for_backtest_points_at_the_report_page():
     p = Progress(phase="异常退出", extras={}, outputs=())
     note = view.no_output_note(p, status=FAILED, job_name="backtest")
-    assert "没有保存任何结果" in note and "「回测报告」" in note, note
-    assert "「信号」页" not in note and "第 1 只" not in note, note
+    assert "没有保存任何结果" in note and "“回测报告”" in note, note
+    assert "“信号”页" not in note and "第 1 只" not in note, note
 
 
 def test_no_output_note_of_an_unknown_job_still_says_the_one_true_thing():
@@ -322,7 +322,7 @@ def test_no_output_note_stays_quiet_when_there_is_something_to_show():
                              outputs=("output/scan/2026-09-01.csv",))
     assert view.no_output_note(done, status=SUCCESS, job_name="market_scan") == ""
     assert view.no_output_note(done, status=STOPPED, job_name="market_scan") == "", \
-        "有产物就不该说「没有产物」"
+        "有产物就不该说“没有产物”"
     running = Progress(phase="扫描中", current=100, total=3012,
                                 extras={}, outputs=())
     assert view.no_output_note(running, status=RUNNING, job_name="market_scan") == "", \

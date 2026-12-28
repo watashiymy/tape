@@ -1,4 +1,4 @@
-"""「看图」：从别的页跳到「个股K线」并选好那只票。约定是网址参数 symbol = 6 位代码，
+"""“看图”：从别的页跳到“个股K线”并选好那只票。约定是网址参数 symbol = 6 位代码，
 再带上 day = 日期时，图停在那一天前后。
 
 表格里用 table() 加 column()；页面上的链接用
@@ -18,7 +18,7 @@ FOLLOWED_KEY = "kline_followed"
 
 COLUMN = "K线"
 LABEL = "看图"
-HELP = "打开「个股K线」看这只票。"
+HELP = "打开“个股K线”看这只票。"
 
 POSITIONS_CLICK_KEY = "positions_chart_click"
 TRADES_CLICK_KEY = "trades_chart_click"
@@ -29,7 +29,7 @@ LIST_NAMES = {POSITIONS_CLICK_KEY: "当前持仓", TRADES_CLICK_KEY: "回测成�
 
 @dataclass(frozen=True)
 class Clicked:
-    """最近一次「看图」是从哪张表点的。prefills 是那张表里每只票的「记一笔」要预填什么；
+    """最近一次“看图”是从哪张表点的。prefills 是那张表里每只票的“记一笔”要预填什么；
     run 是从哪一次回测的成交明细点过来的。
     """
     title: str = ""
@@ -69,7 +69,7 @@ def _on_click(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping
 
 def open_chart(title: str, symbols: Sequence[str], row: int, *, prefills: Sequence[Mapping] = (),
                days: Sequence[str] = (), run: str = "") -> None:
-    """去「个股K线」看第 row 只，在那里接着翻的也是 symbols。参数的含义同 column()。"""
+    """去“个股K线”看第 row 只，在那里接着翻的也是 symbols。参数的含义同 column()。"""
     st.session_state[JUMP_KEY] = {SYMBOL_PARAM: symbols[row]} | ({DAY_PARAM: days[row]} if days else {})
     if run:
         st.session_state[RUN_KEY] = run

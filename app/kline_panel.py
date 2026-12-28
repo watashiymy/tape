@@ -1,4 +1,4 @@
-"""一张 K 线图要用的东西都在这里备齐，「个股K线」和「信号」两页共用。"""
+"""一张 K 线图要用的东西都在这里备齐，“个股K线”和“信号”两页共用。"""
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
@@ -149,7 +149,7 @@ def _records(symbol: str) -> pd.DataFrame:
     try:
         trades = store.load_trades(ui.JOURNAL_PATH)
     except RuntimeError:
-        return pd.DataFrame(columns=schema.COLUMNS)  # 首页和「持仓与盈亏」页会说账本读不出来
+        return pd.DataFrame(columns=schema.COLUMNS)  # 首页和“持仓与盈亏”页会说账本读不出来
     return trades[trades["symbol"].astype(str).str.strip() == symbol]
 
 

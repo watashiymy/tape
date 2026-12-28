@@ -126,7 +126,7 @@ def run_params_text(name: str, snapshot: dict) -> str:
 
 def run_overlay_text(snapshot: dict, key: str) -> str:
     cfg = (snapshot.get("overlays") or {}).get(key)
-    # 早期快照没有 overlays 段：只能写 —，写成「关」就是替它编了一个设置。
+    # 早期快照没有 overlays 段：只能写 —，写成“关”就是替它编了一个设置。
     if not isinstance(cfg, dict) or "enabled" not in cfg:
         return MISSING
     if not cfg["enabled"]:
@@ -276,7 +276,7 @@ def merge_strategies(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def scan_display(df: pd.DataFrame) -> pd.DataFrame:
-    """收 merge_strategies 之后的表。成交额换成亿，与 scan_column_config 里的「亿」要一起改。"""
+    """收 merge_strategies 之后的表。成交额换成亿，与 scan_column_config 里的“亿”要一起改。"""
     out = for_display(df)
     if "strategies" in out.columns:
         out["strategy"] = [STRATEGY_JOINER.join(map(strategy_label, keys))

@@ -21,7 +21,7 @@ def lock_path(path: str | Path) -> Path:
 
 @contextmanager
 def locked(path: str | Path) -> Iterator[None]:
-    """临界区要从「读」开始：只锁写的那一步，后写的仍会盖掉先写的。"""
+    """临界区要从“读”开始：只锁写的那一步，后写的仍会盖掉先写的。"""
     if fcntl is None:  # pragma: no cover
         yield
         return
