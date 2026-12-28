@@ -1,4 +1,6 @@
+import ast
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -78,3 +80,47 @@ def test_corner_and_curly_quotes_are_not_mixed():
         return
     left = {name: n for name, body in text.items() if (n := sum(body.count(ch) for ch in CORNERS))}
     assert left == {}, f"帮助中心已经用弯引号了，这些文件里还有直角引号：{left}"
+
+
+_HAN = r"[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]"
+_STRAIGHT_AS_CHINESE = re.compile(rf'(?<={_HAN})"[^"]*{_HAN}[^"]*"|"[^"]*{_HAN}[^"]*"(?={_HAN})')
+
+
+@pytest.mark.parametrize("sentence, caught", [
+    ('涨跌幅只告诉你"今天涨了"，', True),
+    ('**"前 N 日"窗口自己挪一天**', True),
+    ('而"止损后要等\n基础信号重新出现"对一年期动量', True),
+    ('[{"name": "等权买入持有"}]', False),
+    ('<span title="该文件产生于记录范围之前">', False),
+    ('会变成字符串 "nan"。', False),
+])
+def test_a_straight_quote_inside_a_chinese_sentence_is_told_from_one_in_code(sentence, caught):
+    assert bool(_STRAIGHT_AS_CHINESE.search(sentence)) is caught
+
+
+def _said(source: str) -> list[str]:
+    return [n.value for n in ast.walk(ast.parse(source)) if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+
+
+def _prose(markdown: str) -> str:
+    kept, fenced = [], False
+    for line in markdown.split("\n"):
+        if line.lstrip().startswith("```"):
+            fenced = not fenced
+        elif not fenced:
+            kept.append(re.sub(r"`[^`\n]*`", "", line))
+    return "\n".join(kept)
+
+
+def test_straight_quotes_are_not_used_as_chinese_quotes():
+    found = {}
+    for name, body in _our_text().items():
+        if name.endswith(".md"):
+            texts = [_prose(body)]
+        elif name.endswith(".py") and not name.startswith("tests/"):
+            texts = _said(body)
+        else:
+            continue
+        if hits := [m.group(0) for text in texts for m in _STRAIGHT_AS_CHINESE.finditer(text)]:
+            found[name] = hits
+    assert found == {}, f"中文句子里的引号写弯引号，这些地方用了英文直引号：{found}"
