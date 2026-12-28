@@ -142,7 +142,7 @@ def test_a_run_is_listed_by_the_strategy_label_not_the_key(tmp_path):
     row = at.get("dataframe")[0].value.iloc[0]
     assert (row["策略"], row["跑的时间"]) == ("双均线交叉", "2026-08-17 12:11")
     blob = "\n".join(e.proto.body for e in at.get("html"))
-    assert '<div class="qd-section">双均线交叉 2026-08-17 12:11<' in blob
+    assert '<div class="qd-section">双均线交叉<span class="qd-section-note">2026-08-17 12:11</span></div>' in blob
     assert "ma_cross" not in blob
 
 

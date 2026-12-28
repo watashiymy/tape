@@ -129,6 +129,16 @@ CSS = f""":root {{
 .qd-section-pill {{
   margin-left: 0.5rem;
 }}
+/* 字体、字重都要写明：不写就继承标题的，宋体里的数字不是等宽的。行高也要写：继承标题的话，这一行会被撑高一两个像素。 */
+.qd-section-note {{
+  margin-left: 0.5rem;
+  font-family: var(--qd-sans);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.25rem;
+  color: var(--qd-muted);
+  white-space: nowrap;
+}}
 .qd-quote {{
   display: flex;
   flex-wrap: wrap;
@@ -786,11 +796,13 @@ def head_line() -> str:
     return '<div class="qd-head-line"></div>'
 
 
-def section(title: str, pill_html: str = "", *, help: str = "", help_align: str = "start",
+def section(title: str, pill_html: str = "", *, note: str = "", help: str = "", help_align: str = "start",
             help_wide: bool = False) -> str:
+    """title 是宋体，里面的数字和别处不是一种字体：个数、时间这类会变的写进 note。"""
+    aside = f'<span class="qd-section-note">{_esc(note)}</span>' if note else ""
     dot = help_dot(help, align=help_align, wide=help_wide) if help else ""
     right = f'<span class="qd-section-pill">{pill_html}</span>' if pill_html else ""
-    return f'<div class="qd-section">{_esc(title)}{dot}{right}</div>'
+    return f'<div class="qd-section">{_esc(title)}{aside}{dot}{right}</div>'
 
 
 def list_head(text: str, pill_html: str = "", *, help: str = "") -> str:

@@ -101,6 +101,11 @@ def run_strategy(name: str) -> str:
     return strategy_label(name[:m.start()]) if m else name
 
 
+def run_time(name: str) -> str:
+    m = RUN_STAMP.search(name)
+    return run_stamp_label(m.group(1)) if m else ""
+
+
 def run_stamp_label(stamp: str) -> str:
     if len(stamp) != 15 or stamp[8] != "_" or not (
             stamp[:8] + stamp[9:]).isdigit():

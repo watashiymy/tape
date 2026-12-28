@@ -40,7 +40,7 @@ def page_backtest() -> None:
 def _report(run: backtest_runs.Run, runs: list[Path]) -> None:
     given = backtest_form.same_again(run.path)
     with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="bottom"):
-        st.html(theme.section(fmt.run_label(run.path.name)))
+        st.html(theme.section(fmt.run_strategy(run.path.name), note=fmt.run_time(run.path.name)))
         clicked = backtest_form.again_button(given)
     if clicked:
         ui.start_job("backtest", given)

@@ -92,7 +92,9 @@ def _blob(at: AppTest) -> str:
 
 
 def _titles(at: AppTest) -> list[str]:
-    return re.findall(r'<div class="qd-section">([^<]*)', _blob(at))
+    """标题和它旁边的灰字连起来：报告那一节就是 fmt.run_label 的样子，策略在标题里，跑的时间在灰字里。"""
+    heads = re.findall(r'<div class="qd-section">([^<]*)(?:<span class="qd-section-note">([^<]*)</span>)?', _blob(at))
+    return [" ".join(filter(None, parts)) for parts in heads]
 
 
 def _pair(at: AppTest) -> list[str]:
@@ -122,7 +124,8 @@ def test_the_newest_run_is_open_from_the_start_right_under_the_table(tmp_path):
               for e in (table, at.button("bt_form_start"))]
     assert folded == [False, True], "表不收在折叠区里，表单收着"
     assert [s.label for s in at.main.selectbox] == ["策略"], "页面上只剩表单里的那个下拉框"
-    order = [e for e in at.main if e is table or f">{fmt.run_label(NEW)}<" in getattr(e.proto, "body", "")]
+    head = f'<div class="qd-section">{fmt.run_strategy(NEW)}<span class="qd-section-note">{fmt.run_time(NEW)}</span>'
+    order = [e for e in at.main if e is table or head in getattr(e.proto, "body", "")]
     assert len(order) == 2 and order[0] is table
 
 
