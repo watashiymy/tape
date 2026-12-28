@@ -1042,7 +1042,8 @@ JOURNAL_EXPORT_HELP: dict[str, str] = {
 
 JOURNAL_CHECK_KEY = "核对"
 JOURNAL_MORE = "更多：佣金与印花税、成交时刻、备注"
-JOURNAL_LOG_TITLE = "历史记录（共 {n:,} 条）"
+JOURNAL_LOG_TITLE = "历史记录"
+JOURNAL_LOG_COUNT = "共 {n:,} 条"
 JOURNAL_FILTER = "筛选"
 JOURNAL_FILTERED = "筛出 {shown:,} / {total:,} 条：{summary}"
 JOURNAL_FILTER_CLEAR = "清除筛选"

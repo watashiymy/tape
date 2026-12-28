@@ -253,12 +253,12 @@ OTHER_OPTIONS = list(journal_ui.OTHER_KINDS)
 
 def _log_section(trades) -> tuple[bool, tuple | None]:
     if not len(trades):
-        st.html(theme.section(guide.JOURNAL_LOG_TITLE.format(n=0)))
+        st.html(theme.section(guide.JOURNAL_LOG_TITLE, note=guide.JOURNAL_LOG_COUNT.format(n=0)))
         st.write(guide.JOURNAL_EMPTY)
         with st.container(horizontal=True, horizontal_alignment="right"):
             _restore_button()
         return False, None
-    st.html(theme.section(guide.JOURNAL_LOG_TITLE.format(n=len(trades)),
+    st.html(theme.section(guide.JOURNAL_LOG_TITLE, note=guide.JOURNAL_LOG_COUNT.format(n=len(trades)),
                           help=guide.TABLE_HINTS["journal"]))
     with st.expander(guide.JOURNAL_FILTER, type="compact", key=BOX_FILTER_KEY):
         _filters(trades)

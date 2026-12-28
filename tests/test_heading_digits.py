@@ -1,9 +1,11 @@
 import re
 from pathlib import Path
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from quant.report import fmt
+from tests.conftest import PAGE_URL_PATHS, copy_app, goto_page
 from tests.test_dashboard_backtest_compare import NEW, OLD, _open, _saved, _select
 from tests.test_dashboard_journal import _buy, _journal, _root, _sell
 from tests.test_theme import _css_rule_pairs, _css_rules, theme
@@ -33,6 +35,12 @@ def _with_data(tmp_path: Path) -> Path:
         _saved(root, name)
     _journal(root, _buy(), _sell())
     return root
+
+
+def _page(root: Path, page: str) -> AppTest:
+    at = goto_page(AppTest.from_file(str(copy_app(root)), default_timeout=30).run(), page)
+    assert not at.exception, at.exception
+    return at
 
 
 def test_a_section_note_follows_the_title_and_comes_before_the_dot_and_the_pill():
@@ -99,6 +107,29 @@ def test_a_run_whose_folder_has_no_time_in_its_name_gets_a_heading_without_a_not
     _saved(root, "我改过名的目录")
     at = _open(root)
     assert '<div class="qd-section">我改过名的目录</div>' in _bodies(at)
+
+
+def test_the_pool_heading_keeps_its_count_beside_the_title(tmp_path):
+    at = _page(_root(tmp_path), "信号池")
+    [head] = [b for b in _bodies(at) if 'class="qd-section">当前信号池' in b]
+    assert re.match(r'<div class="qd-section">当前信号池<span class="qd-section-note">\d+ 只</span>'
+                    r'<span class="qd-help-dot', head), head
+
+
+def test_the_journal_heading_keeps_its_count_beside_the_title(tmp_path):
+    at = _page(_with_data(tmp_path), "记账")
+    [head] = [b for b in _bodies(at) if 'class="qd-section">历史记录' in b]
+    assert head.startswith('<div class="qd-section">历史记录<span class="qd-section-note">共 2 条</span>'
+                           '<span class="qd-help-dot'), head
+
+
+@pytest.mark.parametrize("fill", [_with_data, _root], ids=["有数据", "刚装好"])
+@pytest.mark.parametrize("page", list(PAGE_URL_PATHS))
+def test_no_serif_heading_on_any_page_carries_a_digit(tmp_path, page, fill):
+    heads = _serif_heads(_page(fill(tmp_path), page))
+    assert "qd-title" in [cls for cls, _ in heads], heads
+    assert not [text for _, text in heads if re.search(r"\d", text)], \
+        f"宋体标题里有数字，和别处的数字不是一种字体；会变的数写进 section 的 note：{heads}"
 
 
 def test_the_compare_view_has_no_digit_in_its_serif_headings_either(tmp_path):

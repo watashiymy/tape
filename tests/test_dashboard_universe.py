@@ -283,7 +283,7 @@ def test_the_universe_page_lists_the_pool_with_a_remove_button(tmp_path):
     assert pool.ACTION_COLUMN in dict(at.get("dataframe")[0].proto.button_click_widgets), \
         "移除列没注册成按钮列（on_click 不会被调用）"
     heading = _pool_heading(at)
-    assert f"当前信号池（{len(pool.current(path))} 只）" in heading, \
+    assert f'当前信号池<span class="qd-section-note">{len(pool.current(path))} 只</span>' in heading, \
         "没说当前池子有多少只（§3.4 A）"
     tip = heading.split('class="qd-help-tip">', 1)[1]
     assert "立即生效" in tip, "没说改动立即生效"

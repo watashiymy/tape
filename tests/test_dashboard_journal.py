@@ -1983,7 +1983,8 @@ def test_an_empty_journal_shows_the_way_in_and_nothing_to_operate_on(tmp_path):
     assert not at.exception, at.exception
     guide = _guide()
     assert guide.JOURNAL_EMPTY in _texts(at)
-    assert guide.JOURNAL_LOG_TITLE.format(n=0) in _texts(at)
+    count = guide.JOURNAL_LOG_COUNT.format(n=0)
+    assert f'{guide.JOURNAL_LOG_TITLE}<span class="qd-section-note">{count}</span>' in _texts(at)
     assert not [e for e in at.expander if e.label == guide.JOURNAL_FILTER], "没有记录时不出筛选"
     assert not at.get("download_button"), "没有记录时不出导出"
     assert not any("导出" in c.value for c in at.main.caption), [c.value for c in at.main.caption]

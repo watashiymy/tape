@@ -36,7 +36,7 @@ def page_universe() -> None:
     note = guide.pool_source_note(source)
     pills = (_states_pill(rows),
              theme.pill(guide.POOL_DEFAULT_PILL, "idle", tooltip=note) if note else "")
-    st.html(theme.section(f"当前信号池（{len(rows)} 只）", " ".join(filter(None, pills)),
+    st.html(theme.section("当前信号池", " ".join(filter(None, pills)), note=f"{len(rows)} 只",
                           help=guide.TABLE_HINTS["universe"], help_wide=True))
     _pool_table(rows, settings)
     _add_block(settings.universe)
