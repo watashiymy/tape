@@ -116,6 +116,13 @@ def quiet_seconds(state: RunState) -> float:
     return time.time() - max(mtime, started)
 
 
+def last_output_at(state: RunState) -> datetime | None:
+    try:
+        return datetime.fromtimestamp(os.path.getmtime(state.log_path))
+    except OSError:
+        return None
+
+
 def _log_is_stale(state: RunState) -> bool:
     return quiet_seconds(state) > LOG_STALE_S
 

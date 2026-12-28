@@ -99,6 +99,12 @@ def elapsed_seconds(state: RunState, now: datetime | None = None) -> float | Non
             end = datetime.fromisoformat(state.finished_at)
         except (TypeError, ValueError):
             end = None
+    # finished_at 是面板发现任务结束的时刻，隔了很久才发现的会多算；任务最后一次写日志不会晚于它真正结束。
+    # 手动停的不算在内：停的时刻是准的，而停之前日志可能已经安静了几分钟。
+    if end is not None and state.status != STOPPED:
+        last = process.last_output_at(state)
+        if last is not None:
+            end = min(end, last)
     return max(0.0, ((end or now or datetime.now()) - start).total_seconds())
 
 
