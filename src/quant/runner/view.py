@@ -28,9 +28,8 @@ def status_pill(state: RunState | None) -> tuple[str, str]:
     if state is None:
         return IDLE_TEXT, PILL_IDLE
     text, kind = _PILLS.get(state.status, (state.status, PILL_IDLE))
-    if state.status == FAILED:
-        code = "未知" if state.exit_code is None else state.exit_code
-        text += f"（退出码 {code}）"
+    if state.status == FAILED and state.exit_code is not None:
+        text += f"（退出码 {state.exit_code}）"
     return text, kind
 
 
@@ -39,12 +38,12 @@ def human_duration(seconds: float | None) -> str:
         return "—"
     total = max(0, round(seconds))
     if total < 60:
-        return f"{total}秒"
+        return f"{total} 秒"
     minutes, sec = divmod(total, 60)
     if minutes < 60:
-        return f"{minutes}分{sec}秒"
+        return f"{minutes} 分 {sec} 秒"
     hours, minutes = divmod(minutes, 60)
-    return f"{hours}小时{minutes}分"
+    return f"{hours:,} 小时 {minutes} 分"
 
 
 def human_eta(seconds: float | None) -> str:
@@ -78,7 +77,7 @@ def progress_lines(p: Progress, elapsed_s: float | None = None, *,
     head = [_phase(p, status)]
     ratio = progress_ratio(p)
     if ratio is not None:
-        head.append(f"{p.current}/{p.total}（{ratio:.0%}）")
+        head.append(f"{p.current:,}/{p.total:,}（{ratio:.0%}）")
     detail: list[str] = []
     if elapsed_s is not None:
         detail.append(f"已用 {human_duration(elapsed_s)}")

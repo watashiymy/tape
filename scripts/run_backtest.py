@@ -18,7 +18,7 @@ from quant.data.baostock_provider import BaostockProvider
 from quant.data.cache import BarCache
 from quant.data.service import DataService
 from quant.report import kline, palette
-from quant.report.charts import equity_chart
+from quant.report.charts import BENCHMARK_LINES, equity_chart
 from quant.report.metrics import benchmark_metrics, compute_metrics, same_period
 from quant.runner import jobs
 from quant.strategy import REGISTRY, build_strategies
@@ -205,17 +205,15 @@ def main() -> None:
         result = Backtester(bars, positions, settings, start=args.start, exits=exits).run()
         metrics = compute_metrics(result.equity, result.trades)
         hold = equal_weight_hold(bars, result.equity.index[0])
-        benchmarks = {"沪深300(价格指数,不含分红)": same_period(bench_close, result.equity),
-                      "等权买入持有": same_period(hold, result.equity)}
+        curves = {"hold": same_period(hold, result.equity), "index": same_period(bench_close, result.equity)}
+        benchmarks = {label: curves[key] for key, label in BENCHMARK_LINES.items()}
 
         run_dir = OUTPUT / f"{strat.name}_{stamp}"
         saved = {**metrics, "benchmarks": {"hold": benchmark_metrics(hold, result.equity),
                                            "index": benchmark_metrics(bench_close, result.equity)},
                  "period": [d.date().isoformat() for d in (first_day, result.equity.index[-1])]}
         views = {sym: kline.strategy_view(df, strat, settings.overlays) for sym, df in bars.items()}
-        write_run_outputs(run_dir, saved, result, bars, benchmarks, snapshot,
-                          curves={"hold": benchmarks["等权买入持有"],
-                                  "index": benchmarks["沪深300(价格指数,不含分红)"]},
+        write_run_outputs(run_dir, saved, result, bars, benchmarks, snapshot, curves=curves,
                           klines=views if args.klines else None)
 
         print(f"\n===== {strat.name} =====")

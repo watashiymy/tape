@@ -11,14 +11,15 @@ textColor = "#E8E4DC"
 font = "'TAPE Digits', 'PingFang SC', 'Noto Sans SC', 'Helvetica Neue', sans-serif"
 headingFont = "'Songti SC', STSong, 'Noto Serif SC', serif"
 codeFont = "'IBM Plex Mono', Menlo, 'SF Mono', monospace"
-# 两个名字用同一套文件。TAPE Digits 只管 0–9：表格只认正文字体，要让表格里的数字换字体，只能把它排在 font 最前面。
+# 两个名字用同一套文件。TAPE Digits 只管 0–9 和数里的标点（% + , - . / :）：表格只认正文字体，
+# 要让表格里的数换字体，只能把它排在 font 最前面。范围再放宽，正文里的英文字母也会变成等宽体。
 fontFaces = [
     { family = "IBM Plex Mono", url = "app/static/fonts/IBMPlexMono-Regular.woff2", weight = 400 },
     { family = "IBM Plex Mono", url = "app/static/fonts/IBMPlexMono-Medium.woff2", weight = 500 },
     { family = "IBM Plex Mono", url = "app/static/fonts/IBMPlexMono-SemiBold.woff2", weight = 600 },
-    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-Regular.woff2", weight = 400, unicodeRange = "U+0030-0039" },
-    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-Medium.woff2", weight = 500, unicodeRange = "U+0030-0039" },
-    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-SemiBold.woff2", weight = 600, unicodeRange = "U+0030-0039" },
+    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-Regular.woff2", weight = 400, unicodeRange = "U+0025, U+002B-003A" },
+    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-Medium.woff2", weight = 500, unicodeRange = "U+0025, U+002B-003A" },
+    { family = "TAPE Digits", url = "app/static/fonts/IBMPlexMono-SemiBold.woff2", weight = 600, unicodeRange = "U+0025, U+002B-003A" },
 ]
 # 页面内容离右上角那一条的距离。
 paddingTop = "0.5rem"
@@ -36,13 +37,15 @@ codeTextColor = "#E8E4DC"  # 默认是绿字，而绿色在这里表示跌
 dataframeBorderColor = "#2A2E38"
 dataframeHeaderBackgroundColor = "#1A1D26"
 # 提示框和徽标的内置色：红 = 失败 / 涨，绿 = 成功 / 跌，黄 = 警告，st.info 用灰
-redColor = "#D94A4A"
+redColor = "#DB4D4D"
 greenColor = "#3E9E7A"
 orangeColor = "#C8963E"
 yellowColor = "#F5E147"
 yellowBackgroundColor = "#2D2305"
 blueColor = "#8C8778"
 grayColor = "#8C8778"
+# 侧栏分组名这类灰字：不写的话框架另算一个更亮的灰，页面上就多出一种字色。
+grayTextColor = "#8C8778"
 
 [theme.sidebar]
 backgroundColor = "#0E1015"

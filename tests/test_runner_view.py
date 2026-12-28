@@ -44,9 +44,15 @@ def test_failed_pill_carries_exit_code():
     assert kind == view.PILL_FAILED
 
 
-def test_failed_pill_says_unknown_when_exit_code_lost():
-    text, _ = view.status_pill(_state(status="failed", exit_code=None))
-    assert "未知" in text and "None" not in text
+def test_failed_pill_says_nothing_about_an_exit_code_it_does_not_have():
+    text, kind = view.status_pill(_state(status="failed", exit_code=None))
+    assert text == "失败" and kind == view.PILL_FAILED
+
+
+def test_only_a_failed_pill_carries_an_exit_code():
+    for status in ("running", "success", "stopped"):
+        text, _ = view.status_pill(_state(status=status, exit_code=-15))
+        assert "退出码" not in text, f"{status} 的徽标不该带退出码: {text!r}"
 
 
 def test_unknown_status_pill_does_not_crash():
@@ -62,12 +68,12 @@ def test_pill_kinds_are_the_four_css_classes():
 
 @pytest.mark.parametrize("seconds, text", [
     (None, "—"),
-    (0, "0秒"),
-    (45.4, "45秒"),
-    (60, "1分0秒"),
-    (758, "12分38秒"),
-    (3905, "1小时5分"),
-    (-3, "0秒"),
+    (0, "0 秒"),
+    (45.4, "45 秒"),
+    (60, "1 分 0 秒"),
+    (758, "12 分 38 秒"),
+    (3905, "1 小时 5 分"),
+    (-3, "0 秒"),
 ])
 def test_human_duration(seconds, text):
     assert view.human_duration(seconds) == text
@@ -108,8 +114,8 @@ def test_progress_lines_split_headline_from_detail():
     running = "\n".join(SCAN_LOG.splitlines()[:20])
     head, detail = view.progress_lines(parse_market_scan(running), elapsed_s=900,
                                        status="running")
-    assert head == "扫描中，1800/3010（60%）"
-    assert detail == "已用 15分0秒，预计剩余约 8 分钟，信号 58 条，失败 0 只"
+    assert head == "扫描中，1,800/3,010（60%）"
+    assert detail == "已用 15 分 0 秒，预计剩余约 8 分钟，信号 58 条，失败 0 只"
 
 
 def test_progress_lines_detail_is_empty_when_nothing_to_say():
@@ -137,25 +143,25 @@ def test_caption_of_running_scan_uses_real_log():
     running = "\n".join(SCAN_LOG.splitlines()[:20])
     caption = _joined(parse_market_scan(running), elapsed_s=900, status="running")
     # 剩余 673 / 1800 × 1210 ≈ 452 秒；已用的 900 秒是墙钟时间，不是日志里的 673 秒。
-    assert caption == "扫描中，1800/3010（60%），已用 15分0秒，预计剩余约 8 分钟，信号 58 条，失败 0 只"
+    assert caption == "扫描中，1,800/3,010（60%），已用 15 分 0 秒，预计剩余约 8 分钟，信号 58 条，失败 0 只"
 
 
 def test_caption_without_progress_falls_back_to_phase_and_elapsed():
     caption = _joined(Progress(phase="获取数据中"), elapsed_s=12, status="running")
-    assert caption == "获取数据中，已用 12秒"
+    assert caption == "获取数据中，已用 12 秒"
 
 
 def test_caption_keeps_phase_when_progress_known():
     crashed = "\n".join(SCAN_LOG.splitlines()[:20]) + "\nTraceback (most recent call last):\nValueError: boom"
     caption = _joined(parse_market_scan(crashed), elapsed_s=900, status="running")
-    assert caption.startswith("异常退出，1800/3010（60%）")
+    assert caption.startswith("异常退出，1,800/3,010（60%）")
 
 
 def test_caption_of_finished_backtest_carries_no_paths():
     p = parse_backtest(BACKTEST_LOG)
     assert len(p.outputs) == 2
     caption = _joined(p, elapsed_s=243, status="success")
-    assert caption == "完成，已用 4分3秒", caption
+    assert caption == "完成，已用 4 分 3 秒", caption
     assert "output/" not in caption
 
 
@@ -166,13 +172,13 @@ def test_caption_never_shows_elapsed_when_unknown():
 def test_caption_of_stopped_run_drops_eta_and_running_phase():
     stopped = "\n".join(SCAN_LOG.splitlines()[:20])
     caption = _joined(parse_market_scan(stopped), elapsed_s=900, status="stopped")
-    assert caption == "已停止，1800/3010（60%），已用 15分0秒，信号 58 条，失败 0 只"
+    assert caption == "已停止，1,800/3,010（60%），已用 15 分 0 秒，信号 58 条，失败 0 只"
 
 
 def test_caption_of_failed_run_without_traceback_says_failed():
     failed = "\n".join(SCAN_LOG.splitlines()[:20])
     caption = _joined(parse_market_scan(failed), elapsed_s=900, status="failed")
-    assert caption.startswith("失败，1800/3010（60%）")
+    assert caption.startswith("失败，1,800/3,010（60%）")
     assert "预计剩余" not in caption and "扫描中" not in caption
 
 
@@ -180,14 +186,14 @@ def test_caption_keeps_crashed_phase_from_log_but_still_no_eta():
     crashed = ("\n".join(SCAN_LOG.splitlines()[:20])
                + "\nTraceback (most recent call last):\nValueError: boom")
     caption = _joined(parse_market_scan(crashed), elapsed_s=900, status="failed")
-    assert caption.startswith("异常退出，1800/3010（60%）")
+    assert caption.startswith("异常退出，1,800/3,010（60%）")
     assert "预计剩余" not in caption
 
 
 def test_caption_of_success_whose_log_is_gone_still_says_done():
     partial = "\n".join(SCAN_LOG.splitlines()[:20])
     caption = _joined(parse_market_scan(partial), elapsed_s=1500, status="success")
-    assert caption.startswith("完成，1800/3010（60%）")
+    assert caption.startswith("完成，1,800/3,010（60%）")
     assert "预计剩余" not in caption
 
 

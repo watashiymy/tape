@@ -124,7 +124,7 @@ def test_compare_chart_starts_both_at_one_and_keeps_their_own_days():
     assert list(fig.data[1].y) == pytest.approx([0.0, 0.0, -0.1])
     assert list(fig.data[2].y) == pytest.approx([1.0, 0.8]) and list(fig.data[2].x) == list(b.index)
     assert [t.showlegend for t in fig.data] == [None, False, None, False], "图例里每次只出现一回"
-    assert (fig.layout.paper_bgcolor, fig.layout.plot_bgcolor) == (palette.SURFACE, palette.BACKGROUND)
+    assert (fig.layout.paper_bgcolor, fig.layout.plot_bgcolor) == (palette.BACKGROUND, palette.BACKGROUND)
 
 
 _CUM_POINTS = [(date(2026, 3, 2), 1988.10), (date(2026, 4, 15), 72.05),
@@ -182,6 +182,20 @@ def test_breadth_chart_axes_fixed_percent_scale_with_fifty_percent_line_and_abs_
     assert fig.layout.dragmode is False, "不缩放：隐藏工具栏后拖动缩放仍会生效，且每次重跑就复位"
 
 
+@pytest.mark.parametrize("highs, lows, ticks", [
+    (82, 1167, ["1,167", "82"]),
+    (1167, 82, ["82", "1,167"]),
+    (15, 85, ["85", "0", "15"]),
+    (14, 86, ["86", "14"]),
+    (40, 40, ["40", "0", "40"]),
+])
+def test_breadth_chart_drops_the_zero_label_when_one_side_would_sit_on_top_of_it(highs, lows, ticks):
+    table = _breadth_table().assign(new_high=highs, new_low=lows)
+    axis = breadth_chart(table, None).layout.yaxis2
+    assert list(axis.ticktext) == ticks
+    assert list(axis.tickvals) == [v for v in (-lows, 0, highs) if len(ticks) == 3 or v]
+
+
 def test_breadth_chart_x_is_one_category_per_row_without_calendar_gaps():
     table = _breadth_table(10)
     x = list(breadth_chart(table, None).data[0].x)
@@ -211,10 +225,9 @@ def _figs() -> dict:
 
 
 @pytest.mark.parametrize("kind", ["equity", "journal_cum", "source", "breadth"])
-def test_chart_surfaces_come_from_the_palette(kind):
+def test_charts_sit_flat_on_the_page(kind):
     layout = _figs()[kind].layout
-    assert layout.paper_bgcolor == palette.SURFACE
-    assert layout.plot_bgcolor == palette.BACKGROUND
+    assert layout.paper_bgcolor == layout.plot_bgcolor == palette.BACKGROUND, "图外面再垫一层别的底色，就成了框里套框"
 
 
 @pytest.mark.parametrize("kind", ["equity", "journal_cum", "source", "breadth"])

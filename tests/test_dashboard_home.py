@@ -601,7 +601,7 @@ def test_trend_cards_date_and_shortfall_come_from_days_with_data(tmp_path):
     assert f"收盘数据截至 {_fixture_day().isoformat()}" not in body
     card20 = _card(at, "站上 20 日线")
     assert re.fullmatch(r"\d+\.\d%", _card_value(card20)), card20
-    assert "2/3" in card20
+    assert "2 / 3" in card20
     card60 = _card(at, "站上 60 日线")
     assert _card_value(card60) == "—"
     assert f"还差约 {60 - k} 天的收盘数据" in card60, card60

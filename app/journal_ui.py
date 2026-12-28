@@ -409,7 +409,7 @@ def restore_backup(*, path: str | Path) -> bool:
     except (OSError, ValueError, RuntimeError) as e:
         flash("error", f"恢复失败（{type(e).__name__}: {e}），记录未被修改。")
         return False
-    flash("ok", f"已恢复上一版（{n} 条记录）。刚才那版成了备份，再点一次可以换回。")
+    flash("ok", f"已恢复上一版（{n:,} 条记录）。刚才那版成了备份，再点一次可以换回。")
     return True
 
 
@@ -574,7 +574,7 @@ def pending_changes(shown: pd.DataFrame, edited: pd.DataFrame) -> int:
 def pending_note(edited: int) -> str:
     if not edited:
         return ""
-    return f"改了 {edited} 行，**还没保存**——点「保存修改」才写入。"
+    return f"改了 {edited:,} 行，**还没保存**——点「保存修改」才写入。"
 
 
 def blocking_rows(rows: pd.DataFrame, *, today: date) -> list[str]:
@@ -613,7 +613,7 @@ def save_edits(edited: pd.DataFrame, *, path: str | Path, today: date) -> bool:
     except (OSError, ValueError, RuntimeError) as e:
         flash("error", f"保存失败（{type(e).__name__}: {e}），日志文件未被修改。{spent_note(e)}")
         return False
-    flash("ok", f"已保存：改了 {changed} 行。改错了可以点「恢复上一版」换回。")
+    flash("ok", f"已保存：改了 {changed:,} 行。改错了可以点「恢复上一版」换回。")
     return True
 
 
@@ -700,9 +700,9 @@ def delete_trades(ids: Sequence[str], *, path: str | Path, today: date,
     except (OSError, ValueError, RuntimeError) as e:
         flash("error", f"删除失败（{type(e).__name__}: {e}），记录没有被修改。{spent_note(e)}")
         return False
-    done = f"已删除 {len(wanted)} 条记录"
+    done = f"已删除 {len(wanted):,} 条记录"
     if changed:
-        done += f"，并保存了表里改动的 {changed} 行"
+        done += f"，并保存了表里改动的 {changed:,} 行"
     flash("ok", f"{done}。删错了可以点「恢复上一版」换回。")
     return True
 
@@ -834,11 +834,11 @@ def positions_columns(table: pd.DataFrame | None = None) -> dict:
         ROOM_COLUMN: number(ROOM_COLUMN, "%.2f%%",
                             "最新价再跌百分之几就到计划止损价，负数是已经跌破。"
                             "没填止损价、或者买入之后还没有收盘价的显示 —。"),
-        DAYS_COLUMN: number(DAYS_COLUMN, "%d",
+        DAYS_COLUMN: number(DAYS_COLUMN, "%,d",
                             "从还没卖完的最早一笔算起，和「平均持仓天数」同一种算法，数的是自然日。"),
         SHARES_COLUMN: number(SHARES_COLUMN, "localized"),
         UNIT_COST_COLUMN: number(UNIT_COST_COLUMN, MONEY_FORMAT, "每股花了多少钱，含佣金和税。"),
-        PRICE_DAY_COLUMN: text(PRICE_DAY_COLUMN, width=95,
+        PRICE_DAY_COLUMN: text(PRICE_DAY_COLUMN, width=fmt.DATE_WIDTH,
                                help="「最新价」是哪天的收盘价。停牌的股票停在停牌前最后一天。"),
     }
 
@@ -887,7 +887,7 @@ def summary_metrics(summary: Mapping) -> list[tuple[str, str, str | None]]:
             continue
         out.append((label, fmt.fmt_amount(value, decimals=2), fmt.signed_color(value)))
     for key, label in SUMMARY_STATS:
-        out.append((label, str(closed) if key == "n_trades" else _stat_text(key, summary), None))
+        out.append((label, f"{closed:,}" if key == "n_trades" else _stat_text(key, summary), None))
     return out
 
 
@@ -980,8 +980,8 @@ def matches_columns(table: pd.DataFrame | None = None) -> dict:
     columns = {name: st.column_config.TextColumn(name, width="small")
                for name in ("代码", "名称", "买入记录号", "卖出记录号")}
     for name in ("卖出日", "买入日"):
-        columns[name] = st.column_config.TextColumn(name, width=95)
+        columns[name] = st.column_config.TextColumn(name, width=fmt.DATE_WIDTH)
     for name, shown in (("股数", "localized"), ("成本", MONEY_FORMAT), ("卖出净额", MONEY_FORMAT),
-                        ("盈亏", MONEY_FORMAT), ("持仓天数", "%d")):
+                        ("盈亏", MONEY_FORMAT), ("持仓天数", "%,d")):
         columns[name] = st.column_config.NumberColumn(name, alignment="right", **number_style(table, name, shown))
     return columns

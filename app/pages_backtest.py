@@ -49,10 +49,13 @@ def _report(run: backtest_runs.Run, runs: list[Path]) -> None:
     ui.metric_grid(run.metrics)
     if not has_benchmarks:
         st.caption(guide.RUNS_NO_BENCHMARKS + (guide.RUNS_NO_BENCHMARKS_AGAIN if given else ""))
-    # 不能换成 st.html：它默认忽略 JavaScript，plotly 报告会是一片空白。
-    # 较早的回测存下的那张图是 600 高，照新图的高度留就会空出一截。
-    st.iframe(run.path / "report.html", height=charts.EQUITY_HEIGHT + 20 if has_benchmarks else 650)
-    if run.equity is not None:
+    if run.equity is None:
+        # 净值表没有了，只能嵌当时存下的那张图。不能换成 st.html：它默认忽略 JavaScript，图会是一片空白。
+        # 较早的回测存下的那张图是 600 高，照新图的高度留就会空出一截。
+        st.iframe(run.path / "report.html", height=charts.EQUITY_HEIGHT + 20 if has_benchmarks else 650)
+    else:
+        st.plotly_chart(charts.equity_chart(run.equity, run.lines), width="stretch",
+                        config={"displayModeBar": False, "displaylogo": False})
         st.html(theme.section("分年度收益", help=guide.TABLE_HINTS["yearly"]))
         ui.data_table(fmt.yearly_display(yearly_returns(run.equity, run.hold), run.period),
                       fmt.yearly_column_config(), guide.YEARLY_EMPTY,

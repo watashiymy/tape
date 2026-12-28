@@ -260,8 +260,8 @@ def _distribution(snap: live.LiveSnapshot, decision: Decision) -> None:
     up_label, flat_label, down_label = guide.HOME_COUNT_LABELS
     up, flat, down = v.up, v.flat, v.down
     st.html(f'<div class="qd-card-sub">'
-            f'<span class="qd-up">{up_label} {up}</span> · {flat_label} {flat} · '
-            f'<span class="qd-down">{down_label} {down}</span></div>')
+            f'<span class="qd-up">{up_label} {up:,}</span> · {flat_label} {flat:,} · '
+            f'<span class="qd-down">{down_label} {down:,}</span></div>')
     st.html(theme.stat_card("", "", img=minicharts.ratio_bar(up, flat, down)))
     if isinstance(v, sources.Distribution):
         st.html(theme.stat_card("", "", img=minicharts.histogram(v.buckets)))
@@ -286,9 +286,9 @@ def _thermometer(snap: live.LiveSnapshot) -> None:
     lbc = fmt.MISSING if v.max_lbc is None else guide.HOME_LBC.format(n=v.max_lbc)
     labels, tips = guide.HOME_THERMO_LABELS, guide.HOME_HELP
     c1, c2 = st.columns(2)
-    c1.html(theme.stat_card(labels["limit_up"], str(v.limit_up), color=fmt.UP,
+    c1.html(theme.stat_card(labels["limit_up"], f"{v.limit_up:,}", color=fmt.UP,
                             help=tips["limit_up"], help_align=THERMO_HELP_ALIGN))
-    c2.html(theme.stat_card(labels["limit_down"], str(v.limit_down), color=fmt.DOWN,
+    c2.html(theme.stat_card(labels["limit_down"], f"{v.limit_down:,}", color=fmt.DOWN,
                             help=tips["limit_down"], help_align=THERMO_HELP_ALIGN))
     c3, c4 = st.columns(2)
     c3.html(theme.stat_card(labels["zb_rate"], rate, note=guide.HOME_ZB_COUNT.format(n=v.zb_tc),
@@ -340,13 +340,13 @@ def _trend_cards(ms: MarketStore) -> None:
             draw(col, theme.stat_card(label, fmt.MISSING, note=_shortfall_note(n, asof, cal, have, gaps), **tip))
             continue
         pct = 100 * last[above] / last[denom]
-        draw(col, theme.stat_card(label, f"{pct:.1f}%", sub=f"{int(last[above])}/{int(last[denom])}", **tip))
+        draw(col, theme.stat_card(label, f"{pct:.1f}%", sub=f"{int(last[above]):,} / {int(last[denom]):,}", **tip))
     hl_tip = dict(help=guide.HOME_HELP["high_low"], help_align=TREND_HELP_ALIGN[3])
     if last["n_hl"] == 0:
         note = _shortfall_note(breadth.HIGH_LOW_WINDOW, asof, cal, have, gaps)
         draw(cols[3], theme.stat_card(guide.HOME_HIGH_LOW, fmt.MISSING, note=note, **hl_tip))
     else:
-        draw(cols[3], theme.stat_card(guide.HOME_HIGH_LOW, f"{int(last['new_high'])} / {int(last['new_low'])}",
+        draw(cols[3], theme.stat_card(guide.HOME_HIGH_LOW, f"{int(last['new_high']):,} / {int(last['new_low']):,}",
                                       sub=guide.HOME_HL_TOTAL.format(n=int(last["n_hl"])), **hl_tip))
     _trend_chart(table)
 

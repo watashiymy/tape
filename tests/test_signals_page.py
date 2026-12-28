@@ -424,6 +424,17 @@ def test_the_history_lists_every_earlier_day_newest_first(scanned):
     assert _entry(at) == ("000333", "buy", "ma_cross")
 
 
+def test_no_cell_in_the_narrow_lists_is_too_tight_for_its_longest_text(scanned):
+    _signals(scanned, f"{DAY},600036,ma_cross,BUY,10\n")
+    _signals(scanned, f"{BEFORE},000333,donchian,SELL,10\n", DAYS[-2])
+    at = _open(scanned, PAGE, view="history")
+    widths = {name: column.get("width") for name, column in json.loads(at.get("dataframe")[0].proto.columns).items()}
+    # 数字和数里的标点是等宽体，每个 8.4 像素；汉字 14；格子左边留 8，靠左的字右边也留 8。
+    assert widths["date"] == fmt.DATE_WIDTH >= 8 + 8.4 * len("2026-12-24") + 8
+    assert widths["action"] >= 8 + 14 * len("卖出") + 8 and widths["name"] >= 8 + 14 * len("某某股份") + 8
+    assert widths["close"] >= 8.4 * len("1453.00") + 8 and widths["symbol"] >= 8 + 8.4 * len("600519")
+
+
 def test_an_unreadable_past_day_is_skipped_by_name(scanned):
     _signals(scanned, f"{DAY},600036,ma_cross,BUY,10\n")
     _signals(scanned, f"{BEFORE},000333,ma_cross,BUY,10\n", DAYS[-2])

@@ -81,6 +81,7 @@ def test_config_toml_maps_the_builtin_colors_onto_the_palette():
     assert cfg["orangeColor"] == palette.PRIMARY
     assert (cfg["yellowColor"], cfg["yellowBackgroundColor"]) == (palette.WARN, palette.WARN_DIM)
     assert cfg["blueColor"] == cfg["grayColor"] == palette.NEUTRAL
+    assert cfg["grayTextColor"] == palette.NEUTRAL, "不写的话框架另算一个灰，页面上多出第四种字色"
     assert cfg["linkColor"] == palette.PRIMARY
     assert cfg["codeTextColor"] == palette.TEXT
     assert cfg["codeBackgroundColor"] == palette.SURFACE
@@ -185,9 +186,10 @@ def test_dashboard_has_no_hardcoded_hex_colors():
     assert found == [], f"dashboard.py 里有裸写色值: {found}"
 
 
-# 唯一的例外：提示条原来的位置正好盖住右上角的「更新」，框架又不给位置选项。
-# 只许挪位置：框架哪天改了类名，最多是提示条回到老地方。
+# 两处例外，都是框架不给选项的：提示条原来的位置正好盖住右上角的「更新」；主按钮上的字写死成白色，
+# 压在琥珀色上看不清。前一处只许挪位置，后一处只许改字的颜色：框架哪天改了名字，最多是回到原样。
 TOAST = ".stToastContainer"
+BUTTON = '[data-testid^="stBaseButton-primary"]:enabled'
 
 
 def test_css_only_targets_our_own_qd_classes():
@@ -196,7 +198,7 @@ def test_css_only_targets_our_own_qd_classes():
     assert selectors, "CSS 里一条规则都没解析出来（正则或 CSS 排版有问题）"
     for sel in selectors:
         head = sel.split()[0]
-        assert head in (":root", TOAST) or head.startswith(".qd-"), \
+        assert head in (":root", TOAST, BUTTON) or head.startswith(".qd-"), \
             f"选择器 {sel!r} 不是我们自己的 .qd-* 容器"
 
 
@@ -207,9 +209,67 @@ def test_messages_that_pop_up_are_only_moved_out_of_the_corner():
     assert said == {"top": "0.25rem", "right": "auto", "left": "50%", "transform": "translateX(-50%)"}
 
 
+def test_words_on_a_primary_button_are_dark_and_nothing_else_about_it_changes():
+    rules = [body for head, body in _RULE.findall(theme.CSS) if head.strip() == BUTTON]
+    assert len(rules) == 1 and theme.CSS.count("stBaseButton") == 1, rules
+    said = dict(line.strip().rstrip(";").split(": ") for line in rules[0].strip().splitlines())
+    assert list(said) == ["color"], said
+    assert _contrast(said["color"], palette.PRIMARY) >= 4.5
+    # 不带 :enabled 的话，点不了的按钮上那层发灰的字也会被盖成深色。
+    assert BUTTON.endswith(":enabled")
+
+
 def test_css_never_mentions_streamlit_internals():
+    ours = theme.CSS.replace(BUTTON, "")
     for banned in ("st-emotion", "data-testid", "stMarkdown", "emotion-cache"):
-        assert banned not in theme.CSS, f"CSS 里出现 Streamlit 内部标识 {banned}"
+        assert banned not in ours, f"CSS 里出现 Streamlit 内部标识 {banned}"
+
+
+TYPE_SCALE = ("0.75rem", "0.8125rem", "0.875rem", "1rem", "1.125rem", "1.25rem", "1.5rem")
+
+
+def _css_without_comments() -> str:
+    return re.sub(r"/\*.*?\*/", "", theme.CSS, flags=re.S)
+
+
+def test_font_sizes_come_from_seven_steps():
+    sizes = re.findall(r"font-size: ([^;]+);", _css_without_comments())
+    assert len(sizes) > 30, sizes
+    # 卡片上的数值会跟着卡片变窄而缩小，封顶的那个字号也得在七档里。
+    capped = [m.group(1) if (m := re.fullmatch(r"min\((\S+), \d+cqi\)", s)) else s for s in sizes]
+    odd = sorted({s for s in capped if s not in TYPE_SCALE and s != "inherit"})
+    assert odd == [], f"字号只用 12、13、14、16、18、20、24 像素这七档，多出来的: {odd}"
+
+
+def test_line_heights_are_whole_steps_of_the_grid():
+    heights = re.findall(r"line-height: ([^;]+);", _css_without_comments())
+    assert len(heights) > 25, heights
+    odd = sorted({h for h in heights if h not in ("1", "1.2")
+                  and not (h.endswith("rem") and float(h.removesuffix("rem")) % 0.25 == 0)})
+    assert odd == [], f"行高写成 0.25rem 的倍数，一行字的高度才落在 4 像素的格子上: {odd}"
+
+
+def test_lengths_sit_on_the_four_pixel_grid():
+    rest = "\n".join(line for line in _css_without_comments().splitlines() if "font-size:" not in line)
+    rems = [abs(float(n)) for n in re.findall(r"(-?\d*\.?\d+)rem", rest)]
+    assert len(rems) > 100, len(rems)
+    assert sorted({r for r in rems if r * 8 % 1}) == [], "有长度不是 2 像素的倍数"
+    nudges = {r for r in rems if r * 4 % 1}
+    assert nudges <= {0.125, 0.375}, f"0.25rem 的倍数之外，只留微调用的这两个: {sorted(nudges)}"
+    assert set(re.findall(r"(\d*\.?\d+)px", rest)) <= {"1", "2"}, "像素值只用来画 1、2 像素的线"
+    assert not re.search(r"\d(?:em|pt)\b", rest), "长度一律用 rem"
+
+
+def test_text_is_never_tracked_out_slanted_or_given_a_fourth_weight():
+    for banned in ("letter-spacing", "italic", "uppercase"):
+        assert banned not in theme.CSS, banned
+    # 宋体只有常规和粗体两种，写 500、600 实际出来的还是这两种之一；苹方最粗到 600。
+    assert set(re.findall(r"font-weight: (\d+);", theme.CSS)) == {"400", "500", "700"}
+
+
+@pytest.mark.parametrize("name", ["TEXT", "NEUTRAL", "PRIMARY", "UP", "DOWN"])
+def test_every_text_color_is_readable_on_the_page(name):
+    assert _contrast(getattr(palette, name), palette.BACKGROUND) >= 4.5
 
 
 def test_css_has_no_animation():
@@ -235,8 +295,9 @@ def test_the_number_font_covers_every_weight_and_the_digits_only_name():
     got = {(f["family"], f["weight"]): f["url"].rsplit("-", 1)[1] for f in faces}
     assert got == {(family, weight): f"{name}.woff2" for family in ("IBM Plex Mono", digits)
                    for weight, name in ((400, "Regular"), (500, "Medium"), (600, "SemiBold"))}
-    # 不限定范围的话，中文之外的字全会变成等宽体。
-    assert {f.get("unicodeRange") for f in faces if f["family"] == digits} == {"U+0030-0039"}
+    # 不限定范围的话，中文之外的字全会变成等宽体。范围是 0–9 加上数里的标点 % + , - . / :
+    # 少了标点，表格里的数就是一半等宽、一半不等宽，和卡片上的大数字对不上。
+    assert {f.get("unicodeRange") for f in faces if f["family"] == digits} == {"U+0025, U+002B-003A"}
 
 
 @pytest.mark.parametrize("stack,first,generic", [
@@ -682,7 +743,7 @@ def test_help_dot_css_rules():
     for prop in ("position: relative", "font-family: var(--qd-sans)", "line-height: 1"):
         assert prop in dot, prop
     for prop in ("display: none", "position: absolute", "font-family: var(--qd-sans)",
-                 "letter-spacing: normal", "white-space: normal", "background: var(--qd-surface)"):
+                 "font-weight: 400", "white-space: normal", "background: var(--qd-surface)"):
         assert prop in tip, prop
     assert re.search(r"z-index:\s*[1-9]", tip), "层级要为正，否则被后面的元素容器盖住"
     assert f"--qd-surface: {theme.SURFACE};" in theme.CSS
@@ -696,7 +757,7 @@ def test_help_dot_css_rules():
     assert ".qd-help-dot .qd-help-tip ul" in heads, "列表缩进要两级类名，压过 st.html 外层的 ul 内边距"
     for tag in ("p", "ul"):
         assert "font-size: inherit" in rules[f".qd-help-dot .qd-help-tip {tag}"], \
-            f"Streamlit 全局给 p、ol、ul、dl 定了 1rem，{tag} 不写 inherit 就拿不到提示框的 0.8rem"
+            f"Streamlit 全局给 p、ol、ul、dl 定了 1rem，{tag} 不写 inherit 就拿不到提示框的字号"
     all_help = [h for h, _ in _css_rule_pairs() if "qd-help" in h]
     assert len(all_help) == len(set(all_help)), "同一个 .qd-help 选择器写了两条，上面的查法只看到最后一条"
     assert ".qd-help {" not in theme.CSS, "旧的 .qd-help 规则没人用，删掉免得新类误继承"
@@ -712,7 +773,7 @@ def test_card_value_shrinks_with_the_card_instead_of_running_into_the_next_one()
     rules = dict(_css_rule_pairs())
     assert "container-type: inline-size" in rules[".qd-card-fit"]
     assert "container-type" not in rules[".qd-card"]
-    size = re.search(r"font-size: min\(1\.35rem, (\d+)cqi\)", rules[".qd-card-value"])
+    size = re.search(r"font-size: min\(1\.25rem, (\d+)cqi\)", rules[".qd-card-value"])
     assert size, rules[".qd-card-value"]
     chars = len("13316.97")
     assert chars * 0.6 * int(size.group(1)) <= 100, "等宽字体一个字宽 0.6em，五位数的指数要放得下"
@@ -741,8 +802,8 @@ def test_stat_card_sub_tuple_is_one_line_per_part():
 
 
 def test_stat_card_sub_str_is_not_split_into_characters():
-    html = theme.stat_card("站上 20 日线", "41.4%", sub="2070/5004")
-    assert html.count('class="qd-card-sub"') == 1 and ">2070/5004<" in html
+    html = theme.stat_card("站上 20 日线", "41.4%", sub="2,070 / 5,004")
+    assert html.count('class="qd-card-sub"') == 1 and ">2,070 / 5,004<" in html
 
 
 def test_section_without_help_is_byte_identical():

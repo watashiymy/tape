@@ -173,15 +173,15 @@ def test_a_file_not_named_after_a_date_is_never_the_latest_scan(tmp_path):
 
 def test_a_full_scan_badge_says_how_many_were_scanned():
     text, tip = scan_meta.scope_badge(_meta())
-    assert text == "全量 3010 只"
-    assert "3010" in tip
+    assert text == "全量 3,010 只"
+    assert "3,010" in tip
 
 
 def test_a_trial_badge_says_it_is_a_trial_and_how_small():
     text, tip = scan_meta.scope_badge(_meta(scanned=3, pool_total=3010, limit=3,
                                             signals=0))
     assert text == "试跑 3 只"
-    assert "3010" in tip and "只扫前 3 只" in tip, tip
+    assert "3,010" in tip and "只扫前 3 只" in tip, tip
 
 
 def test_no_meta_says_unknown_and_explains_why():
@@ -199,9 +199,9 @@ def test_a_full_scan_with_failures_does_not_get_to_call_itself_clean():
     text, tip = scan_meta.scope_badge(_meta(scanned=3010, failed=800, signals=0))
 
     assert "800" in text, f"徽标没提失败数：{text!r}"
-    assert "2210" in tip, "tooltip 没说真正有结论的是多少只"
+    assert "2,210" in tip, "tooltip 没说真正有结论的是多少只"
     assert "不等于没信号" in tip, "没说清失败的票意味着什么"
-    assert text.startswith("全量 3010 只"), \
+    assert text.startswith("全量 3,010 只"), \
         "有失败也仍是一次全量扫描——降级成「试跑」是另一种假话（它不是 --limit 试跑）"
 
 

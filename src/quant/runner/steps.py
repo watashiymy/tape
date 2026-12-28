@@ -30,7 +30,7 @@ def scan_status(scan_dir: Path | str) -> StepStatus:
     day = scan_meta.scan_day(path)
     meta = scan_meta.load_meta(path)
     scope, _ = scan_meta.scope_badge(meta)
-    found = "" if meta is None else f"，报出 {meta.signals} 条信号"
+    found = "" if meta is None else f"，报出 {meta.signals:,} 条信号"
     return StepStatus(f"最近一次 {day}，{scope}{found}", ready=True, day=date.fromisoformat(day))
 
 
@@ -63,7 +63,7 @@ def backtest_status(runs: Sequence[str]) -> StepStatus:
     """runs 要从新到旧排好。"""
     if not runs:
         return StepStatus(f"{UNKNOWN}——历史检验的结论要跑完一次才有", ready=False)
-    return StepStatus(f"最近一次：{runs[0]}，共 {len(runs)} 次", ready=True)
+    return StepStatus(f"最近一次：{runs[0]}，共 {len(runs):,} 次", ready=True)
 
 
 def rough_time(seconds: float) -> str:

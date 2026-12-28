@@ -417,7 +417,7 @@ def test_param_tooltip_says_what_blank_means(key):
 
 def test_limit_tooltip_states_the_real_ceiling_and_the_full_pool_size():
     text = guide.PARAM_HELP[("market_scan", "limit")]
-    assert str(jobs.LIMIT_MAX) in text, f"没写真实上限 {jobs.LIMIT_MAX}: {text!r}"
+    assert f"{jobs.LIMIT_MAX:,}" in text, f"没写真实上限 {jobs.LIMIT_MAX}: {text!r}"
     assert guide.FACTS["scan_pool"] in text, f"没写全量池子有多大: {text!r}"
 
 
@@ -871,7 +871,26 @@ def test_above_ma_help_is_a_template_for_each_window():
 
 
 def test_high_low_total_is_a_template():
-    assert guide.HOME_HL_TOTAL.format(n=4922) == "共 4922 只"
+    assert guide.HOME_HL_TOTAL.format(n=4922) == "共 4,922 只"
+
+
+@pytest.mark.parametrize("name", [
+    "HOME_MINE_FOUND", "HOME_ZB_COUNT", "HOME_HL_TOTAL", "SIGNALS_SCAN_COUNT", "SCORE_LEFT_OUT",
+    "RUNS_TABLE_TITLE", "POOL_AS_OF", "POOL_FETCHED", "JOURNAL_SAME_PROBLEM", "JOURNAL_RESTORE_BACK",
+    "JOURNAL_RESTORE_GONE", "JOURNAL_RESTORE_REVERTED", "JOURNAL_RESTORE_LOSES",
+    "JOURNAL_DELETE_ALSO_SAVES", "JOURNAL_DELETE_FADING", "JOURNAL_LOG_TITLE", "JOURNAL_FILTERED",
+    "JOURNAL_IMPORT_FRESH", "JOURNAL_IMPORT_BOOKED", "JOURNAL_IMPORT_BROKEN", "JOURNAL_IMPORT_SKIPPED",
+    "JOURNAL_IMPORT_MORE", "JOURNAL_IMPORT_DO", "JOURNAL_IMPORT_DONE", "JOURNAL_IMPORT_UNSAVED",
+])
+def test_a_count_that_can_pass_a_thousand_is_written_with_separators(name):
+    counts = {"n": 12345, "signals": 12345, "stocks": 12345, "shown": 12345, "total": 12345}
+    words = {"reasons": "", "day": "", "message": "", "summary": "", "what": ""}
+    assert "12,345" in getattr(guide, name).format(**counts, **words), name
+
+
+def test_every_reason_a_signal_was_left_out_counts_with_separators():
+    for key, text in guide.SCORE_REASONS.items():
+        assert "12,345 条" in text.format(n=12345, days=20), key
 
 
 def test_trend_chart_copy_exists():

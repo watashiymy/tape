@@ -133,16 +133,16 @@ def scope_badge(meta: ScanMeta | None) -> tuple[str, str]:
     if meta is None:
         return UNKNOWN_SCOPE, UNKNOWN_TIP
     if meta.is_full:
-        text = f"全量 {meta.scanned} 只"
-        tip = f"这一趟扫完了全部 {meta.pool_total} 只标的"
+        text = f"全量 {meta.scanned:,} 只"
+        tip = f"这一趟扫完了全部 {meta.pool_total:,} 只标的"
     else:
-        text = f"试跑 {meta.scanned} 只"
-        tip = (f"这是一次只扫前 {meta.scanned} 只的试跑（全部共 {meta.pool_total} 只）；"
+        text = f"试跑 {meta.scanned:,} 只"
+        tip = (f"这是一次只扫前 {meta.scanned:,} 只的试跑（全部共 {meta.pool_total:,} 只）；"
                f"结论不代表全市场。全量结果另存一份，不会被它覆盖")
     if meta.failed:
-        text += f"（{meta.failed} 只未取到数据）"
-        tip += (f"；其中 {meta.failed} 只没取到数据，没有走到判定。"
-                f"走完判定的是 {meta.judged} 只（含因流动性、ST、历史不足被筛掉的）"
+        text += f"（{meta.failed:,} 只未取到数据）"
+        tip += (f"；其中 {meta.failed:,} 只没取到数据，没有走到判定。"
+                f"走完判定的是 {meta.judged:,} 只（含因流动性、ST、历史不足被筛掉的）"
                 f"——没取到数据不等于没信号，重跑一次可以补上，而且不会覆盖"
                 f"比它更完整的那份结果")
     return text, tip

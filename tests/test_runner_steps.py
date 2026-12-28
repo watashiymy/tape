@@ -40,7 +40,7 @@ def test_scan_status_quotes_the_same_scope_wording_as_the_badge(tmp_path):
     d = tmp_path / "scan"
     _scan(d, "2026-09-01")
     got = steps.scan_status(d)
-    assert "2026-09-01" in got.text and "全量 3010 只" in got.text and "86" in got.text
+    assert "2026-09-01" in got.text and "全量 3,010 只" in got.text and "86" in got.text
     assert got.ready is True
 
 

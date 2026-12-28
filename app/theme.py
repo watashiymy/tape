@@ -36,7 +36,7 @@ PALETTE = {
 }
 
 SERIF = '"Songti SC", STSong, "Noto Serif SC", serif'
-# 排第一的那个只含 0–9（见 config.toml 的 fontFaces），别的字落到后面的字体上。
+# 排第一的那个只含 0–9 和数里的标点（见 config.toml 的 fontFaces），别的字落到后面的字体上。
 SANS = '"TAPE Digits", "PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-serif'
 MONO = palette.MONO
 
@@ -60,6 +60,7 @@ BRAND_LOGO = ("data:image/svg+xml;base64,"
               + base64.b64encode(BRAND_SVG.encode("utf-8")).decode("ascii"))
 
 # 只写 .qd-* 的选择器，且一条规则的选择器不要跨行：tests/test_theme.py 按行检查，跨行的会漏检。
+# 长度只用 0.25rem 的倍数（0.125rem 只用来微调），字号只用七档，行高跟着字号走：测试会逐条核对。
 CSS = f""":root {{
   --qd-primary: {PRIMARY};
   --qd-warn: {WARN};
@@ -81,23 +82,22 @@ CSS = f""":root {{
 }}
 .qd-head-line {{
   border-bottom: 1px solid var(--qd-hairline);
-  padding-top: 0.35rem;
-  margin-bottom: 0.9rem;
+  padding-top: 0.25rem;
+  margin-bottom: 1rem;
 }}
 .qd-title {{
   font-family: var(--qd-serif);
-  font-size: 1.45rem;
+  font-size: 1.5rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  line-height: 2rem;
   color: var(--qd-text);
-  line-height: 1.2;
   white-space: nowrap;
   flex-shrink: 0;
 }}
 .qd-head-status {{
   display: flex;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.25rem;
   white-space: nowrap;
 }}
 /* 提示条原来在右上角，正好盖住「更新」。框架不给位置选项，所以破例写它的类名。 */
@@ -107,15 +107,19 @@ CSS = f""":root {{
   left: 50%;
   transform: translateX(-50%);
 }}
+/* 主按钮上的字框架写死成白色，压在琥珀色上对比度只有 2.7。框架不给选项，所以破例写它的标识，只改字的颜色。 */
+[data-testid^="stBaseButton-primary"]:enabled {{
+  color: {BACKGROUND};
+}}
 .qd-section {{
   font-family: var(--qd-serif);
-  font-size: 1.05rem;
-  font-weight: 500;
-  letter-spacing: 0.03em;
+  font-size: 1.125rem;
+  font-weight: 400;
+  line-height: 1.75rem;
   color: var(--qd-text);
   border-bottom: 1px solid var(--qd-hairline);
   padding-bottom: 0.25rem;
-  margin: 1.1rem 0 0.5rem;
+  margin: 1rem 0 0.5rem;
 }}
 .qd-section-pill {{
   margin-left: 0.5rem;
@@ -124,99 +128,104 @@ CSS = f""":root {{
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 0.7rem;
+  column-gap: 0.75rem;
   color: var(--qd-text);
 }}
 .qd-quote-name {{
   font-family: var(--qd-serif);
-  font-size: 1.2rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.75rem;
 }}
 .qd-quote-code {{
   font-family: var(--qd-mono);
-  font-size: 0.86rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   color: var(--qd-muted);
 }}
 .qd-quote-price {{
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 1.2rem;
+  font-size: 1.25rem;
   font-weight: 500;
+  line-height: 1.75rem;
 }}
 .qd-quote-change {{
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.95rem;
+  font-size: 1rem;
+  line-height: 1.5rem;
 }}
 .qd-list-head {{
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  column-gap: 0.6rem;
-  min-height: 1.8rem;
+  column-gap: 0.5rem;
+  min-height: 1.75rem;
   font-family: var(--qd-sans);
-  font-size: 0.86rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   font-variant-numeric: tabular-nums;
   color: var(--qd-muted);
 }}
 .qd-pager {{
   font-family: var(--qd-sans);
-  font-size: 0.86rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   color: var(--qd-muted);
 }}
 .qd-metric {{
   border-left: 2px solid var(--qd-hairline);
-  padding: 0.1rem 0 0.1rem 0.6rem;
+  padding: 0.125rem 0 0.125rem 0.75rem;
 }}
 .qd-metric-label {{
   font-family: var(--qd-sans);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
   color: var(--qd-muted);
   white-space: nowrap;
 }}
 .qd-metric-value {{
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 1.6rem;
+  font-size: 1.5rem;
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 2rem;
   color: var(--qd-text);
 }}
 .qd-metric-sub {{
   font-family: var(--qd-sans);
   font-variant-numeric: tabular-nums;
   font-size: 0.75rem;
-  line-height: 1.5;
+  line-height: 1.25rem;
   color: var(--qd-muted);
 }}
 .qd-pair {{
   display: flex;
   align-items: baseline;
-  column-gap: 0.9rem;
+  column-gap: 1rem;
   font-family: var(--qd-sans);
-  font-size: 0.86rem;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.7;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
 .qd-pair-mark {{
   flex: none;
-  font-weight: 600;
+  font-weight: 500;
 }}
 .qd-pair-parts {{
   display: flex;
   flex-wrap: wrap;
-  column-gap: 0.9rem;
+  column-gap: 1rem;
 }}
 .qd-pair-key {{
   display: inline-block;
-  width: 0.65rem;
-  height: 0.65rem;
-  margin-right: 0.45rem;
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-right: 0.5rem;
 }}
 .qd-pair-same {{
   color: var(--qd-muted);
@@ -224,14 +233,14 @@ CSS = f""":root {{
 .qd-compare {{
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.9rem;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.5;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
 .qd-compare-head, .qd-compare-label {{
   font-family: var(--qd-sans);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 400;
   color: var(--qd-muted);
 }}
@@ -246,7 +255,7 @@ CSS = f""":root {{
 }}
 .qd-compare-head, .qd-compare-label, .qd-compare-value {{
   width: 25%;
-  padding: 0.3rem 0;
+  padding: 0.25rem 0;
   border-bottom: 1px solid var(--qd-hairline);
 }}
 .qd-num {{
@@ -260,13 +269,15 @@ CSS = f""":root {{
 .qd-down {{
   color: var(--qd-down);
 }}
+/* 字重要写明：徽标会放进加粗的标题里，不写就会跟着变粗。 */
 .qd-pill {{
   display: inline-block;
   font-family: var(--qd-sans);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-  padding: 0.08rem 0.5rem;
-  border-radius: 2px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
   white-space: nowrap;
   vertical-align: middle;
 }}
@@ -297,99 +308,97 @@ CSS = f""":root {{
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.4rem;
-  margin: 0.2rem 0 0.9rem;
+  gap: 0.5rem;
+  margin: 0.25rem 0 1rem;
 }}
 .qd-flow-step {{
   font-family: var(--qd-sans);
-  font-size: 0.78rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   color: var(--qd-text);
   background: {MUTED_DIM};
-  border-left: 2px solid var(--qd-primary);
-  padding: 0.2rem 0.55rem;
+  border-left: 2px solid var(--qd-muted);
+  padding: 0.25rem 0.5rem;
 }}
 .qd-flow-arrow {{
   font-family: var(--qd-mono);
-  color: var(--qd-primary);
+  color: var(--qd-muted);
 }}
 .qd-rail {{
   font-family: var(--qd-mono);
-  font-size: 1.05rem;
+  font-size: 1rem;
   line-height: 1;
-  color: var(--qd-primary);
-  opacity: 0.75;
-  padding-left: 1.15rem;
+  color: var(--qd-muted);
+  padding-left: 1.25rem;
 }}
 .qd-rail::after {{ content: "↓"; }}
 .qd-task-title {{
   font-family: var(--qd-serif);
-  font-size: 1.12rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-size: 1.125rem;
+  font-weight: 700;
+  line-height: 1.75rem;
   color: var(--qd-text);
-  line-height: 1.5;
 }}
 .qd-task-lead {{
   font-family: var(--qd-sans);
-  font-size: 0.84rem;
-  line-height: 1.55;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
   color: var(--qd-muted);
 }}
 .qd-task-status {{
   font-family: var(--qd-sans);
-  font-size: 0.84rem;
-  line-height: 1.55;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
 .qd-task-lead + .qd-task-status {{
-  margin-top: 0.3rem;
+  margin-top: 0.25rem;
 }}
 .qd-task-status-key {{
   display: inline-block;
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
+  font-size: 0.75rem;
   color: var(--qd-muted);
-  margin-right: 0.55rem;
+  margin-right: 0.5rem;
 }}
 .qd-strip {{
   font-family: var(--qd-sans);
-  font-size: 0.84rem;
-  line-height: 1.7;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
 .qd-strip-title {{
   font-family: var(--qd-serif);
   font-size: 1rem;
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-weight: 700;
 }}
 .qd-strip-status {{
-  margin-left: 0.8rem;
+  margin-left: 0.75rem;
 }}
 .qd-callout {{
   font-family: var(--qd-sans);
-  font-size: 0.9rem;
-  line-height: 1.6;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
   color: var(--qd-text);
   background: {MUTED_DIM};
   border-left: 2px solid var(--qd-primary);
-  padding: 0.6rem 0.9rem;
+  padding: 0.75rem 1rem;
 }}
 .qd-notice {{
   position: relative;
-  padding-left: 0.95rem;
+  padding-left: 1rem;
   font-family: var(--qd-sans);
-  font-size: 0.86rem;
-  line-height: 1.6;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
+/* top 是把圆点放到第一行正中：行高减去圆点，再对半分。 */
 .qd-notice::before {{
   content: "";
   position: absolute;
-  left: 0.1rem;
-  top: 0.58rem;
-  width: 0.36rem;
-  height: 0.36rem;
+  left: 0.125rem;
+  top: calc((1.5rem - 0.375rem) / 2);
+  width: 0.375rem;
+  height: 0.375rem;
   border-radius: 50%;
   background: var(--qd-warn);
 }}
@@ -397,15 +406,15 @@ CSS = f""":root {{
   background: var(--qd-primary);
 }}
 .qd-notice + .qd-notice {{
-  margin-top: 0.35rem;
+  margin-top: 0.25rem;
 }}
 .qd-lines {{
   margin: 0;
-  padding-left: 1.2rem;
+  padding-left: 1.25rem;
   font-family: var(--qd-sans);
-  font-size: 0.95rem;
+  font-size: 0.875rem;
   font-variant-numeric: tabular-nums;
-  line-height: 1.7;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
 /* 提示框以整行定位，不以圆点定位：圆点在句尾，从那里向右展开会伸出视口。 */
@@ -414,32 +423,32 @@ CSS = f""":root {{
 }}
 .qd-notice .qd-help-tip {{
   top: 100%;
-  left: 0.95rem;
-  max-width: calc(100% - 0.95rem);
+  left: 1rem;
+  max-width: calc(100% - 1rem);
   margin-top: 0.25rem;
 }}
 .qd-minihead {{
   font-family: var(--qd-sans);
-  font-size: 0.95rem;
-  font-weight: 600;
-  line-height: 1.6;
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
 .qd-weights {{
   display: grid;
   grid-template-columns: max-content minmax(3rem, 1fr) max-content max-content max-content;
-  column-gap: 0.8rem;
-  row-gap: 0.6rem;
+  column-gap: 0.75rem;
+  row-gap: 0.5rem;
   align-items: center;
-  margin: 0.2rem 0 0.5rem;
+  margin: 0.25rem 0 0.5rem;
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-  line-height: 1.4;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   color: var(--qd-text);
 }}
 .qd-weights-track {{
-  height: 0.6rem;
+  height: 0.5rem;
   background: var(--qd-hairline);
 }}
 .qd-weights-fill {{
@@ -460,7 +469,7 @@ CSS = f""":root {{
 .qd-weights-flag {{
   white-space: nowrap;
   font-family: var(--qd-sans);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--qd-muted);
 }}
 .qd-donut {{
@@ -468,8 +477,8 @@ CSS = f""":root {{
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 0.8rem 2.2rem;
-  margin: 0.2rem 0 0.5rem;
+  gap: 0.75rem 2rem;
+  margin: 0.25rem 0 0.5rem;
 }}
 .qd-donut-img {{
   flex: none;
@@ -479,18 +488,18 @@ CSS = f""":root {{
 .qd-donut-list {{
   display: grid;
   grid-template-columns: max-content max-content max-content max-content max-content;
-  column-gap: 0.7rem;
+  column-gap: 0.75rem;
   row-gap: 0.5rem;
   align-items: center;
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
-  line-height: 1.4;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
   color: var(--qd-text);
 }}
 .qd-donut-key {{
-  width: 0.65rem;
-  height: 0.65rem;
+  width: 0.75rem;
+  height: 0.75rem;
   background: var(--qd-muted);
 }}
 .qd-donut-key-0 {{ background: {PRIMARY_RAMP[0]}; }}
@@ -510,38 +519,40 @@ CSS = f""":root {{
 .qd-donut-flag {{
   white-space: nowrap;
   font-family: var(--qd-sans);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--qd-muted);
 }}
 .qd-manual-row {{
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  min-height: 2.1rem;
+  gap: 0.5rem;
+  min-height: 2rem;
 }}
 .qd-manual-row .qd-manual {{ flex: none; white-space: nowrap; }}
 .qd-manual-text {{
   font-family: var(--qd-sans);
-  font-size: 0.85rem;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
   color: var(--qd-muted);
 }}
 .qd-manual {{
   font-family: var(--qd-sans);
-  font-size: 0.72rem;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  line-height: 1rem;
   color: var(--qd-muted);
-  border: 1px solid {MUTED_DIM};
-  padding: 0.1rem 0.45rem;
+  box-shadow: inset 0 0 0 1px {MUTED_DIM};
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.5rem;
 }}
 .qd-card {{
   border-left: 2px solid var(--qd-hairline);
-  padding: 0.15rem 0 0.15rem 0.6rem;
-  margin-bottom: 0.4rem;
+  padding: 0.125rem 0 0.125rem 0.75rem;
+  margin-bottom: 0.5rem;
 }}
 .qd-card-label {{
   font-family: var(--qd-sans);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
   color: var(--qd-muted);
   white-space: nowrap;
 }}
@@ -552,7 +563,7 @@ CSS = f""":root {{
 .qd-card-value {{
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
-  font-size: min(1.35rem, 20cqi);
+  font-size: min(1.25rem, 20cqi);
   font-weight: 500;
   line-height: 1.2;
   color: var(--qd-text);
@@ -560,17 +571,19 @@ CSS = f""":root {{
 .qd-card-sub {{
   font-family: var(--qd-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
 }}
 .qd-card-img {{
   display: block;
   width: 100%;
-  height: 32px;
-  margin: 0.25rem 0 0.1rem;
+  height: 2rem;
+  margin: 0.25rem 0 0.125rem;
 }}
 .qd-card-note {{
   font-family: var(--qd-sans);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
+  line-height: 1.25rem;
   color: var(--qd-muted);
 }}
 .qd-stale .qd-card-value, .qd-stale .qd-card-sub {{
@@ -582,11 +595,11 @@ CSS = f""":root {{
 }}
 .qd-facts {{
   display: grid;
-  grid-template-columns: 5.6rem 1fr;
+  grid-template-columns: 5.5rem 1fr;
   align-items: baseline;
   font-family: var(--qd-sans);
-  font-size: 0.86rem;
-  line-height: 1.7;
+  font-size: 0.875rem;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
 .qd-facts-untitled {{
@@ -599,7 +612,7 @@ CSS = f""":root {{
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 1.1rem;
+  column-gap: 1rem;
 }}
 .qd-facts-label {{
   color: var(--qd-muted);
@@ -608,7 +621,7 @@ CSS = f""":root {{
   font-variant-numeric: tabular-nums;
 }}
 .qd-facts-label + .qd-facts-value {{
-  margin-left: 0.4rem;
+  margin-left: 0.5rem;
 }}
 .qd-facts-asof {{
   white-space: nowrap;
@@ -616,7 +629,7 @@ CSS = f""":root {{
   color: var(--qd-muted);
 }}
 .qd-facts-asof .qd-pill {{
-  margin-left: 0.6rem;
+  margin-left: 0.5rem;
 }}
 .qd-stale .qd-facts-value {{
   color: var(--qd-muted);
@@ -626,22 +639,21 @@ CSS = f""":root {{
   align-items: center;
   gap: 0.5rem;
 }}
-/* 字体、字距都要写明：圆点会放进不同字体的标题里，不写就会继承过来。 */
+/* 字体、字重都要写明：圆点会放进别的字体、加粗的标题里，不写就会继承过来。 */
 .qd-help-dot {{
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: 0.95rem;
-  height: 0.95rem;
-  margin-left: 0.3rem;
+  width: 1rem;
+  height: 1rem;
+  margin-left: 0.25rem;
   border: 1px solid var(--qd-muted);
   border-radius: 50%;
   font-family: var(--qd-sans);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   font-weight: 400;
-  letter-spacing: normal;
   line-height: 1;
   color: var(--qd-muted);
   vertical-align: middle;
@@ -650,8 +662,7 @@ CSS = f""":root {{
 .qd-help-line {{
   font-family: var(--qd-sans);
   font-size: 0.75rem;
-  letter-spacing: 0.04em;
-  line-height: 1.4;
+  line-height: 1.25rem;
   color: var(--qd-muted);
 }}
 .qd-help-dot:hover, .qd-help-dot:focus-visible {{
@@ -662,22 +673,21 @@ CSS = f""":root {{
 .qd-help-tip {{
   display: none;
   position: absolute;
-  top: 1.35rem;
-  left: -0.4rem;
+  top: 1.25rem;
+  left: -0.5rem;
   z-index: 20;
   box-sizing: border-box;
   width: 15rem;
-  padding: 0.5rem 0.65rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid var(--qd-hairline);
-  border-radius: 6px;
+  border-radius: 0.25rem;
   background: var(--qd-surface);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  box-shadow: 0 0.25rem 1rem rgba(0, 0, 0, 0.4);
   color: var(--qd-text);
   font-family: var(--qd-sans);
-  font-size: 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 400;
-  letter-spacing: normal;
-  line-height: 1.5;
+  line-height: 1.25rem;
   text-align: left;
   text-transform: none;
   white-space: normal;
@@ -688,7 +698,7 @@ CSS = f""":root {{
 }}
 .qd-help-end .qd-help-tip {{
   left: auto;
-  right: -0.4rem;
+  right: -0.5rem;
 }}
 /* 不用 :focus：鼠标点一下也会触发，提示框会一直挂着。 */
 .qd-help-dot:hover .qd-help-tip, .qd-help-dot:focus-visible .qd-help-tip {{
@@ -696,16 +706,16 @@ CSS = f""":root {{
 }}
 /* p、ul 要写 font-size: inherit：Streamlit 给它们直接定了 1rem，继承不到提示框的字号。 */
 .qd-help-dot .qd-help-tip p {{
-  margin: 0 0 0.4rem;
+  margin: 0 0 0.5rem;
   font-size: inherit;
 }}
 .qd-help-dot .qd-help-tip ul {{
-  margin: 0 0 0.4rem;
-  padding-left: 1.1rem;
+  margin: 0 0 0.5rem;
+  padding-left: 1rem;
   font-size: inherit;
 }}
 .qd-help-dot .qd-help-tip li {{
-  margin: 0 0 0.2rem;
+  margin: 0 0 0.25rem;
 }}
 .qd-help-dot .qd-help-tip > :last-child {{
   margin-bottom: 0;
@@ -781,7 +791,7 @@ def quote(name: str, code: str, price: str = "", change: str = "", color: str | 
 
 
 def pager(at: int, total: int) -> str:
-    return f'<div class="qd-pager">{at} / {total}</div>'
+    return f'<div class="qd-pager">{at:,} / {total:,}</div>'
 
 
 def metric(label: str, value: str, color: str | None = None, *, subs: tuple[str, ...] = (),

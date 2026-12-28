@@ -224,7 +224,7 @@ def test_stop_button_exists_only_on_the_running_card(tmp_path):
     keys = [b.key for b in at.button]
     assert at.button("stop_market_scan").disabled is False
     assert "stop_backtest" not in keys and "stop_daily_signal" not in keys, keys
-    assert at.button("start_market_scan").disabled is True, "主按钮还在原位，只是禁用"
+    assert at.button("start_market_scan").disabled is True, "「开始」还在原位，只是禁用"
     assert at.button("rerun_market_scan").disabled is True, "运行中不得重跑（互斥）"
 
 
@@ -260,7 +260,7 @@ def test_running_scan_shows_progress_bar_with_real_percent(tmp_path):
     assert len(bars) == 1, f"运行中且有 current/total 时应有且仅有一个进度条，实际 {len(bars)}"
     # 1800/3010 = 59.8%，st.progress 取整是截断，所以是 59。
     assert bars[0].proto.value == 59
-    assert "1800/3010" in bars[0].proto.text
+    assert "1,800/3,010" in bars[0].proto.text
     assert "预计剩余" not in bars[0].proto.text, bars[0].proto.text
     assert any("预计剩余" in c.value for c in at.main.caption), \
         [c.value for c in at.main.caption]
@@ -286,7 +286,7 @@ def test_stopped_midway_scan_shows_where_it_stopped_without_faking_eta(tmp_path)
     bars = at.get("progress")
     assert len(bars) == 1, f"停在 60% 也该看得见停在哪儿，实际进度条 {len(bars)} 个"
     text = " ".join([bars[0].proto.text, *(c.value for c in at.main.caption)])
-    assert "1800/3010" in text and "已用" in text, text
+    assert "1,800/3,010" in text and "已用" in text, text
     assert "预计剩余" not in text, f"任务已停止却还在报 ETA: {text}"
     assert "扫描中" not in text, f"任务已停止却还在说「扫描中」: {text}"
     assert "已停止" in bars[0].proto.text, bars[0].proto.text
@@ -300,7 +300,7 @@ def test_crashed_scan_does_not_extrapolate_eta_either(tmp_path):
     at = _console(tmp_path)
     assert not at.exception, at.exception
     bar_text = at.get("progress")[0].proto.text
-    assert bar_text.startswith("异常退出，1800/3010"), bar_text
+    assert bar_text.startswith("异常退出，1,800/3,010"), bar_text
     everything = " ".join([bar_text, *(c.value for c in at.main.caption)])
     assert "预计剩余" not in everything, f"任务已崩溃却还在报 ETA: {everything}"
 
@@ -676,18 +676,17 @@ def test_the_rerun_hint_is_plain_sight_text_naming_the_parameters(tmp_path):
     assert not at.button("rerun_market_scan").help, "同一句话已经写在按钮上方，悬停里不放第二遍"
 
 
-def test_each_card_has_exactly_one_primary_button_with_its_own_label(tmp_path):
+def test_each_card_starts_with_a_plain_button_and_only_the_update_is_amber(tmp_path):
     at = _console(tmp_path)
     assert not at.exception, at.exception
     guide = _guide()
     for name in CONSOLE_JOBS:
         btn = at.button(f"start_{name}")
         assert btn.label == guide.CONSOLE_START[name], btn.label
-        assert btn.proto.type == "primary", f"{name} 的开始不是主按钮"
+        assert btn.proto.type == "secondary", f"{name} 的「开始」不该是琥珀色"
         assert btn.proto.icon == ":material/play_arrow:", btn.proto.icon
-    primary = [b.key for b in at.button if b.proto.type == "primary"]
-    assert sorted(primary) == sorted(["update_start", *(f"start_{n}" for n in CONSOLE_JOBS)]), \
-        f"主按钮只该是右上角的「更新」和每张卡片的开始: {primary}"
+    amber = [b.key for b in at.button if b.proto.type == "primary"]
+    assert amber == ["update_start"], f"这一页的琥珀色按钮只该有右上角的「更新」: {amber}"
 
 
 def test_only_the_scan_card_offers_a_trial_run(tmp_path):
@@ -695,7 +694,7 @@ def test_only_the_scan_card_offers_a_trial_run(tmp_path):
     trials = [b for b in at.button if b.key.startswith("trial_")]
     assert [b.key for b in trials] == ["trial_market_scan"]
     assert trials[0].label == _guide().CONSOLE_TRIAL_LABEL
-    assert trials[0].proto.type == "secondary", "试跑是次按钮：主按钮只有一个"
+    assert trials[0].proto.type == "secondary"
     assert trials[0].help == _guide().CONSOLE_TRIAL_HELP
 
 
@@ -740,7 +739,7 @@ def test_params_and_rerun_live_in_a_collapsed_options_expander(tmp_path):
     assert widgets <= inside, f"有参数控件露在折叠区外面: {sorted(widgets - inside)}"
     assert {b.key for b in at.button if b.key.startswith("rerun_")} == {f"rerun_{n}" for n in WITH_OPTIONS}
     assert {f"rerun_{n}" for n in WITH_OPTIONS} <= inside, sorted(inside)
-    assert not {f"start_{n}" for n in CONSOLE_JOBS} & inside, "主按钮不该被藏进折叠区"
+    assert not {f"start_{n}" for n in CONSOLE_JOBS} & inside, "「开始」不该被藏进折叠区"
 
 
 def _callouts(at: AppTest) -> list[str]:
@@ -815,7 +814,7 @@ def test_the_start_button_says_what_it_will_run_on_hover(tmp_path, name):
              "daily_signal": ("data_ready",), "backtest": ("backtest_seconds",),
              "market_breadth": ("breadth_first_run",)}[name]
     for key in facts:
-        assert guide.FACTS[key] in tip, f"{name} 主按钮的悬停说明里缺 {key}: {tip}"
+        assert guide.FACTS[key] in tip, f"{name}「开始」的悬停说明里缺 {key}: {tip}"
 
 
 def test_the_limit_box_says_what_blank_means_inside_the_box(tmp_path):
@@ -961,7 +960,7 @@ def test_a_scan_stopped_on_an_earlier_day_is_one_dated_line(tmp_path):
     at = _console(tmp_path)
     assert not at.exception, at.exception
     said = _last_runs(at)
-    assert len(said) == 1 and "已停止，1800/3010" in said[0] and "已用" in said[0], said
+    assert len(said) == 1 and "已停止，1,800/3,010" in said[0] and "已用" in said[0], said
     assert said[0].startswith(f"上次运行：{_started(tmp_path, 'market_scan')}，"), said
     assert "今天" not in said[0], said
     assert said[0].endswith("没有保存结果") and "信号" not in said[0], \

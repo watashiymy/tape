@@ -104,7 +104,7 @@ def parse_market_scan(log_text: str) -> Progress:
     if lines:
         cur, tot, sigs, fails, secs = lines[-1]
         current, total, elapsed = int(cur), int(tot), float(secs)
-        extras = {"信号": f"{sigs} 条", "失败": f"{fails} 只"}
+        extras = {"信号": f"{int(sigs):,} 条", "失败": f"{int(fails):,} 只"}
     phase = "扫描中" if (total is not None or current is not None) else STARTING
     if _FETCH_LISTING.search(log_text) and not _GOT_LISTING.search(log_text):
         phase = "拉取全市场清单（第一次或清单过期时才需要，比扫描本身慢）"

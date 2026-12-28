@@ -93,7 +93,7 @@ def test_direction_colors_are_forwarded_from_the_shared_palette():
 
 
 def test_direction_color_follows_a_share_convention():
-    assert fmt.UP == "#D94A4A"
+    assert fmt.UP == "#DB4D4D"
     assert fmt.DOWN == "#3E9E7A"
     assert fmt.direction_color(0.12) == fmt.UP
     assert fmt.direction_color(-0.12) == fmt.DOWN
@@ -192,7 +192,10 @@ def test_metric_labels_are_chinese_and_ordered_return_first():
 
 @pytest.mark.parametrize("key, value, text", [
     ("n_trades", 243, "243"),
+    ("n_trades", 1243, "1,243"),
     ("total_return", 1.1642, "116.42%"),
+    ("total_return", 12.5, "1,250.00%"),
+    ("profit_factor", 1234.5, "1,234.50"),
     ("win_rate", 0.41975, "41.98%"),
     ("max_drawdown", -0.3512, "-35.12%"),
     ("sharpe", 0.9621, "0.96"),
@@ -375,15 +378,23 @@ def test_signal_column_config_labels_every_column():
     (fmt.trades_column_config, "pnl", "-1,234,567.89"), (fmt.trades_column_config, "return", "+123.45%"),
     (fmt.trades_column_config, "buy_date", "2026-12-24"), (fmt.trades_column_config, "buy_price", "1,234.56"),
     (fmt.trades_column_config, "exit_reason", max(fmt.EXIT_LABELS.values(), key=len)),
+    (fmt.trades_column_config, "shares", "130,000"), (fmt.trades_column_config, "holding_days", "1,234"),
     (fmt.runs_column_config, "股票", "W 组 · 默认池子 10 只"), (fmt.runs_column_config, "跑的时间", "2026-12-24 18:00"),
     (fmt.runs_column_config, "区间", "2016-01 ~ 2026-12"), (fmt.runs_column_config, "策略", "唐奇安通道突破"),
     (fmt.yearly_column_config, "year", "2026（到 12 月 24 日）"),
 ])
 def test_the_longest_text_fits_its_column(config, column, text):
-    # 表格的字是 14 像素：汉字 14，等宽数字 8.4，其余按在浏览器里量到的上限；左边留白 8。
-    others = {" ": 4.7, ".": 4, ",": 4, ":": 4, "·": 7, "~": 9, "+": 9, "-": 9, "%": 13}
-    need = 8 + sum(8.4 if c.isdigit() else others.get(c, 14) for c in text)
+    # 表格的字是 14 像素：汉字 14，数字和数里的标点是等宽体 8.4，其余按在浏览器里量到的上限；左边留白 8。
+    others = {" ": 4.7, "·": 7, "~": 9}
+    need = 8 + sum(8.4 if c.isdigit() or c in "%+,-./:" else others.get(c, 14) for c in text)
     assert config()[column]["width"] >= need, need
+
+
+def test_a_date_column_leaves_the_same_room_on_both_sides():
+    assert fmt.DATE_WIDTH >= 8 + 8.4 * len("2026-12-24") + 8
+    dates = [fmt.scan_column_config()["date"], fmt.signal_column_config()["date"], fmt.skipped_column_config()["date"],
+             fmt.trades_column_config()["buy_date"], fmt.trades_column_config()["sell_date"]]
+    assert {column["width"] for column in dates} == {fmt.DATE_WIDTH}
 
 
 def _trips(*rows) -> pd.DataFrame:
@@ -400,6 +411,8 @@ def test_trades_show_the_name_and_put_the_profit_before_prices_and_shares():
     # 「看图」那一列另算 66：1024 宽时表格只有 563 像素，盈亏要整列看得见
     config = fmt.trades_column_config()
     assert 66 + sum(config[c]["width"] for c in shown.columns[:5]) <= 563
+    # 1440 宽时是 978 像素，所有的列都要看得见，不用横着滚。
+    assert 66 + sum(config[c]["width"] for c in shown.columns) <= 978
 
 
 def test_trades_put_the_newest_buy_first_and_spell_out_the_sell_side():

@@ -8,7 +8,7 @@ TEXT = "#E8E4DC"
 SIDEBAR = "#0E1015"
 
 # 红涨绿跌，与欧美相反。收益、盈亏、K 线都按这个来；回撤是负数，所以是绿。
-UP = "#D94A4A"
+UP = "#DB4D4D"
 DOWN = "#3E9E7A"
 NEUTRAL = "#8C8778"
 

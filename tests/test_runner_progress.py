@@ -57,6 +57,12 @@ def test_market_scan_progress_line_fields():
     assert p.extras["失败"] == "0 只"
 
 
+def test_market_scan_counts_past_a_thousand_get_separators():
+    p = parse_market_scan(SCAN_MID + "[2900/3010] 信号 1204 条，失败 1017 只，耗时 990s\n")
+    assert (p.extras["信号"], p.extras["失败"]) == ("1,204 条", "1,017 只")
+    assert (p.current, p.total) == (2900, 3010)
+
+
 def test_market_scan_eta_hand_computed():
     p = parse_market_scan(SCAN_MID)
     assert p.eta_s == pytest.approx(673 / 1800 * (3010 - 1800))

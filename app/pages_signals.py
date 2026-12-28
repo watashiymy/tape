@@ -44,7 +44,7 @@ COLUMNS = {
     SCAN: ("name", "amount_ratio_20d", "pct_chg", "amount", IN_POOL, "symbol"),
     HISTORY: ("date", "name", "action", "close", "strategy", "symbol"),
 }
-WIDTHS = {"date": 92, "name": 74, "action": 58, "strategy": 116, "close": 72, "symbol": 68,
+WIDTHS = {"date": fmt.DATE_WIDTH, "name": 74, "action": 50, "strategy": 116, "close": 72, "symbol": 68,
           "amount_ratio_20d": 94, "pct_chg": 76, "amount": 78, IN_POOL: 54}
 RESERVE = 80  # 图下面那一排按钮连同上下的空当
 
@@ -118,7 +118,7 @@ def _body(names: dict[str, str]) -> None:
 
 def _switch(counts: dict[str, int]) -> str:
     def label(view: str) -> str:
-        return f"{guide.SIGNALS_VIEWS[view]} {counts[view]}" if view in counts else guide.SIGNALS_VIEWS[view]
+        return f"{guide.SIGNALS_VIEWS[view]} {counts[view]:,}" if view in counts else guide.SIGNALS_VIEWS[view]
 
     first = SCAN if counts.get(SCAN) and not counts.get(TRACK) else TRACK
     return st.segmented_control(guide.SIGNALS_VIEW_LABEL, VIEWS, format_func=label, default=first,

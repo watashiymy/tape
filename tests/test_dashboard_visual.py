@@ -186,10 +186,10 @@ def test_trades_table_carries_the_column_config(tmp_path, monkeypatch):
     assert data.data["symbol"].tolist() == ["000333"], "前导零仍不许被吃掉"
 
 
-def test_report_html_is_embedded_between_metrics_and_trades(tmp_path):
+def test_a_run_without_net_values_embeds_the_page_it_saved(tmp_path):
     _run_dir(tmp_path)
     at = _page(tmp_path)
-    assert len(at.get("iframe")) == 1, "回测报告页应恰好嵌一次 report.html"
+    assert len(at.get("iframe")) == 1, "没有净值表画不了图，应恰好嵌一次 report.html"
 
 
 def test_runs_overview_is_arrow_compatible_when_only_some_runs_have_a_snapshot(tmp_path):
@@ -275,7 +275,7 @@ def test_progress_is_split_into_headline_and_detail(tmp_path):
     bars = at.get("progress")
     assert len(bars) == 1, f"运行中且有 current/total 时应有一个进度条，实际 {len(bars)}"
     text = bars[0].proto.text
-    assert text == "扫描中，1800/3010（60%）", text
+    assert text == "扫描中，1,800/3,010（60%）", text
     details = [c.value for c in at.main.caption]
     assert any("已用" in d and "预计剩余" in d and "信号 58 条" in d for d in details), details
 
@@ -288,7 +288,7 @@ def test_stopped_run_shows_no_eta_in_any_line(tmp_path):
     bars = at.get("progress")
     assert len(bars) == 1, "停在 60% 也该看得见停在哪儿"
     everything = " ".join([bars[0].proto.text, *(c.value for c in at.main.caption)])
-    assert "1800/3010" in everything and "已用" in everything, everything
+    assert "1,800/3,010" in everything and "已用" in everything, everything
     assert "预计剩余" not in everything, f"任务已停止却还在报 ETA: {everything}"
     assert "扫描中" not in everything, f"任务已停止却还说「扫描中」: {everything}"
     assert at.get("status") == [], "已终止的任务不该再转圈"

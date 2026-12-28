@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+import base64
 import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import streamlit as st
 
 import guide
 import theme
 import ui
-from quant.report import fmt
+from quant.report import charts, fmt
 from quant.report.metrics import round_trips
 
 SHOWN_KEY = "bt_shown"
@@ -83,6 +85,7 @@ class Run:
     trips: pd.DataFrame
     equity: pd.Series | None
     hold: pd.Series | None  # 同期等权买入持有的净值，较早的回测没有存
+    lines: dict[str, pd.Series]  # 净值图上的基准线：图例名 → 净值
     skipped: pd.DataFrame | None
 
 
@@ -90,15 +93,36 @@ def load(path: Path) -> Run:
     metrics = json.loads((path / "metrics.json").read_text(encoding="utf-8"))
     period = ui.run_period(path, metrics)
     trades = pd.read_csv(path / "trades.csv", dtype={"symbol": str})
+    equity, curves = _curves(path / "equity.csv"), _curves(path / "benchmarks.csv")
+    lines = (_drawn_lines(path / "report.html") if curves is None else
+             {label: curves[key] for key, label in charts.BENCHMARK_LINES.items() if key in curves})
     return Run(path, metrics, period,
                round_trips(trades, _optional(path / "open_trades.csv"), period[1] if period else ""),
-               _curve(path / "equity.csv", "equity"), _curve(path / "benchmarks.csv", "hold"),
-               _optional(path / "skipped.csv"))
+               None if equity is None else equity["equity"], None if curves is None else curves["hold"],
+               lines, _optional(path / "skipped.csv"))
 
 
 def _optional(path: Path) -> pd.DataFrame | None:
     return pd.read_csv(path, dtype={"symbol": str}) if path.exists() else None
 
 
-def _curve(path: Path, column: str) -> pd.Series | None:
-    return pd.read_csv(path, index_col=0, parse_dates=True)[column] if path.exists() else None
+def _curves(path: Path) -> pd.DataFrame | None:
+    return pd.read_csv(path, index_col=0, parse_dates=True) if path.exists() else None
+
+
+def _drawn_lines(page: Path) -> dict[str, pd.Series]:
+    """较早的回测没有另存基准的净值，只画在当时存下的那张图里，从图的数据里取回来。取不出来就不画基准线。"""
+    try:
+        html = page.read_text(encoding="utf-8")
+        traces, _ = json.JSONDecoder().raw_decode(html, html.index("[", html.rindex("Plotly.newPlot(")))
+        return {t["name"]: pd.Series(_numbers(t["y"]), index=pd.to_datetime(t["x"]))
+                for t in traces if t.get("name") in charts.BENCHMARK_LINES.values()}
+    except (ValueError, KeyError, TypeError, AttributeError, OSError):
+        return {}
+
+
+def _numbers(saved) -> Sequence[float]:
+    # plotly 把数存成一段编码过的字节，较早的版本是普通的列表。
+    if isinstance(saved, dict):
+        return np.frombuffer(base64.b64decode(saved["bdata"]), dtype=np.dtype(saved["dtype"]).newbyteorder("<"))
+    return saved

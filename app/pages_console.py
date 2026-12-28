@@ -188,9 +188,8 @@ def _card_body(job: jobs.Job) -> str | None:
         if name == "market_scan":
             trial = st.button(guide.CONSOLE_TRIAL_LABEL, key=f"trial_{name}",
                               disabled=disabled, help=guide.CONSOLE_TRIAL_HELP)
-        start = st.button(guide.CONSOLE_START[name], key=f"start_{name}", type="primary",
-                          icon=":material/play_arrow:", disabled=disabled,
-                          help=guide.CONSOLE_START_HELP[name])
+        start = st.button(guide.CONSOLE_START[name], key=f"start_{name}", icon=":material/play_arrow:",
+                          disabled=disabled, help=guide.CONSOLE_START_HELP[name])
 
     status_text = ""
     try:

@@ -154,7 +154,7 @@ def test_single_stock_charts_are_saved_only_when_asked_for(tmp_path):
     run_backtest.write_run_outputs(off, {"total_return": 0.1}, result, bars,
                                    benchmarks, snapshot={})
     assert list(off.glob("kline_*.html")) == []
-    assert (off / "report.html").exists(), "净值报告仍要落（面板 iframe 内嵌它）"
+    assert (off / "report.html").exists(), "净值报告仍要落（没有它，面板不认这次回测）"
 
     on = tmp_path / "on"
     views = {"600519": StrategyView("双均线交叉")}

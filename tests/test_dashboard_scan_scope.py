@@ -75,7 +75,7 @@ def _head(at: AppTest) -> str:
 def test_only_a_full_scan_is_shown_as_a_full_scan(tmp_path):
     _only_full(tmp_path)
     at = _open(tmp_path)
-    assert _symbols(at) == list(FULL_ROWS) and "全量 3010 只" in _head(at)
+    assert _symbols(at) == list(FULL_ROWS) and "全量 3,010 只" in _head(at)
 
 
 def test_only_a_trial_run_is_labelled_as_a_trial(tmp_path):
@@ -88,7 +88,7 @@ def test_a_full_scan_wins_when_the_same_day_also_has_a_trial(tmp_path):
     _both(tmp_path)
     at = _open(tmp_path)
     assert _symbols(at) == list(FULL_ROWS), "同一天既有全量又有试跑，面板显示的却是试跑那份"
-    assert "全量 3010 只" in _head(at) and "试跑" not in _head(at)
+    assert "全量 3,010 只" in _head(at) and "试跑" not in _head(at)
 
 
 def test_an_old_product_without_meta_says_unknown_instead_of_guessing(tmp_path):

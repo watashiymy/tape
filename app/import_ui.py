@@ -17,6 +17,7 @@ from quant import market
 from quant.config import Costs
 from quant.journal import importer, schema
 from quant.market import session
+from quant.report import fmt
 
 # 上传框和折叠区的 key 都带着这个数：导入成功加一，两个都成了新的，文件清掉、折叠区合上。
 ROUND_KEY = "journal_import_round"
@@ -148,7 +149,7 @@ def summary(found: importer.Preview) -> str:
     if found.skipped:
         counts = sorted(found.skipped.items(), key=lambda item: -item[1])
         said += guide.JOURNAL_IMPORT_SKIPPED.format(
-            n=sum(found.skipped.values()), what="、".join(f"{what} {n}" for what, n in counts))
+            n=sum(found.skipped.values()), what="、".join(f"{what} {n:,}" for what, n in counts))
     return said
 
 
@@ -157,7 +158,7 @@ def broken_rows(broken: Sequence[tuple[int, str]]) -> list[str]:
     for number, why in broken:
         rows.setdefault(why, []).append(number)
     return brief([guide.JOURNAL_IMPORT_ROW.format(
-        rows="、".join(map(str, numbers[:LISTED])) + (f" 等 {len(numbers)}" if len(numbers) > LISTED else ""),
+        rows="、".join(map(str, numbers[:LISTED])) + (f" 等 {len(numbers):,}" if len(numbers) > LISTED else ""),
         why=why) for why, numbers in rows.items()])
 
 
@@ -189,7 +190,7 @@ def preview_columns(table: pd.DataFrame) -> dict:
                    labels[name], **journal_ui.number_style(table, labels[name], shown))
                for name, shown in (("shares", "localized"), ("price", journal_ui.price_format(table[labels["price"]])),
                                    ("amount", money), ("fee", money), ("tax", money))}
-    return {labels["date"]: st.column_config.TextColumn(labels["date"], width=95), **columns}
+    return {labels["date"]: st.column_config.TextColumn(labels["date"], width=fmt.DATE_WIDTH), **columns}
 
 
 def _price_ranges(cache_dir: str | Path) -> Callable[[str, date], tuple[float, float] | None]:

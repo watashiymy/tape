@@ -11,7 +11,7 @@ from plotly.subplots import make_subplots
 from quant.report import palette
 
 _DARK_LAYOUT = dict(
-    paper_bgcolor=palette.SURFACE,
+    paper_bgcolor=palette.BACKGROUND,
     plot_bgcolor=palette.BACKGROUND,
     font=dict(color=palette.TEXT, family=palette.MONO),
     colorway=list(palette.CHART_SERIES),
@@ -38,6 +38,10 @@ def _log_ticks(low: float, high: float) -> list[float]:
         return [round(n * step, 2) for n in range(math.ceil(low / step), math.floor(high / step) + 1)]
     parts = (1, 1.5, 2, 3, 5, 7) if high < 12 * low else (1, 2, 5)
     return [t for t in (round(p * 10.0 ** e, 3) for e in range(-3, 5) for p in parts) if low <= t <= high]
+
+
+# 净值图上两条基准线的图例名，次序就是画的次序。面板按这两个名字从较早的回测存下的图里认线，改了名就认不出来。
+BENCHMARK_LINES = {"index": "沪深300(价格指数,不含分红)", "hold": "等权买入持有"}
 
 
 def equity_chart(equity: pd.Series, benchmarks: dict[str, pd.Series]) -> go.Figure:
@@ -217,11 +221,14 @@ def breadth_chart(table: pd.DataFrame, span: int | None) -> go.Figure:
                          hovertemplate="%{customdata:,d} 只", yaxis="y2"))
     hi_top = max(highs, default=0) or 1
     lo_top = max(lows, default=0) or 1
+    ticks = {-lo_top: f"{lo_top:,d}", 0: "0", hi_top: f"{hi_top:,d}"}
+    # 下半幅只有一百像素高。一头比另一头小得多时，它的数离 0 只有几个像素，两个数会叠在一起，这时不标 0。
+    if min(hi_top, lo_top) / (hi_top + lo_top) < 0.15:
+        del ticks[0]
     fig.update_layout(
         xaxis=dict(type="category", categoryorder="category ascending", nticks=8, anchor="y2"),
         yaxis=dict(domain=[0.36, 1.0], range=[0, 1], tickformat=".0%", tickvals=[0, 0.25, 0.5, 0.75, 1]),
-        yaxis2=dict(domain=[0.0, 0.30], anchor="x", tickvals=[-lo_top, 0, hi_top],
-                    ticktext=[f"{lo_top:,d}", "0", f"{hi_top:,d}"]),
+        yaxis2=dict(domain=[0.0, 0.30], anchor="x", tickvals=list(ticks), ticktext=list(ticks.values())),
         barmode="relative", hovermode="x unified", hoversubplots="axis", dragmode=False, height=420,
         margin=dict(t=40, b=30, l=50, r=20), legend=dict(orientation="h", y=1.02, yanchor="bottom"))
     return _apply_dark(fig)

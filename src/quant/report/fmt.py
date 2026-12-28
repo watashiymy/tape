@@ -62,13 +62,13 @@ def fmt_pct(x, *, decimals: int = 2) -> str:
 
 def fmt_metric(key: str, value) -> str:
     if isinstance(value, int) and not isinstance(value, bool):
-        return str(value)
+        return f"{value:,}"
     v = _finite(value)
     if v is None:
         return MISSING
     if key in PERCENT_METRICS:
-        return f"{v:.2%}"
-    return f"{v:.2f}"
+        return f"{v:,.2%}"
+    return f"{v:,.2f}"
 
 
 def signed_color(x) -> str | None:
@@ -295,10 +295,14 @@ def with_names(df: pd.DataFrame, names) -> pd.DataFrame:
     return out
 
 
+# 年-月-日十个字都是等宽体，共 84 像素，两边各留 8。窄了表格不报错，只是把日子裁掉。
+DATE_WIDTH = 100
+
+
 # 下面几张表的键要与各脚本写出的 CSV 列名一致：写错的键 Streamlit 不报错，只是不生效。
 def scan_column_config() -> dict:
     return {
-        "date": column_config.TextColumn("日期", width=95),
+        "date": column_config.TextColumn("日期", width=DATE_WIDTH),
         "symbol": column_config.TextColumn("代码", width="small"),
         "name": column_config.TextColumn("名称", width="small"),
         "strategy": column_config.TextColumn("策略", width=262),  # 三个策略并列正好放得下
@@ -310,7 +314,7 @@ def scan_column_config() -> dict:
             "成交额", format="%.2f 亿", alignment="right",
             help="当日成交额。扫描已过滤低流动性标的。"),
         "amount_ratio_20d": column_config.ProgressColumn(
-            "放量倍数", format="%.2fx", min_value=0, max_value=RATIO_BAR_MAX, width=105,
+            "放量倍数", format="%.2fx", min_value=0, max_value=RATIO_BAR_MAX, width=105, color=NEUTRAL,
             help="当日成交额 / 前 20 日均额。判断信号质量最该看的一列："
                  "没有量的突破多半是假突破。"),
     }
@@ -318,7 +322,7 @@ def scan_column_config() -> dict:
 
 def signal_column_config() -> dict:
     return {
-        "date": column_config.TextColumn("日期", width=95),
+        "date": column_config.TextColumn("日期", width=DATE_WIDTH),
         "symbol": column_config.TextColumn("代码", width="small"),
         "name": column_config.TextColumn("名称", width="small"),
         "strategy": column_config.TextColumn("策略", width=112),
@@ -330,7 +334,7 @@ def signal_column_config() -> dict:
 
 def skipped_column_config() -> dict:
     return {
-        "date": column_config.TextColumn("日期", width=95),
+        "date": column_config.TextColumn("日期", width=DATE_WIDTH),
         "symbol": column_config.TextColumn("代码", width="small"),
         "name": column_config.TextColumn("名称", width="small"),
         "reason": column_config.TextColumn(
@@ -398,16 +402,16 @@ def trades_column_config() -> dict:
     return {
         "symbol": column_config.TextColumn("代码", width=62),
         "name": column_config.TextColumn("名称", width=72),
-        "buy_date": column_config.TextColumn("买入日期", width=95),
-        "sell_date": column_config.TextColumn("卖出日期", width=95),
+        "buy_date": column_config.TextColumn("买入日期", width=DATE_WIDTH),
+        "sell_date": column_config.TextColumn("卖出日期", width=DATE_WIDTH),
         # width 不能省：默认列宽装不下带负号的七位数，表格从左边裁字，亏损会少掉开头几位。
-        "pnl": column_config.NumberColumn("盈亏", format="%,.2f", alignment="right", width=110),
-        "return": column_config.NumberColumn("收益率", format="%+.2f%%", alignment="right", width=80),
-        "holding_days": column_config.NumberColumn("持有天数", format="%d", alignment="right", width=74),
-        "exit_reason": column_config.TextColumn("卖出原因", width=90),
+        "pnl": column_config.NumberColumn("盈亏", format="%,.2f", alignment="right", width=120),
+        "return": column_config.NumberColumn("收益率", format="%+.2f%%", alignment="right", width=76),
+        "holding_days": column_config.NumberColumn("持有天数", format="%,d", alignment="right", width=74),
+        "exit_reason": column_config.TextColumn("卖出原因", width=86),
         "buy_price": column_config.NumberColumn("买入价", format="%,.2f", alignment="right", width=76),
         "sell_price": column_config.NumberColumn("卖出价", format="%,.2f", alignment="right", width=76),
-        "shares": column_config.NumberColumn("股数", format="%,d", alignment="right", width=74),
+        "shares": column_config.NumberColumn("股数", format="%,d", alignment="right", width=70),
     }
 
 
@@ -449,10 +453,10 @@ def runs_column_config() -> dict:
                for name, width in (("总收益", 80), ("同期等权持有", 96), ("最大回撤", 80))}
     return {
         "策略": column_config.TextColumn("策略", width=112),
-        "跑的时间": column_config.TextColumn("跑的时间", width=138),
+        "跑的时间": column_config.TextColumn("跑的时间", width=148),
         "股票": column_config.TextColumn("股票", width=162),
-        "区间": column_config.TextColumn("区间", width=146),
+        "区间": column_config.TextColumn("区间", width=152),
         "夏普": column_config.NumberColumn("夏普", format="%.2f", alignment="right", width=60),
-        "交易次数": column_config.NumberColumn("交易次数", format="%d", alignment="right", width=80),
+        "交易次数": column_config.NumberColumn("交易次数", format="%,d", alignment="right", width=80),
         **percent,
     }

@@ -35,12 +35,12 @@ FACTS: dict[str, str] = {
     "v4_ts_base": "87.0%", "v4_ts_gate": "74.1%", "v4_ts_stop": "1.0%",
     "v4_lockout_max": "866 个自然日",
     "v4_ts_base_dd": "-26.6%",
-    "scan_pool": "3010 只", "scan_seconds": "1048 秒", "scan_minutes": "约 18 分钟",
+    "scan_pool": "3,010 只", "scan_seconds": "1,048 秒", "scan_minutes": "约 18 分钟",
     "pool_fetch": "2–4 分钟",
     "scan_signals": "110 条", "scan_cold": "0.5–2 小时",
     "backtest_seconds": "10 秒",
-    "liquidity_floor": "5000 万元",
-    "data_ready": "17:30", "safe_time": "18:30", "limit_max": "10000",
+    "liquidity_floor": "5,000 万元",
+    "data_ready": "17:30", "safe_time": "18:30", "limit_max": "10,000",
     "trial_limit": "300",
     "slippage": "0.1%", "rf_real": "1.5–2%", "csi300_drag": "2–3%",
     "breadth_ready": _BREADTH_READY,
@@ -111,7 +111,7 @@ _WORKFLOW = _f("""1. **第一次用**，先去「任务控制台」的「全市�
 
 | 任务 | 实测 | 备注 |
 |---|--:|---|
-| 全市场扫描（全量、行情已在本地） | {scan_seconds}（**{scan_minutes}**） | {scan_pool}，报出 {scan_signals} 信号。**第一次要慢得多**，按 {scan_cold}准备：本地已有的历史行情不用重拉，但每只票仍要联网补最近几天 |
+| 全市场扫描（全量、行情已在本地） | {scan_seconds}（**{scan_minutes}**） | {scan_pool}，报出 {scan_signals}信号。**第一次要慢得多**，按 {scan_cold}准备：本地已有的历史行情不用重拉，但每只票仍要联网补最近几天 |
 | 回测（两个策略、行情已在本地） | **{backtest_seconds}** | 第一次要联网拉 {universe_n} 只标的约十年日线，会久一些 |
 | 信号跟踪 | 十几秒**量级** | 只补最近几天的行情。今天的没更新就按数据最新的那天算，不失败 |
 | 收盘数据 | 每个交易日 **{breadth_day}** | 隔了几天没更新，就把那几天都补上。第一次要补一年多，{breadth_first_run}，随时可以停、下次接着补 |
@@ -556,7 +556,7 @@ HOME_MINE_UNREADABLE = "这一份结果读不出来"
 HOME_MINE_NO_SIGNALS = "没有新信号"
 HOME_MINE_BUYS, HOME_MINE_SELLS = "买入 {n} 只", "卖出 {n} 只"
 HOME_MINE_AND_MORE = "{names} 等"
-HOME_MINE_FOUND = "报出 {n} 只"
+HOME_MINE_FOUND = "报出 {n:,} 只"
 HOME_LAG_BARS = "落后 {n} 个交易日"
 HOME_LAG_AT_LEAST = "落后至少 {n} 个交易日"
 HOME_LAG_DAYS = "已过去 {n} 天"
@@ -569,7 +569,7 @@ HOME_THERMO_TITLE = "涨停温度计"
 HOME_THERMO_PILL = "不含 ST"
 HOME_COUNT_LABELS = ("上涨", "平盘", "下跌")
 HOME_THERMO_LABELS = {"limit_up": "涨停", "limit_down": "跌停", "zb_rate": "炸板率", "max_lbc": "最高连板"}
-HOME_ZB_COUNT = "炸板 {n} 只"
+HOME_ZB_COUNT = "炸板 {n:,} 只"
 HOME_LBC = "{n} 板"
 HOME_TREND_TITLE = "趋势宽度"
 HOME_TREND_ASOF = "收盘数据截至 {day}"
@@ -579,7 +579,7 @@ HOME_TREND_SHORT = "还差约 {n} 天的收盘数据，点右上角的「更新�
 HOME_TREND_GAP = "数据源缺 {days} 的数据，还需约 {n} 个交易日"
 HOME_ABOVE_MA = "站上 {n} 日线"
 HOME_HIGH_LOW = "52 周新高 / 新低"
-HOME_HL_TOTAL = "共 {n} 只"
+HOME_HL_TOTAL = "共 {n:,} 只"
 HOME_TREND_SPAN_LABEL = "显示最近"
 
 
@@ -699,7 +699,7 @@ SIGNALS_VIEWS = {"track": "信号跟踪", "scan": "全市场扫描", "score": "�
 SIGNALS_FILTER_LABEL = "只看哪个策略报出来的"
 SIGNALS_FILTER_ALL = "全部策略"
 SIGNALS_SHOWN_LABEL = "图上画哪个策略"
-SIGNALS_SCAN_COUNT = "这次报出 {signals} 条信号，同一只股票的合成一行，共 {stocks} 只。"
+SIGNALS_SCAN_COUNT = "这次报出 {signals:,} 条信号，同一只股票的合成一行，共 {stocks:,} 只。"
 SIGNALS_NONE_TRACK = "{day} 信号池里没有新的买入或卖出信号。"
 SIGNALS_NONE_SCAN = "{day} 的扫描没有报出信号。"
 SIGNALS_NONE_HISTORY = "还没有更早的信号。"
@@ -786,12 +786,12 @@ SCORE_LEVEL = "**信号平均和对照差不多。**"
 SCORE_FEW = ("样本还少：只有 {n} 个扫描日（{span}），日子挨得近的信号常常一起涨跌，"
              "还不能说明策略好坏。")
 SCORE_ENOUGH = "来自 {n} 个扫描日（{span}）。"
-SCORE_LEFT_OUT = "没算进来 {n} 条：{reasons}。"
+SCORE_LEFT_OUT = "没算进来 {n:,} 条：{reasons}。"
 SCORE_REASONS = {
-    "pending": "{n} 条还没满 {days} 个交易日",
-    "limit_up": "{n} 条次日开盘接近涨停、买不进",
-    "suspended": "{n} 条要买或要卖的那天没有成交",
-    "missing": "{n} 条缺行情",
+    "pending": "{n:,} 条还没满 {days} 个交易日",
+    "limit_up": "{n:,} 条次日开盘接近涨停、买不进",
+    "suspended": "{n:,} 条要买或要卖的那天没有成交",
+    "missing": "{n:,} 条缺行情",
 }
 SCORE_PRICED_TO = "行情截至 {day}。"
 SCORE_NONE = "还没有可以统计的信号。全市场扫描报出的信号满 {days} 个交易日之后，这里会列出它们后来的涨跌。"
@@ -842,7 +842,7 @@ RUNS_FORM_NOT_LISTED = "{codes} 不在可选的范围里（沪深主板、非 ST
 RUNS_FORM_TOO_MANY = "填了 {n} 只，最多 {limit} 只。"
 RUNS_FORM_NO_CONFIG = "现在的配置读不出来，没法在这里换参数。去「信号池」页看具体原因。"
 
-RUNS_TABLE_TITLE = "共 {n} 次回测"
+RUNS_TABLE_TITLE = "共 {n:,} 次回测"
 RUNS_BENCHMARK_HELP = (
     "拿同一段时间里的两个参照来比：\n\n"
     "- **等权买入持有**：第一天把本金平均买进这几只股票，之后一直不动，分红再投进去。它和策略用的是同一批股票，"
@@ -893,7 +893,7 @@ POOL_ADD_HELP = ("把这只票加进信号池，之后「信号跟踪」每天�
                  "你买的时候策略本来就空仓的，等不到它，要靠记账时填的计划止损价。")
 POOL_NO_LISTING = ("本地还没有可选标的的清单，没法核对 {symbol} 在不在扫描范围里。"
                    "到「信号池」页加载一次，或先跑一次「全市场扫描」。")
-POOL_AS_OF = "清单是 {day} 的，可选 {n} 只"
+POOL_AS_OF = "清单是 {day} 的，可选 {n:,} 只"
 POOL_PICK_HELP = "已经在信号池里的标的不再列出。"
 
 POOL_LOAD = "加载可选标的清单"
@@ -904,7 +904,7 @@ POOL_REFRESH = "更新清单"
 POOL_REFRESH_HELP = _f("联网重拉一份，约 {pool_fetch}。旧清单照样能用，只是搜不到最近才符合条件的票，"
                        "最近变成 ST 的也还在里面。")
 POOL_FETCHING = _f("正在联网拉清单，约 {pool_fetch}…")
-POOL_FETCHED = "清单已更新到 {day}，共 {n} 只"
+POOL_FETCHED = "清单已更新到 {day}，共 {n:,} 只"
 POOL_FETCH_FAILED = "清单没拉到（{why}）。暂时没法搜着加标的，上面表格里的「− 移除」照常可用。"
 POOL_REFRESH_FAILED = "清单没拉到（{why}）。下面仍用旧的那份。"
 
@@ -929,7 +929,7 @@ JOURNAL_FIX_LINK = "去记账"
 JOURNAL_MISSED_LINK = "去补记"
 JOURNAL_LOOK_UP_LINK = "看记录"
 JOURNAL_LOOKED_UP = "下面的历史记录里只列出了 {symbol}，改完点「清除筛选」就都回来了。"
-JOURNAL_SAME_PROBLEM = "{message}（这样的记录有 {n} 笔）"
+JOURNAL_SAME_PROBLEM = "{message}（这样的记录有 {n:,} 笔）"
 JOURNAL_OUTSIDE_POOL = "{names}不在信号池里，收不到卖出信号。加进去之后，也要策略自己先持有、再转为空仓才会报。"
 JOURNAL_OUTSIDE_POOL_HELP = (
     "「信号跟踪」每天只给**信号池里**的股票算买卖信号，它看的是策略，不看你有没有买。"
@@ -1013,11 +1013,11 @@ JOURNAL_RESTORE_HELP = ("每次记一笔、导入、保存修改或删除之前�
 JOURNAL_RESTORE_NONE = "还没有上一版备份：第一次保存之后才会有。"
 JOURNAL_RESTORE_TITLE = "恢复上一版"
 JOURNAL_RESTORE_ASK = "要把记录换回上一版吗？"
-JOURNAL_RESTORE_BACK = "这 {n} 条会回来："
-JOURNAL_RESTORE_GONE = "这 {n} 条会消失："
-JOURNAL_RESTORE_REVERTED = "这 {n} 条会改回原来的内容："
+JOURNAL_RESTORE_BACK = "这 {n:,} 条会回来："
+JOURNAL_RESTORE_GONE = "这 {n:,} 条会消失："
+JOURNAL_RESTORE_REVERTED = "这 {n:,} 条会改回原来的内容："
 JOURNAL_RESTORE_COLUMNS = "{record}，改回{columns}"
-JOURNAL_RESTORE_LOSES = "表里另有 {n} 行改动还没保存，换回之后就没有了。"
+JOURNAL_RESTORE_LOSES = "表里另有 {n:,} 行改动还没保存，换回之后就没有了。"
 JOURNAL_RESTORE_UNDO = "现在这一版会留着，换错了再点一次「恢复上一版」就换回来。"
 JOURNAL_RESTORE_SAME = "上一版和现在的记录一模一样，没有可以换回的。"
 JOURNAL_RESTORE_UNREADABLE = "上一版读不出来，没法换回（{why}）。现在的记录没有受影响。"
@@ -1025,8 +1025,8 @@ JOURNAL_RESTORE_OK = "恢复"
 
 JOURNAL_DELETE_TITLE = "删除记录"
 JOURNAL_DELETE_ASK = "要删除这一条记录吗？"
-JOURNAL_DELETE_ALSO_SAVES = "表里另有 {n} 行改动还没保存，会一起保存。"
-JOURNAL_DELETE_FADING = ("「恢复上一版」现在还能换回下面这 {n} 条。这次删除之后就换不回来了"
+JOURNAL_DELETE_ALSO_SAVES = "表里另有 {n:,} 行改动还没保存，会一起保存。"
+JOURNAL_DELETE_FADING = ("「恢复上一版」现在还能换回下面这 {n:,} 条。这次删除之后就换不回来了"
                          "——还想要的话，先点「取消」，再去恢复。")
 JOURNAL_DELETE_UNDO = "这一条删错了，可以用表格下面的「恢复上一版」换回。"
 JOURNAL_DELETE_CANCEL = "取消"
@@ -1042,9 +1042,9 @@ JOURNAL_EXPORT_HELP: dict[str, str] = {
 
 JOURNAL_CHECK_KEY = "核对"
 JOURNAL_MORE = "更多：佣金与印花税、成交时刻、备注"
-JOURNAL_LOG_TITLE = "历史记录（共 {n} 条）"
+JOURNAL_LOG_TITLE = "历史记录（共 {n:,} 条）"
 JOURNAL_FILTER = "筛选"
-JOURNAL_FILTERED = "筛出 {shown} / {total} 条：{summary}"
+JOURNAL_FILTERED = "筛出 {shown:,} / {total:,} 条：{summary}"
 JOURNAL_FILTER_CLEAR = "清除筛选"
 JOURNAL_FILTER_NONE = "没有符合条件的记录——把筛选条件放宽些，或点「清除筛选」。"
 
@@ -1077,11 +1077,11 @@ JOURNAL_IMPORT_CHOOSE = "选一列"
 JOURNAL_IMPORT_NO_DATE = "文件里没有日期，整份都按这一天记："
 JOURNAL_IMPORT_NO_DATE_HELP = ("「当日成交」里都是同一天的，所以不写日期。"
                                "要是里面不止一天的成交，换成「历史成交」或「交割单」再导一次。")
-JOURNAL_IMPORT_FRESH = "会导入 **{n}** 条"
+JOURNAL_IMPORT_FRESH = "会导入 **{n:,}** 条"
 JOURNAL_IMPORT_NOTHING = "没有要导入的"
-JOURNAL_IMPORT_BOOKED = "{n} 条账本里已经有了"
-JOURNAL_IMPORT_BROKEN = "{n} 条读不懂"
-JOURNAL_IMPORT_SKIPPED = "另外跳过 {n} 条不是成交的：{what}。"
+JOURNAL_IMPORT_BOOKED = "{n:,} 条账本里已经有了"
+JOURNAL_IMPORT_BROKEN = "{n:,} 条读不懂"
+JOURNAL_IMPORT_SKIPPED = "另外跳过 {n:,} 条不是成交的：{what}。"
 JOURNAL_IMPORT_FOUND_HELP = (
     "- **已经有了**：账本里有同一天、同一只、同方向，股数和成交价也一样的，不会再导一遍。"
     "你把几笔合成一笔记过的，那天加起来一样也算。\n"
@@ -1090,16 +1090,16 @@ JOURNAL_IMPORT_FOUND_HELP = (
     "想算进盈亏，就填进那笔分红的「佣金」。")
 JOURNAL_IMPORT_ROW = "第 {rows} 行：{why}"
 JOURNAL_IMPORT_CAREFUL = "导入前先核对一下："
-JOURNAL_IMPORT_MORE = "还有 {n} 条没列出来"
+JOURNAL_IMPORT_MORE = "还有 {n:,} 条没列出来"
 JOURNAL_IMPORT_ESTIMATED = "文件里没有{names}，是按系统的算法估的，和实际扣的会有出入。导入之后可以在表里改。"
 JOURNAL_IMPORT_SOURCE_HELP = (
     "交割单里没写每一笔是照哪个策略做的，这里给整批选一个。"
     "「其他」不会混进「自主决策」和各个策略的成绩里；导入之后还能在下面的表里逐条改。")
-JOURNAL_IMPORT_DO = "导入 {n} 条"
+JOURNAL_IMPORT_DO = "导入 {n:,} 条"
 JOURNAL_IMPORT_FILTER = "刚导入的"
-JOURNAL_IMPORT_DONE = "已导入 {n} 条，下面只列出了它们。导错了就点「恢复上一版」，整批一起撤回。"
+JOURNAL_IMPORT_DONE = "已导入 {n:,} 条，下面只列出了它们。导错了就点「恢复上一版」，整批一起撤回。"
 JOURNAL_IMPORT_ALREADY = "这些记录账本里已经有了，没有重复导入。"
-JOURNAL_IMPORT_UNSAVED = "还没有导入：下面的表里有 {n} 行改动没保存。先点「保存修改」，再点一次导入。"
+JOURNAL_IMPORT_UNSAVED = "还没有导入：下面的表里有 {n:,} 行改动没保存。先点「保存修改」，再点一次导入。"
 
 JOURNAL_PREFILLED = "已按「{source} / {day}」那条信号预填。"
 JOURNAL_PREFILL_DATE = "日期是信号日的下一个交易日。"
