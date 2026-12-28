@@ -140,11 +140,26 @@ CSS = f""":root {{
   white-space: nowrap;
 }}
 .qd-quote {{
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 0.75rem;
   color: var(--qd-text);
+}}
+/* 提示框以整行定位，不以圆点定位：圆点在行的中间，这段说明又是最长的，从圆点往哪边展开都会伸出窗口。 */
+.qd-quote .qd-help-dot {{
+  position: static;
+}}
+.qd-quote .qd-help-tip {{
+  top: 100%;
+  left: 0;
+  width: 32rem;
+  margin-top: 0.25rem;
+}}
+.qd-quote .qd-help-end .qd-help-tip {{
+  left: auto;
+  right: 0;
 }}
 .qd-quote-name {{
   font-family: var(--qd-serif);
@@ -812,11 +827,11 @@ def list_head(text: str, pill_html: str = "", *, help: str = "") -> str:
 
 
 def quote(name: str, code: str, price: str = "", change: str = "", color: str | None = None,
-          pill_html: str = "", *, help: str = "") -> str:
+          pill_html: str = "", *, help: str = "", help_align: str = "start") -> str:
     if color is not None and color not in _INLINE_COLORS:
         raise ValueError(f"内联色值必须来自色板，收到 {color!r}")
     style = f' style="color: {color}"' if color is not None else ""
-    dot = help_dot(help, wide=True) if help else ""
+    dot = help_dot(help, align=help_align) if help else ""
     return (f'<div class="qd-quote"><span class="qd-quote-name">{_esc(name)}</span>'
             f'<span class="qd-quote-code">{_esc(code)}</span>'
             f'<span class="qd-quote-price"{style}>{_esc(price)}</span>'

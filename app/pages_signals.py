@@ -328,7 +328,8 @@ def _chart(view: str, rows: pd.DataFrame, at: int, strategy: str, names: dict[st
         stock, problem = kline_panel.load(symbol), ""
     except RuntimeError as e:
         stock, problem = None, str(e)
-    st.html(kline_panel.quote(stock, names) if stock else theme.quote(names.get(symbol) or symbol, symbol))
+    st.html(kline_panel.quote(stock, names, help_align="end") if stock
+            else theme.quote(names.get(symbol) or symbol, symbol))
     rules = kline_panel.rules()
     reported = [k for k in row["strategies"] if k in rules]
     shown = str(row["strategy"])

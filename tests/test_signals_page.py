@@ -537,3 +537,7 @@ def test_the_explanations_are_behind_the_question_marks(scanned):
     tips = head + _html(at, "qd-list-head")
     for text in ("4 条信号", "共 3 只", "放量倍数", "不代表信号更强", "← →", "点表头"):
         assert text in tips and text not in _said(at), text
+
+
+def test_the_charts_tip_opens_leftwards_because_the_chart_is_in_the_right_column(scanned):
+    assert "qd-help-end" in _html(_open(scanned, PAGE), "qd-quote"), "从表头右边往左展开，否则伸出窗口"

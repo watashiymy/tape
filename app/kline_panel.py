@@ -97,14 +97,14 @@ def draw(stock: Stock, view: kline.StrategyView, *, strategy: str = "", freq: st
                       reserve=reserve, key=key, flip=flip)
 
 
-def quote(stock: Stock, names: dict[str, str]) -> str:
+def quote(stock: Stock, names: dict[str, str], *, help_align: str = "start") -> str:
     close = last_close(stock.raw)
     # 停牌的票，收盘价和涨跌是停牌前那一天的。
     asof = guide.KLINE_ASOF if close.day == close.updated else guide.KLINE_SUSPENDED
     return theme.quote(names.get(stock.symbol) or stock.symbol, stock.symbol,
                        kline.price_text(close.price), fmt.fmt_pct(close.change), fmt.signed_color(close.change),
                        theme.pill(asof.format(day=f"{close.updated:%Y-%m-%d}"), "idle"),
-                       help=guide.KLINE_CHART_HELP)
+                       help=guide.KLINE_CHART_HELP, help_align=help_align)
 
 
 def flipper(at: int, total: int, *, keys: tuple[str, str], tip: Callable[[int], str],

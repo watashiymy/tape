@@ -97,3 +97,25 @@ def test_dots_beside_headings_and_notices_are_not_hidden():
     for html in (theme.section("标题", help="说明"), theme.page_head("页名", help="说明"),
                  theme.notice("一句话", help="说明"), theme.task_head("任务", help="说明")):
         assert "qd-help-dot" in html and 'class="qd-card' not in html and 'class="qd-metric' not in html
+
+
+def test_the_chart_headers_tip_hangs_from_the_row_not_from_the_dot():
+    rules = _rules()
+    assert "position: relative" in rules[".qd-quote"]
+    assert rules[".qd-quote .qd-help-dot"].split() == ["position:", "static;"]
+    tip, end = rules[".qd-quote .qd-help-tip"], rules[".qd-quote .qd-help-end .qd-help-tip"]
+    assert "top: 100%" in tip and "left: 0;" in tip
+    assert "left: auto" in end and "right: 0;" in end
+    head = theme.quote("某股甲", "600000", "10.00", "+1.00%", help="说明")
+    assert "qd-help-dot" in head and "qd-help-end" not in head
+    assert "qd-help-end" in theme.quote("某股甲", "600000", "10.00", "+1.00%", help="说明", help_align="end")
+
+
+# 表头那一行左边是侧栏加页边距，右边到窗口减页边距；“信号”页的表头在右栏，右边也到那里。
+# 所以提示框从行的哪一头展开，都要在这两条线之间放得下。
+def test_the_chart_headers_tip_fits_between_the_sidebar_and_the_window_edge():
+    def px(rule: str, prop: str) -> float:
+        return 16 * float(re.search(rf"(?<!-){prop}: ([\d.]+)rem;", _rules()[rule]).group(1))
+
+    margin, width = px('[data-testid="stMainBlockContainer"]', "padding-left"), px(".qd-quote .qd-help-tip", "width")
+    assert theme.SIDEBAR_WIDTH + margin + width <= 1024 - margin

@@ -346,6 +346,7 @@ def test_how_to_use_the_chart_is_behind_the_question_marks(tmp_path):
     page = " ".join([*(c.value for c in at.main.caption), *(m.value for m in at.main.markdown)])
     for word in ("双击复位", "← →", "◆", "前复权", "平均波幅"):
         assert word in tips and word not in page, word
+    assert "qd-help-end" not in _html(at, "qd-quote"), "表头在页面左边，提示框从它的左边往右展开"
 
 
 def test_other_pages_can_link_here(tmp_path):
