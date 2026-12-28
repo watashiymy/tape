@@ -44,6 +44,9 @@ BRAND_SUB = "A股日线信号"
 PAGE_TITLE = f"{BRAND} · {BRAND_SUB}"
 BRAND_LOGO_SIZE = "large"
 SIDEBAR_WIDTH = 240
+NAV_KEY = "sidebar_nav"
+UPDATE_START_KEY = "update_start"
+UPDATE_STOP_KEY = "update_stop"
 
 # 字体栈自带双引号，所以 font-family 的值用单引号包，否则 SVG 是非法 XML。
 # st.logo 会把整张图等比缩到 32px 高：画布加高，字反而变小。
@@ -115,6 +118,16 @@ CSS = f""":root {{
 /* 主按钮上的字框架写死成白色，压在琥珀色上对比度只有 2.7。框架不给选项，所以破例写它的标识，只改字的颜色。 */
 [data-testid^="stBaseButton-primary"]:enabled {{
   color: {BACKGROUND};
+}}
+/* 页头的按钮框架定成 2.5rem 高，比标题还高。这一版的按钮没有尺寸选项，所以破例按这两个按钮的 key 写，只改高度。 */
+.st-key-{UPDATE_START_KEY} button, .st-key-{UPDATE_STOP_KEY} button {{
+  min-height: 2rem;
+}}
+/* 侧栏菜单框架排成每行 1.75rem、行与行不留空，挤。链接没有尺寸选项，所以破例按菜单容器的 key 写，只改行高和行距。 */
+.st-key-{NAV_KEY} a {{
+  min-height: 2rem;
+  margin-top: 0.25rem;
+  margin-bottom: 0.25rem;
 }}
 .qd-section {{
   font-family: var(--qd-serif);

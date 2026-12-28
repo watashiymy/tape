@@ -688,7 +688,7 @@ def test_the_first_run_callout_only_says_what_to_click():
 
 
 def test_closing_the_browser_is_safe_is_said_once_next_to_the_update_button():
-    for text in (guide.UPDATE_HELP_LATE, guide.UPDATE_HELP_RUNNING):
+    for text in (guide.UPDATE_START_HELP, guide.UPDATE_HELP_RUNNING):
         assert "关掉浏览器" in text and "后台照跑" in text and "电脑要开着" in text, text
     assert not hasattr(guide, "CONSOLE_BACKGROUND_NOTE"), "每个“停止”按钮上再说一遍的那句已经拿掉"
     assert not hasattr(guide, "PIPELINE_MANUAL_NOTE"), "“人工步骤”那行后面的半句解释已经拿掉"

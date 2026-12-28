@@ -186,21 +186,25 @@ def test_dashboard_has_no_hardcoded_hex_colors():
     assert found == [], f"dashboard.py 里有裸写色值: {found}"
 
 
-# 三处例外，都是框架不给选项的：提示条原来的位置正好盖住右上角的“更新”；主按钮上的字写死成白色，
-# 压在琥珀色上看不清；页面两边的留白定成 5rem，窄窗口里内容只剩一半宽。
-# 第一处只许挪位置，第二处只许改字的颜色，第三处只许改左右留白：框架哪天改了名字，最多是回到原样。
+# 五处例外，都是框架不给选项的：提示条原来的位置正好盖住右上角的“更新”；主按钮上的字写死成白色，
+# 压在琥珀色上看不清；页面两边的留白定成 5rem，窄窗口里内容只剩一半宽；页头的按钮比标题还高；
+# 侧栏菜单的行挤在一起。
+# 每一处只许改下面各自那条测试列出来的几项：框架哪天改了名字，最多是回到原样。
 TOAST = ".stToastContainer"
 BUTTON = '[data-testid^="stBaseButton-primary"]:enabled'
 MAIN = '[data-testid="stMainBlockContainer"]'
+HEAD_BUTTONS = f".st-key-{theme.UPDATE_START_KEY} button, .st-key-{theme.UPDATE_STOP_KEY} button"
+NAV_LINK = f".st-key-{theme.NAV_KEY} a"
 
 
 def test_css_only_targets_our_own_qd_classes():
     selectors = [s.strip() for group in SELECTOR.findall(theme.CSS)
                  for s in group.split(",")]
     assert selectors, "CSS 里一条规则都没解析出来（正则或 CSS 排版有问题）"
+    keyed = (*HEAD_BUTTONS.split(", "), NAV_LINK)
     for sel in selectors:
         head = sel.split()[0]
-        assert head in (":root", TOAST, BUTTON, MAIN) or head.startswith(".qd-"), \
+        assert sel in keyed or head in (":root", TOAST, BUTTON, MAIN) or head.startswith(".qd-"), \
             f"选择器 {sel!r} 不是我们自己的 .qd-* 容器"
 
 
@@ -226,6 +230,26 @@ def test_the_page_gutters_are_narrowed_and_nothing_else_about_the_page_changes()
     assert len(rules) == 1 and theme.CSS.count("stMainBlockContainer") == 1, rules
     said = dict(line.strip().rstrip(";").split(": ") for line in rules[0].strip().splitlines())
     assert said == {"padding-left": "2rem", "padding-right": "2rem"}
+
+
+def test_the_two_buttons_in_the_page_head_are_made_shorter_and_nothing_else():
+    rules = [body for head, body in _RULE.findall(theme.CSS) if head.strip() == HEAD_BUTTONS]
+    assert len(rules) == 1 and theme.CSS.count("st-key-") == 3, rules
+    said = dict(line.strip().rstrip(";").split(": ") for line in rules[0].strip().splitlines())
+    assert said == {"min-height": "2rem"}
+
+
+def test_the_rows_of_the_sidebar_menu_get_their_height_and_gap_and_nothing_else():
+    rules = [body for head, body in _RULE.findall(theme.CSS) if head.strip() == NAV_LINK]
+    assert len(rules) == 1, rules
+    said = dict(line.strip().rstrip(";").split(": ") for line in rules[0].strip().splitlines())
+    assert said == {"min-height": "2rem", "margin-top": "0.25rem", "margin-bottom": "0.25rem"}
+
+
+def test_the_pages_use_the_keys_the_stylesheet_finds_them_by():
+    update_ui = (ROOT / "app" / "update_ui.py").read_text(encoding="utf-8")
+    assert "key=theme.UPDATE_START_KEY" in update_ui and "key=theme.UPDATE_STOP_KEY" in update_ui
+    assert "st.container(key=theme.NAV_KEY)" in DASHBOARD.read_text(encoding="utf-8")
 
 
 def test_css_never_mentions_streamlit_internals():

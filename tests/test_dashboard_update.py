@@ -110,29 +110,31 @@ def _title_row(at: AppTest, key: str) -> list[str]:
             for c in row.children.values()]
 
 
-@pytest.mark.parametrize("have, said, button", [
-    (dict(signals=THU, scan=THU, closes=THU), "数据截至 09-17", "更新 · 约 20 分钟"),
-    (dict(signals=WED, scan=THU, closes=FRI), "数据截至 09-16", "更新 · 约 20 分钟"),
-    (dict(signals=FRI, scan=WED, closes=FRI), "扫描截至 09-16", "更新 · 约 20 分钟"),
-    (dict(signals=FRI, scan=FRI, closes=WED), "收盘数据截至 09-16", "更新 · 不到 1 分钟"),
-    (dict(signals=FRI, closes=FRI), "还缺扫描", "更新 · 约 0.5–2 小时"),
+@pytest.mark.parametrize("have, said, time", [
+    (dict(signals=THU, scan=THU, closes=THU), "数据截至 09-17", "约 20 分钟"),
+    (dict(signals=WED, scan=THU, closes=FRI), "数据截至 09-16", "约 20 分钟"),
+    (dict(signals=FRI, scan=WED, closes=FRI), "扫描截至 09-16", "约 20 分钟"),
+    (dict(signals=FRI, scan=FRI, closes=WED), "收盘数据截至 09-16", "不到 1 分钟"),
+    (dict(signals=FRI, closes=FRI), "还缺扫描", "约 0.5–2 小时"),
     (dict(signals=THU), "还缺扫描、收盘数据", None),
     ({}, "还没有数据", None),
 ])
-def test_what_is_behind_is_said_in_one_phrase_with_the_time_on_the_button(root, update_ui, have, said, button):
+def test_what_is_behind_is_said_in_one_phrase_and_how_long_it_takes_when_the_button_is_pointed_at(
+        root, update_ui, have, said, time):
     _results(root, **have)
     look = update_ui.read(root)
     assert f"qd-pill-stale\">{said}<" in look.pill, look.pill
-    assert look.start == button if button else look.start.startswith("更新 · 约 "), look.start
+    assert look.start.startswith(time + "。" if time else "约 "), look.start
+    assert look.start.endswith("。可以换页、关掉浏览器，后台照跑；电脑要开着。"), look.start
     assert not look.busy and not look.stop and look.trouble == ()
-    assert look.tip.count("\n- ") == 2 and look.tip.endswith("\n\n" + app_module("guide").UPDATE_HELP_LATE), look.tip
+    assert look.tip.startswith("- ") and look.tip.count("\n") == 2, "“？”里只有三件各到哪天"
     assert "补到" not in look.tip, "三行里已经写着各到哪天，不用再说一遍要补到哪天"
 
 
 def test_the_first_time_says_it_takes_hours_before_the_click(tmp_path, update_ui, monkeypatch):
     monkeypatch.setattr(market, "now", lambda: EVENING)
     look = update_ui.read(tmp_path)
-    assert look.start == "更新 · 约 2.5–4 小时" and look.tip.count("还没有结果") == 3, look
+    assert look.start.startswith("约 2.5–4 小时。") and look.tip.count("还没有结果") == 3, look
 
 
 def test_up_to_date_offers_nothing_to_click_and_keeps_the_three_days_in_the_dot(root, update_ui):
@@ -156,7 +158,7 @@ def test_a_stock_added_later_brings_the_button_back(root, update_ui):
     _hold(root, "000333", "某某股份", 75.0, 74.0, until=THU)
     os.utime(root / store.TRADES_PATH, (time.time() + 5,) * 2)
     look = update_ui.read(root)
-    assert "qd-pill-stale\">新加的 1 只还没更新<" in look.pill and look.start == "更新 · 不到 1 分钟", look
+    assert "qd-pill-stale\">新加的 1 只还没更新<" in look.pill and look.start.startswith("不到 1 分钟。"), look
     assert "**信号跟踪**：到 09-18，之后加进信号池、记进账本的 1 只还没更新" in look.tip, look.tip
     (root / "output" / "scan" / f"{FRI}.csv").unlink()
     _results(root, scan=THU)
@@ -201,8 +203,8 @@ def test_another_job_on_its_own_does_not_take_the_button_away(root, update_ui):
     _all(root, THU)
     _fake_run(root, "backtest", "running")
     look = update_ui.read(root)
-    assert "回测 运行中" in look.pill and look.start == "更新" and not look.stop, look
-    assert "会等“回测”跑完" in look.tip
+    assert "回测 运行中" in look.pill and look.start == "会等“回测”跑完再开始。" and not look.stop, look
+    assert "会等" not in look.tip and "后台照跑" in look.tip, "排队那句只写在“更新”上"
     _all(root, FRI)
     assert update_ui.read(root).start == "", "都到了，就没有什么要排队的"
 
@@ -240,7 +242,8 @@ def test_every_page_offers_it_in_the_same_place(root):
     for page in PAGE_URL_PATHS:
         goto_page(at, page)
         assert not at.exception, at.exception
-        assert at.button("update_start").label == "更新 · 约 20 分钟", page
+        button = at.button("update_start")
+        assert button.label == "更新" and button.help.startswith("约 20 分钟。"), (page, button.label, button.help)
         assert "数据截至 09-17" in _status(at) and sits_on_the_right(at, "update_start"), page
         assert _title_row(at, "update_start")[:4] == ["qd-head", "empty", "qd-head-status", "update_start"], page
 

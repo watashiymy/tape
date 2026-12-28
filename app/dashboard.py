@@ -83,15 +83,16 @@ journal_ui.jump_if_requested(ENTRY_PAGE)
 chart_link.jump_if_requested(KLINE_PAGE)
 with st.sidebar:
     stock_search.render()
-    for group, pages in PAGES.items():
-        shown = [p for p in pages if p.visibility != "hidden"]
-        if not shown:
-            continue
-        with st.container(gap="xsmall"):
-            if group:
-                st.markdown(f":small[:gray[{group}]]")
-            for page in shown:
-                st.page_link(page, width="stretch")
+    with st.container(key=theme.NAV_KEY):
+        for group, pages in PAGES.items():
+            shown = [p for p in pages if p.visibility != "hidden"]
+            if not shown:
+                continue
+            with st.container(gap="xsmall"):
+                if group:
+                    st.markdown(f":small[:gray[{group}]]")
+                for page in shown:
+                    st.page_link(page, width="stretch")
     st.caption("仅供学习研究，不构成投资建议。")
     if not ui.is_loopback(st.get_option("server.address")):
         st.warning("面板正监听非本机地址：同一网络里的人打开这个地址就能启动任务。"

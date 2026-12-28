@@ -10,7 +10,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from tests.conftest import (PAGE_URL_PATHS, app_module, copy_app, goto_page,
-                            stub_navigation)
+                            path_to_element, stub_navigation)
 
 ROOT = Path(__file__).resolve().parent.parent
 DASHBOARD = ROOT / "app" / "dashboard.py"
@@ -125,6 +125,15 @@ def test_the_sidebar_menu_lists_the_visible_pages_under_their_groups(tmp_path):
     assert links == [(title, icon) for pages in visible.values() for title, icon, _ in pages]
     headings = [re.sub(r"\W|small|gray", "", m.value) for m in at.sidebar.markdown]
     assert headings == [name for name in visible if name]
+
+
+def test_every_menu_row_sits_in_the_container_the_stylesheet_sizes_rows_in(tmp_path):
+    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    links = at.sidebar.get("page_link")
+    assert links
+    for link in links:
+        around = [getattr(node, "key", None) for node in path_to_element(at, link)]
+        assert theme.NAV_KEY in around, f"“{link.proto.label}”不在菜单容器里，行高回到框架原来的"
 
 
 def test_the_journal_group_holds_exactly_the_two_split_pages(tmp_path, monkeypatch):

@@ -92,7 +92,7 @@ _TASKS = _f("""前三个任务的分工是**发现 / 跟踪 / 检验**，缺一�
 
 _WORKFLOW = _f("""1. **第一次用**，先去“任务控制台”的“全市场扫描”那张卡片上点“{trial}”，确认环境正常。
 2. **收盘之后**点右上角的“{update}”。它依次跑信号跟踪、全市场扫描（全量）和收盘数据，已经有结果的跳过；
-   按钮上写着大约要多久，是挂机任务，可以关掉浏览器去做别的。
+   鼠标移到按钮上，写着这次大约要多久；是挂机任务，可以关掉浏览器去做别的。
    当日行情约 **{data_ready}** 之后才更新，实践中 **{safe_time}** 之后最稳；在那之前点，只补到上一个交易日。
    在“任务控制台”单独开始某一件的话，早跑的后果不同：全市场扫描扫过头 25 只就会判出“数据未就绪”退出；
    信号跟踪不失败，自动按数据最新的那天算，并在卡片的“{log}”里说明。
@@ -361,7 +361,6 @@ def page_sections(key: str) -> tuple[Section, ...]:
 
 HELP_CENTER_LABEL = "帮助中心"
 
-UPDATE_START_TIME = "更新 · {time}"
 UPDATE_NAMES = {"daily_signal": "信号", "market_scan": "扫描", "market_breadth": "收盘数据"}
 UPDATE_FRESH = "已是最新 · {day}"
 UPDATE_ASOF = "{name}截至 {day}"
@@ -380,10 +379,10 @@ UPDATE_LINE_ADDED = "，之后加进信号池、记进账本的 {n} 只还没更
 UPDATE_NO_RESULT = "还没有结果"
 UPDATE_NOW = "正在跑"
 UPDATE_ETA = "，还剩{eta}"
-UPDATE_HELP_LATE = "点了“更新”可以换页、关掉浏览器，后台照跑；电脑要开着。"
 UPDATE_HELP_QUEUE = "会等“{job}”跑完再开始。"
 UPDATE_HELP_FRESH = _f("当天的数据 {data_ready} 之后才有，到时这里会出现“更新”。")
 UPDATE_HELP_RUNNING = "可以换页、关掉浏览器，后台照跑；电脑要开着。"
+UPDATE_START_HELP = "{time}。" + UPDATE_HELP_RUNNING
 UPDATE_HELP_UNKNOWN = "任务的运行记录读不出来，不知道现在有没有任务在跑。原因见“任务控制台”。"
 UPDATE_STOP_WAITING = "不等了，这次不更新。正在跑的“{job}”不受影响。"
 UPDATE_STOP_CHAIN = "后面排着的也不跑了，跑完的留着。"

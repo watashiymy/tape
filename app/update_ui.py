@@ -25,7 +25,7 @@ class Look:
     tip: str
     busy: str = ""
     days: tuple[date | None, ...] = ()
-    start: str = ""  # “更新”按钮上的字，空的就不画
+    start: str = ""  # “更新”的悬停说明，空的就不画
     stop: str = ""  # “停止”的悬停说明，空的就不画
     trouble: tuple[str, ...] = ()
     on_card: bool = True  # 控制台的卡片上也写着，那一页就不再说一遍
@@ -63,14 +63,14 @@ def _head(root: Path, page: str, lead: str, was: tuple, console, manual) -> None
             # “停止”在进度的左边，“更新”在日期的右边：点完一个，另一个不会正好冒到光标底下。
             # 不画的那个也占着位置：后面的一挪位，整页重跑时旧的还没撤，会闪出两个“帮助中心”。
             if look.stop:
-                st.button(guide.CONSOLE_STOP, key="update_stop", icon=":material/stop:",
+                st.button(guide.CONSOLE_STOP, key=theme.UPDATE_STOP_KEY, icon=":material/stop:",
                           help=look.stop, on_click=_stop, args=(root,))
             else:
                 st.empty()
             st.html(theme.head_status(look.pill, help=tip), width="content")
             if look.start:
-                st.button(look.start, key="update_start", icon=":material/sync:", type="primary",
-                          on_click=_start, args=(root,))
+                st.button(guide.UPDATE_START, key=theme.UPDATE_START_KEY, icon=":material/sync:",
+                          type="primary", help=look.start, on_click=_start, args=(root,))
             else:
                 st.empty()
             if manual is not None:
@@ -117,16 +117,15 @@ def read(root: Path) -> Look:
                     f"{_lines(at, busy, eta)}\n\n{guide.UPDATE_HELP_RUNNING}", busy, days, stop=stop)
     day = _day(at.day)
     if busy:
-        wait = guide.UPDATE_HELP_QUEUE.format(job=view.job_label(busy)) if at.todo else ""
         return Look(theme.progress_pill(_alone(doing, ratio), ratio),
-                    "\n\n".join(filter(None, (_lines(at, busy, eta), wait, guide.UPDATE_HELP_RUNNING))), busy, days,
-                    start=guide.UPDATE_START if at.todo else "")
+                    f"{_lines(at, busy, eta)}\n\n{guide.UPDATE_HELP_RUNNING}", busy, days,
+                    start=guide.UPDATE_HELP_QUEUE.format(job=view.job_label(busy)) if at.todo else "")
     if not at.todo:
         return Look(theme.pill(guide.UPDATE_FRESH.format(day=day), view.PILL_SUCCESS),
                     f"{_lines(at)}\n\n{guide.UPDATE_HELP_FRESH}", days=days)
     trouble, on_card = _trouble(root, at)
-    return Look(theme.stale_pill(_behind(at)), f"{_lines(at)}\n\n{guide.UPDATE_HELP_LATE}",
-                days=days, start=guide.UPDATE_START_TIME.format(time=steps.update_time(at)),
+    return Look(theme.stale_pill(_behind(at)), _lines(at),
+                days=days, start=guide.UPDATE_START_HELP.format(time=steps.update_time(at)),
                 trouble=trouble, on_card=on_card)
 
 
