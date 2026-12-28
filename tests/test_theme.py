@@ -186,10 +186,12 @@ def test_dashboard_has_no_hardcoded_hex_colors():
     assert found == [], f"dashboard.py 里有裸写色值: {found}"
 
 
-# 两处例外，都是框架不给选项的：提示条原来的位置正好盖住右上角的「更新」；主按钮上的字写死成白色，
-# 压在琥珀色上看不清。前一处只许挪位置，后一处只许改字的颜色：框架哪天改了名字，最多是回到原样。
+# 三处例外，都是框架不给选项的：提示条原来的位置正好盖住右上角的「更新」；主按钮上的字写死成白色，
+# 压在琥珀色上看不清；页面两边的留白定成 5rem，窄窗口里内容只剩一半宽。
+# 第一处只许挪位置，第二处只许改字的颜色，第三处只许改左右留白：框架哪天改了名字，最多是回到原样。
 TOAST = ".stToastContainer"
 BUTTON = '[data-testid^="stBaseButton-primary"]:enabled'
+MAIN = '[data-testid="stMainBlockContainer"]'
 
 
 def test_css_only_targets_our_own_qd_classes():
@@ -198,7 +200,7 @@ def test_css_only_targets_our_own_qd_classes():
     assert selectors, "CSS 里一条规则都没解析出来（正则或 CSS 排版有问题）"
     for sel in selectors:
         head = sel.split()[0]
-        assert head in (":root", TOAST, BUTTON) or head.startswith(".qd-"), \
+        assert head in (":root", TOAST, BUTTON, MAIN) or head.startswith(".qd-"), \
             f"选择器 {sel!r} 不是我们自己的 .qd-* 容器"
 
 
@@ -219,8 +221,15 @@ def test_words_on_a_primary_button_are_dark_and_nothing_else_about_it_changes():
     assert BUTTON.endswith(":enabled")
 
 
+def test_the_page_gutters_are_narrowed_and_nothing_else_about_the_page_changes():
+    rules = [body for head, body in _RULE.findall(theme.CSS) if head.strip() == MAIN]
+    assert len(rules) == 1 and theme.CSS.count("stMainBlockContainer") == 1, rules
+    said = dict(line.strip().rstrip(";").split(": ") for line in rules[0].strip().splitlines())
+    assert said == {"padding-left": "2rem", "padding-right": "2rem"}
+
+
 def test_css_never_mentions_streamlit_internals():
-    ours = theme.CSS.replace(BUTTON, "")
+    ours = theme.CSS.replace(BUTTON, "").replace(MAIN, "")
     for banned in ("st-emotion", "data-testid", "stMarkdown", "emotion-cache"):
         assert banned not in ours, f"CSS 里出现 Streamlit 内部标识 {banned}"
 

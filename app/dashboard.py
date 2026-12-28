@@ -28,7 +28,8 @@ from pages_universe import page_universe  # noqa: E402
 
 ui.bind(ROOT)
 
-st.set_page_config(page_title=theme.PAGE_TITLE, layout="wide")
+st.set_page_config(page_title=theme.PAGE_TITLE, layout="wide",
+                   initial_sidebar_state=theme.SIDEBAR_WIDTH)
 theme.inject()
 st.logo(theme.BRAND_LOGO, size=theme.BRAND_LOGO_SIZE)
 

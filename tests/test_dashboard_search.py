@@ -85,7 +85,7 @@ def test_every_page_has_the_box_above_the_menu(root):
         assert not at.exception, (page, at.exception)
         top = next(iter(at.sidebar.children.values()))
         assert getattr(top, "key", None) == KEY, f"「{page}」页的侧栏最上面不是搜索框：{top}"
-    assert (_box(at).label, _box(at).placeholder) == ("搜股票", "代码、名称或拼音首字母")
+    assert (_box(at).label, _box(at).placeholder) == ("搜股票", "代码/名称/首字母")
     assert _box(at).value is None
 
 

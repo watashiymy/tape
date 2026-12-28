@@ -44,6 +44,7 @@ BRAND = "TAPE"
 BRAND_SUB = "A股日线信号"
 PAGE_TITLE = f"{BRAND} · {BRAND_SUB}"
 BRAND_LOGO_SIZE = "large"
+SIDEBAR_WIDTH = 240
 
 # 字体栈自带双引号，所以 font-family 的值用单引号包，否则 SVG 是非法 XML。
 # st.logo 会把整张图等比缩到 32px 高：画布加高，字反而变小。
@@ -99,6 +100,11 @@ CSS = f""":root {{
   align-items: center;
   gap: 0.25rem;
   white-space: nowrap;
+}}
+/* 页面两边的留白框架定成 5rem，窄窗口里内容只剩一半宽。配置里没有选项，所以破例写它的标识，只改左右两边。框架改了名字的话留白回到 5rem，不报错。 */
+[data-testid="stMainBlockContainer"] {{
+  padding-left: 2rem;
+  padding-right: 2rem;
 }}
 /* 提示条原来在右上角，正好盖住「更新」。框架不给位置选项，所以破例写它的类名。 */
 .stToastContainer {{
@@ -544,6 +550,14 @@ CSS = f""":root {{
   border-radius: 0.25rem;
   padding: 0.125rem 0.5rem;
 }}
+/* 一排卡片：够宽时每张至少占 15%，最多六张一行；容器窄于 56rem 时每张至少占 30%，换成三张一行。
+   中间那一项在 56rem 两侧一正一负、数值极大，clamp 就只会落在两头。不用容器查询：那会让「？」的提示框被后面的内容盖住。 */
+.qd-card-row {{
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(15%, (56rem - 100%) * 999, 30%), 1fr));
+  column-gap: 1rem;
+  row-gap: 0.5rem;
+}}
 .qd-card {{
   border-left: 2px solid var(--qd-hairline);
   padding: 0.125rem 0 0.125rem 0.75rem;
@@ -669,6 +683,13 @@ CSS = f""":root {{
   color: var(--qd-text);
   border-color: var(--qd-text);
   outline: none;
+}}
+/* 数字卡片上的圆点平时看不见，鼠标移到卡片上、或者按 Tab 走到它时才出现。用透明而不是藏起来：藏起来键盘就走不到了。 */
+.qd-card .qd-help-dot, .qd-metric .qd-help-dot {{
+  opacity: 0;
+}}
+.qd-card:hover .qd-help-dot, .qd-metric:hover .qd-help-dot, .qd-card .qd-help-dot:focus-visible, .qd-metric .qd-help-dot:focus-visible {{
+  opacity: 1;
 }}
 .qd-help-tip {{
   display: none;
@@ -1047,6 +1068,10 @@ def stat_card(label: str, value: str, *, sub: str | tuple[str, ...] = "", color:
         parts.append(f'<div class="qd-card-note">{_esc(note)}</div>')
     parts.append("</div>")
     return "".join(parts)
+
+
+def card_row(cards: Sequence[str]) -> str:
+    return f'<div class="qd-card-row">{"".join(cards)}</div>'
 
 
 def status_line(text: str, *, running: bool, extra: str = "") -> str:

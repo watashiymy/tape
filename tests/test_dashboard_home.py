@@ -379,8 +379,13 @@ def test_distribution_block_counts_add_up_to_the_histogram(tmp_path):
     assert "沪深京 A 股，不含 ST 与停牌股" in body
 
 
+def _cards(at) -> list[str]:
+    opening = '<div class="qd-card">'
+    return [opening + part for h in _htmls(at) for part in h.split(opening)[1:]]
+
+
 def _card(at, label: str) -> str:
-    cards = [h for h in _htmls(at) if f'<div class="qd-card-label">{label}<' in h]
+    cards = [c for c in _cards(at) if f'<div class="qd-card-label">{label}<' in c]
     assert len(cards) == 1, (label, cards)
     return cards[0]
 
@@ -731,5 +736,13 @@ def test_index_cards_put_change_and_percent_on_two_lines(tmp_path):
         card = _card(at, name)
         assert card.count('class="qd-card-sub"') == 2, card
         assert " · " not in card, card
+
+
+def test_index_cards_share_one_row_block_in_the_listed_order(tmp_path):
+    at = _home(tmp_path)
+    rows = [h for h in _htmls(at) if h.startswith('<div class="qd-card-row">')]
+    assert len(rows) == 1, rows
+    labels = re.findall(r'<div class="qd-card-label">([^<]*)<', rows[0])
+    assert labels == [name for _, name in market.INDEXES]
 
 

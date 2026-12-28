@@ -133,14 +133,16 @@ def _index_cards(snap: live.LiveSnapshot, status: str) -> None:
     if note := _fallback_note(snap.quotes):
         st.caption(note)
     quotes = snap.quotes.value
-    for col, (code, name) in zip(st.columns(len(market.INDEXES)), market.INDEXES):
+    cards = []
+    for code, name in market.INDEXES:
         q = quotes[code]
         m = snap.minutes.get(code)
         pts = [(i, p) for i, (_, p) in enumerate(m.points)] if m else []
         img = minicharts.sparkline(pts, q.prev_close) if pts else None
         sub = (f"{q.change:+.2f}", f"{q.pct:+.2f}%")
-        col.html(theme.stat_card(name, f"{q.price:.2f}", sub=sub, color=fmt.signed_color(q.change),
-                                 img=img))
+        cards.append(theme.stat_card(name, f"{q.price:.2f}", sub=sub, color=fmt.signed_color(q.change),
+                                     img=img))
+    st.html(theme.card_row(cards))
 
 
 def _turnover(snap: live.LiveSnapshot) -> None:

@@ -684,7 +684,7 @@ TABLE_HINTS: dict[str, str] = {
 TABLE_HELP_LABEL = "读表说明"
 
 SEARCH_LABEL = "搜股票"
-SEARCH_PLACEHOLDER = "代码、名称或拼音首字母"
+SEARCH_PLACEHOLDER = "代码/名称/首字母"
 
 SIGNALS_INTRO = (
     "收盘后算出的买卖信号。左边点一行，右边就是那只股票的 K 线。\n\n"
