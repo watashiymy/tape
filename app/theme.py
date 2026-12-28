@@ -461,7 +461,7 @@ CSS = f""":root {{
   display: block;
   height: 100%;
   min-width: 2px;
-  background: var(--qd-primary);
+  background: var(--qd-muted);
 }}
 .qd-weights-pct {{
   text-align: right;

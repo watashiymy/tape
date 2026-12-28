@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from quant.report import palette
+from quant.report import fmt, palette
 from tests.test_theme import _contrast, _css_rule_pairs, _css_rules, theme
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -51,6 +51,13 @@ def test_the_progress_line_rides_on_the_running_pill_and_brings_no_color_of_its_
 def test_plain_gray_is_too_faint_on_a_gray_pill_and_the_lighter_one_is_still_a_gray():
     assert _contrast(palette.NEUTRAL, palette.MUTED_DIM) < 4.5 <= _contrast(palette.MUTED_ON_DIM, palette.MUTED_DIM)
     assert _contrast(palette.MUTED_ON_DIM, palette.TEXT) >= 2, "再亮就和正文分不开了"
+
+
+def test_weight_bars_are_gray_like_the_volume_bars_in_the_scan_table():
+    fill = _css_rules()[".qd-weights-fill"]
+    assert "background: var(--qd-muted);" in fill, fill
+    assert f"--qd-muted: {palette.NEUTRAL};" in theme.CSS
+    assert fmt.scan_column_config()["amount_ratio_20d"]["type_config"]["color"] == palette.NEUTRAL
 
 
 def test_pages_never_paint_words_red_or_green_or_show_a_green_box():

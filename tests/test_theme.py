@@ -987,7 +987,7 @@ def test_weight_donut_refuses_anything_but_an_svg_data_uri_and_escapes_text():
 def test_the_two_weight_forms_are_laid_out_to_give_way_not_to_clip():
     rules = _css_rules()
     assert "minmax(3rem, 1fr)" in rules[".qd-weights"]
-    assert "var(--qd-hairline)" in rules[".qd-weights-track"] and "var(--qd-primary)" in rules[".qd-weights-fill"]
+    assert "var(--qd-hairline)" in rules[".qd-weights-track"] and "var(--qd-muted)" in rules[".qd-weights-fill"]
     assert "min-width" in rules[".qd-weights-fill"], "占比再小的一只也留一丝，不让它彻底看不见"
     donut = rules[".qd-donut"]
     assert "flex-wrap: wrap" in donut and "justify-content: center" in donut
