@@ -154,7 +154,7 @@ def test_direction_colors_come_from_fmt_not_redefined():
 
 @pytest.mark.parametrize("name", [
     "PRIMARY", "BACKGROUND", "SURFACE", "TEXT", "HAIRLINE",
-    "UP", "DOWN", "UP_DIM", "DOWN_DIM", "PRIMARY_DIM", "MUTED_DIM", "WARN", "WARN_DIM",
+    "UP", "DOWN", "PRIMARY_DIM", "MUTED_DIM", "MUTED_ON_DIM", "WARN", "WARN_DIM",
 ])
 def test_theme_colors_are_forwarded_from_the_shared_palette(name):
     assert getattr(theme, name) is getattr(palette, name)

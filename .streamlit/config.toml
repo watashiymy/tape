@@ -36,7 +36,8 @@ codeBackgroundColor = "#1A1D26"
 codeTextColor = "#E8E4DC"  # 默认是绿字，而绿色在这里表示跌
 dataframeBorderColor = "#2A2E38"
 dataframeHeaderBackgroundColor = "#1A1D26"
-# 提示框和徽标的内置色：红 = 失败 / 涨，绿 = 成功 / 跌，黄 = 警告，st.info 用灰
+# 提示框和徽标的内置色：红 = 报错框 / 涨，绿 = 跌，黄 = 警告，st.info 用灰。
+# 绿不表示成功：页面上不用 st.success，也不用 :red[ ]、:green[ ] 给文字上色。
 redColor = "#DB4D4D"
 greenColor = "#3E9E7A"
 orangeColor = "#C8963E"

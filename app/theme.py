@@ -18,10 +18,9 @@ MUTED = fmt.NEUTRAL
 HAIRLINE = palette.HAIRLINE
 UP = fmt.UP
 DOWN = fmt.DOWN
-UP_DIM = palette.UP_DIM
-DOWN_DIM = palette.DOWN_DIM
 PRIMARY_DIM = palette.PRIMARY_DIM
 MUTED_DIM = palette.MUTED_DIM
+MUTED_ON_DIM = palette.MUTED_ON_DIM
 WARN = palette.WARN
 WARN_DIM = palette.WARN_DIM
 
@@ -30,8 +29,8 @@ PRIMARY_RAMP = palette.PRIMARY_RAMP
 PALETTE = {
     "PRIMARY": PRIMARY, "BACKGROUND": BACKGROUND, "SURFACE": SURFACE, "TEXT": TEXT,
     "MUTED": MUTED, "HAIRLINE": HAIRLINE, "UP": UP, "DOWN": DOWN,
-    "UP_DIM": UP_DIM, "DOWN_DIM": DOWN_DIM, "PRIMARY_DIM": PRIMARY_DIM,
-    "MUTED_DIM": MUTED_DIM, "WARN": WARN, "WARN_DIM": WARN_DIM,
+    "PRIMARY_DIM": PRIMARY_DIM, "MUTED_DIM": MUTED_DIM, "MUTED_ON_DIM": MUTED_ON_DIM,
+    "WARN": WARN, "WARN_DIM": WARN_DIM,
     **{f"PRIMARY_RAMP_{i}": color for i, color in enumerate(PRIMARY_RAMP)},
 }
 
@@ -298,16 +297,17 @@ CSS = f""":root {{
   background-repeat: no-repeat;
   background-size: 0 2px;
 }}
+/* 成功的和空闲的一个样，失败的和数据旧了的一个样：红和绿只留给涨跌和盈亏。 */
 .qd-pill-success {{
-  color: {DOWN};
-  background: {DOWN_DIM};
+  color: {MUTED_ON_DIM};
+  background: {MUTED_DIM};
 }}
 .qd-pill-failed {{
-  color: {UP};
-  background: {UP_DIM};
+  color: {WARN};
+  box-shadow: inset 0 0 0 1px {WARN};
 }}
 .qd-pill-idle {{
-  color: {MUTED};
+  color: {MUTED_ON_DIM};
   background: {MUTED_DIM};
 }}
 .qd-flow {{

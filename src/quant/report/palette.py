@@ -8,6 +8,7 @@ TEXT = "#E8E4DC"
 SIDEBAR = "#0E1015"
 
 # 红涨绿跌，与欧美相反。收益、盈亏、K 线都按这个来；回撤是负数，所以是绿。
+# 任务成没成、数据新不新不用这两个颜色：同一屏里红和绿就有了两个意思。
 UP = "#DB4D4D"
 DOWN = "#3E9E7A"
 NEUTRAL = "#8C8778"
@@ -18,10 +19,11 @@ WARN = "#F5E147"
 WARN_DIM = "#2D2305"
 
 HAIRLINE = "#2A2E38"
-UP_DIM = "#3A1F20"
-DOWN_DIM = "#16302A"
 PRIMARY_DIM = "#3A2E19"
 MUTED_DIM = "#23262E"
+# 压在 MUTED_DIM 上的灰字用这个：NEUTRAL 压上去对比度只有 4.2。同一色相，OKLCH 明度升 0.05，
+# 对比度 5.1，和 NEUTRAL 压在页面底色上一样。
+MUTED_ON_DIM = "#9B9687"
 
 # K 线图上的止损线。不用橙色系：和 PRIMARY 画在一起分不开。
 STOP = "#64A8F0"
