@@ -7,6 +7,7 @@ from streamlit.testing.v1 import AppTest
 from quant.report import fmt
 from tests.conftest import PAGE_URL_PATHS, copy_app, goto_page
 from tests.test_dashboard_backtest_compare import NEW, OLD, _open, _saved, _select
+from tests.test_dashboard_console import _console, _finished_scan
 from tests.test_dashboard_journal import _buy, _journal, _root, _sell
 from tests.test_theme import _css_rule_pairs, _css_rules, theme
 
@@ -83,6 +84,25 @@ def test_only_these_rules_are_set_in_the_serif():
 def test_the_digit_font_stays_out_of_the_serif_stack():
     # 它连 - . / : 也管：加进宋体栈的话，股票名里的连字符（寒武纪-U 这类）会变成一根等宽的粗横线。
     assert "TAPE Digits" not in theme.SERIF
+
+
+def test_a_card_title_is_one_step_smaller_than_the_section_title_above_it():
+    rules = _css_rules()
+    card, section = rules[".qd-task-title"], rules[".qd-section"]
+    assert _rem(card, "font-size") < _rem(section, "font-size"), \
+        "卡片标题是粗体，和节标题一样大的话，反而比它上面的节标题显眼"
+    assert _rem(card, "line-height") < _rem(section, "line-height")
+    assert _rem(card, "font-size") == _rem(rules[".qd-strip-title"], "font-size"), \
+        "同一个任务，在控制台是卡片标题，在别的页是任务条的标题，两处要一样大"
+
+
+def test_no_section_title_is_put_inside_a_card_where_it_would_outrank_the_card_title(tmp_path):
+    _finished_scan(tmp_path)
+    at = _console(tmp_path)
+    assert not at.exception, at.exception
+    assert [b for b in _bodies(at) if 'class="qd-list-head"><span>本次扫描结果' in b], "扫描结果没画出来，下一条断言是空的"
+    assert [text for cls, text in _serif_heads(at) if cls == "qd-section"] == ["每日流水线", "研究工具"], \
+        "卡片标题比节标题小一档，卡片里再放节标题，就比卡片自己的标题还大"
 
 
 def test_run_time_is_the_other_half_of_the_run_label():

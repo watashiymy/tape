@@ -58,8 +58,9 @@ def _result_table(path_str: str, config: dict, color_columns: tuple[str, ...],
 
 
 def _result_scan(path_str: str) -> None:
-    st.html(theme.section("本次扫描结果", ui.scan_scope_pill(ui.resolve(path_str)),
-                          help=guide.TABLE_HINTS["scan"]))
+    # 不用 section：这一行在卡片里，节标题比卡片标题还大一档。
+    st.html(theme.list_head("本次扫描结果", ui.scan_scope_pill(ui.resolve(path_str)),
+                            help=guide.TABLE_HINTS["scan"]))
     _result_table(path_str, fmt.scan_column_config(), ui.SCAN_COLOR_COLUMNS,
                   lambda df: fmt.scan_display(fmt.merge_strategies(df)))
 

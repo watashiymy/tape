@@ -348,11 +348,12 @@ CSS = f""":root {{
   padding-left: 1.25rem;
 }}
 .qd-rail::after {{ content: "↓"; }}
+/* 要比节标题小一档：卡片排在节标题下面，字号一样的话，粗体的卡片标题反而比节标题显眼。 */
 .qd-task-title {{
   font-family: var(--qd-serif);
-  font-size: 1.125rem;
+  font-size: 1rem;
   font-weight: 700;
-  line-height: 1.75rem;
+  line-height: 1.5rem;
   color: var(--qd-text);
 }}
 .qd-task-lead {{

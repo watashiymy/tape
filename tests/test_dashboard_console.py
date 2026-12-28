@@ -907,10 +907,10 @@ def test_the_scan_result_explains_itself_in_the_dot_after_its_title(tmp_path):
     at = _console(tmp_path)
     assert not at.exception, at.exception
     hint = _guide().TABLE_HINTS["scan"]
-    heads = [h for h in _htmls(at) if 'class="qd-section">本次扫描结果' in h]
+    heads = [h for h in _htmls(at) if 'class="qd-list-head"><span>本次扫描结果' in h]
     assert len(heads) == 1, heads
     assert app_module("theme").help_dot(hint) in heads[0]
-    assert heads[0].index("qd-help-dot") < heads[0].index("qd-section-pill")
+    assert heads[0].index("qd-help-dot") < heads[0].index('class="qd-pill')
     assert hint not in [c.value for c in at.main.caption]
 
 
