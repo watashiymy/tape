@@ -821,9 +821,8 @@ def section(title: str, pill_html: str = "", *, note: str = "", help: str = "", 
     return f'<div class="qd-section">{_esc(title)}{aside}{dot}{right}</div>'
 
 
-def list_head(text: str, pill_html: str = "", *, help: str = "") -> str:
-    dot = help_dot(help) if help else ""
-    return f'<div class="qd-list-head"><span>{_esc(text)}{dot}</span>{pill_html}</div>'
+def list_head(text: str, pill_html: str = "") -> str:
+    return f'<div class="qd-list-head"><span>{_esc(text)}</span>{pill_html}</div>'
 
 
 def quote(name: str, code: str, price: str = "", change: str = "", color: str | None = None,

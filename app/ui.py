@@ -67,17 +67,8 @@ SCAN_TABLE_HEIGHT = 600
 NAME_LOOKBACK_FILES = 30
 
 PAGE_INTRO = {
-    "市场概览": guide.HOME_LEAD,
-    "使用说明": guide.guide_page("guide").lead,
-    "读懂回测": guide.guide_page("guide_metrics").lead,
-    "边界与安全": guide.guide_page("guide_limits").lead,
-    "任务控制台": "启动任务、查看进度与结果；同时只跑一个。",
-    "信号": guide.SIGNALS_INTRO,
     "记账": guide.JOURNAL_INTRO,
     "持仓与盈亏": guide.JOURNAL_REPORT_INTRO,
-    "信号池": "增删“信号跟踪”每天盯着的那批标的，看它们在各个策略下现在是持有还是空仓。",
-    "回测报告": "历史检验的结果。表里点一行看那次的报告，勾两行并排比。",
-    "个股K线": guide.KLINE_INTRO,
 }
 
 
@@ -98,7 +89,7 @@ SIGNAL_COLOR_COLUMNS = ("action",)
 
 
 def page_head(page: str, *, help_center: bool = True) -> None:
-    update_ui.head(ROOT, page, PAGE_INTRO[page], console=page_ref("console"),
+    update_ui.head(ROOT, page, PAGE_INTRO.get(page, ""), console=page_ref("console"),
                    manual=page_ref("guide") if help_center else None)
 
 
@@ -317,7 +308,7 @@ def running_row(state: process.RunState, prog, *, stop_key: str) -> str:
         else:
             st.status(head, state="running")
         clicked = st.button(guide.CONSOLE_STOP, key=stop_key, icon=":material/stop:",
-                            help=guide.stop_help(state.script))
+                            help=guide.stop_help(state.script) or None)
     if clicked:
         stop_job(state)
     # 要排在进度行下面：放上面的话，它一冒出来就把停止按钮顶下去。

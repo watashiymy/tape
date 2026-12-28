@@ -54,7 +54,6 @@ class Board:
     """一份清单。rows 是文件里的原始值，只多一列 strategies：报出这一行的全部策略。"""
     rows: pd.DataFrame = field(default_factory=pd.DataFrame)
     day: str = ""
-    help: str = ""
     empty: str = ""
     error: str = ""
 
@@ -108,7 +107,7 @@ def _body(names: dict[str, str]) -> None:
     left, right = st.columns([3, 4])
     with left:
         # 只占左边一小半：点过格子之后，表格的工具条会一直亮在右上角，把靠右的字盖住。
-        st.html(theme.list_head(board.day, _scope(view), help=board.help))
+        st.html(theme.list_head(board.day, _scope(view)))
         at = _list(view, rows)
         with st.container(horizontal=True, horizontal_alignment="center", vertical_alignment="center"):
             _flipper(view, rows, at, names)
@@ -158,8 +157,7 @@ def _track(names: dict[str, str]) -> Board:
         df = _read(latest)
     except (ValueError, OSError) as e:
         return Board(error=guide.SIGNALS_UNREADABLE.format(file=latest.name, error=type(e).__name__))
-    return Board(_signal_rows(df, names), latest.stem, guide.TABLE_HINTS["signal"],
-                 guide.SIGNALS_NONE_TRACK.format(day=latest.stem))
+    return Board(_signal_rows(df, names), latest.stem, guide.SIGNALS_NONE_TRACK.format(day=latest.stem))
 
 
 def _scan() -> Board:
@@ -170,9 +168,8 @@ def _scan() -> Board:
         df = _read(latest)
     except (ValueError, OSError) as e:
         return Board(error=guide.SCAN_UNREADABLE.format(file=latest.name, error=type(e).__name__))
-    day, rows = f"{scan_meta.scan_day(latest)}", fmt.merge_strategies(df)
-    count = guide.SIGNALS_SCAN_COUNT.format(signals=len(df), stocks=len(rows))
-    return Board(rows, day, f"{count}\n\n{guide.TABLE_HINTS['scan']}", guide.SIGNALS_NONE_SCAN.format(day=day))
+    day = f"{scan_meta.scan_day(latest)}"
+    return Board(fmt.merge_strategies(df), day, guide.SIGNALS_NONE_SCAN.format(day=day))
 
 
 def _history(names: dict[str, str]) -> Board:
@@ -181,7 +178,7 @@ def _history(names: dict[str, str]) -> Board:
         st.warning(guide.SIGNALS_SKIPPED.format(file=name, error=error))
     days = sorted(set(df["date"].astype(str)))
     span = f"{days[0]} ～ {days[-1]}" if len(days) > 1 else "".join(days)
-    return Board(_signal_rows(df, names), span, guide.TABLE_HINTS["signal"], guide.SIGNALS_NONE_HISTORY)
+    return Board(_signal_rows(df, names), span, guide.SIGNALS_NONE_HISTORY)
 
 
 @st.cache_data(show_spinner=False, max_entries=4)
@@ -308,7 +305,7 @@ def _table(view: str, rows: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
             st.caption(guide.SIGNALS_NO_POOL.format(error=f"{type(e).__name__}: {e}"))
         else:
             table[IN_POOL] = ["✓" if s in mine else "" for s in table["symbol"]]
-            config[IN_POOL] = st.column_config.TextColumn("在池里", help=guide.SIGNALS_IN_POOL_HELP)
+            config[IN_POOL] = st.column_config.TextColumn("在池里")
     else:
         table, config = fmt.for_display(rows), fmt.signal_column_config()
     shown = [c for c in COLUMNS[view] if c in table.columns]
@@ -350,8 +347,7 @@ def _chart(view: str, rows: pd.DataFrame, at: int, strategy: str, names: dict[st
         rows = rows.assign(strategy=[shown if i == at else k for i, k in enumerate(rows["strategy"])])
         prefills = journal_ui.prefills(rows, names)
         st.button(guide.KLINE_RECORD, key=RECORD_KEY, icon=":material/edit_note:",
-                  help=guide.KLINE_RECORD_HELP, on_click=journal_ui.request_entry, args=(prefills[at],))
-        st.button(guide.SIGNALS_OPEN, key=OPEN_KEY, icon=":material/open_in_full:",
-                  help=guide.SIGNALS_OPEN_HELP, on_click=chart_link.open_chart,
+                  on_click=journal_ui.request_entry, args=(prefills[at],))
+        st.button(guide.SIGNALS_OPEN, key=OPEN_KEY, icon=":material/open_in_full:", on_click=chart_link.open_chart,
                   args=(guide.SIGNALS_VIEWS[view], rows["symbol"].tolist(), at),
                   kwargs={"prefills": prefills, "days": rows["date"].astype(str).tolist()})

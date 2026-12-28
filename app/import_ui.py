@@ -115,7 +115,7 @@ def _last_session(today: date) -> date:
 
 
 def _preview(found: importer.Preview) -> list[dict]:
-    st.html(theme.notice(summary(found), help=guide.JOURNAL_IMPORT_FOUND_HELP, plain=not found.broken))
+    st.html(theme.notice(summary(found), plain=not found.broken))
     if broken := broken_rows(found.broken):
         st.html(theme.record_lines(broken))
     if careful := careful_rows(found.lines):

@@ -166,9 +166,10 @@ def test_navigation_uses_the_native_api_not_a_radio():
     assert radios == [], "侧栏圆点选择器应已删掉"
 
 
-def test_page_intro_covers_every_page(tmp_path, monkeypatch):
+def test_a_page_intro_is_only_written_for_a_page_that_exists(tmp_path, monkeypatch):
     _, pages = _declared_pages(tmp_path, monkeypatch)
-    assert set(app_module("ui").PAGE_INTRO) == {p.title for p in pages}
+    intro = app_module("ui").PAGE_INTRO
+    assert set(intro) == {"记账", "持仓与盈亏"} and set(intro) < {p.title for p in pages}
 
 
 def test_the_sidebar_has_no_radio_widget_left(tmp_path):

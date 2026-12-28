@@ -100,11 +100,11 @@ def test_a_draw_counts_as_a_loss_and_no_trade_is_not_few(tmp_path):
     assert jui.source_win_note({"n_trades": 0, "win_rate": None}) == "胜率 —"
 
 
-def test_the_threshold_is_written_in_both_help_texts(tmp_path):
+def test_the_threshold_is_written_once_in_the_dashboard_dot(tmp_path):
     _page(tmp_path, 0, 0)
     guide = app_module("guide")
     line = f"不满 {analytics.MIN_CLOSED_FOR_RATES} 笔"
-    assert line in guide.TABLE_HINTS["by_source"] and line in guide.JOURNAL_PNL_HINT
+    assert line in guide.JOURNAL_PNL_HINT and line not in guide.TABLE_HINTS["by_source"]
 
 
 def test_the_comparison_chart_keeps_its_own_wording_when_not_told_otherwise():

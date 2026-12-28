@@ -96,10 +96,11 @@ def test_every_page_opens_with_a_page_head(tmp_path, page):
     heads = [h for h in _htmls(at) if 'class="qd-head"' in h]
     assert len(heads) == 1, f"{page} 应有且仅有一个页头，实际 {len(heads)}"
     head = heads[0]
-    assert f'class="qd-title">{page}<span class="qd-help-dot' in head, head
+    assert f'class="qd-title">{page}<' in head, head
     assert "qd-sub" not in head, f"{page} 的页名旁又有常驻的说明小字了: {head}"
-    tip = head.split('class="qd-help-tip">', 1)[1]
-    assert len(tip.split("</span>", 1)[0]) > 10, f"{page} 页名后面的圆点里没有话: {head}"
+    if "qd-help-dot" in head:
+        tip = head.split('class="qd-help-tip">', 1)[1]
+        assert len(tip.split("</span>", 1)[0]) > 10, f"{page} 页名后面的圆点里没有话: {head}"
     assert "**" not in head and "\n" not in head, f"{page} 的页头说明没渲染干净: {head}"
 
 
@@ -529,8 +530,8 @@ def test_the_stop_button_sits_right_of_the_progress_wherever_a_job_runs(tmp_path
     assert sits_on_the_right(at, stop_key), f"{page} 页的“停止”不在右边"
     stop = at.button(stop_key)
     assert stop.label == "停止" and stop.proto.icon == ":material/stop:"
-    guide = app_module("guide")
-    assert stop.proto.help == guide.stop_help(job) and guide.CONSOLE_BACKGROUND_NOTE in stop.proto.help
+    assert stop.proto.help == app_module("guide").stop_help(job)
+    assert bool(stop.proto.help) == (job != "backtest"), "停下来会丢东西、或者能接着跑的，才在按钮上说一句"
 
 
 def _layout_left_column_right_aligned():

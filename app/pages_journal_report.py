@@ -99,7 +99,7 @@ def _dashboard_section(report: pnl.PnlReport, trades, held: list[stops_ui.Holdin
 def _weights_block(rows: list[dict]) -> None:
     forms = guide.JOURNAL_WEIGHTS_FORMS
     with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="center"):
-        st.html(theme.subhead(guide.JOURNAL_WEIGHTS_TITLE, help=guide.JOURNAL_WEIGHTS_HELP))
+        st.html(theme.subhead(guide.JOURNAL_WEIGHTS_TITLE))
         form = st.radio(guide.JOURNAL_WEIGHTS_FORM_LABEL, list(forms), format_func=forms.get,
                         horizontal=True, label_visibility="collapsed", width="content",
                         key=journal_ui.WEIGHTS_FORM_KEY, persist_state="session")

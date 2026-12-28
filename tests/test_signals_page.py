@@ -531,12 +531,14 @@ def test_only_the_stock_on_the_chart_is_read(scanned, monkeypatch):
     assert set(loaded) == {"600036"}, loaded
 
 
-def test_the_explanations_are_behind_the_question_marks(scanned):
+def test_the_page_name_and_the_list_heading_carry_no_question_mark(scanned):
     at = _open(scanned, PAGE)
     [head] = [b for e in at.get("html") if 'class="qd-head"' in (b := e.proto.body)]
     tips = head + _html(at, "qd-list-head")
-    for text in ("4 条信号", "共 3 只", "放量倍数", "不代表信号更强", "← →", "点表头"):
-        assert text in tips and text not in _said(at), text
+    assert "qd-help-dot" not in tips, "清单怎么点、怎么翻，页面自己看得出来"
+    for text in ("不代表信号更强", "← →", "点表头"):
+        assert text not in tips and text not in _said(at), text
+    assert "1 / 3" in _html(at, "qd-pager"), "有几只，写在翻页那一行"
 
 
 def test_the_charts_tip_opens_leftwards_because_the_chart_is_in_the_right_column(scanned):

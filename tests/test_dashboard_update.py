@@ -125,7 +125,8 @@ def test_what_is_behind_is_said_in_one_phrase_with_the_time_on_the_button(root, 
     assert f"qd-pill-stale\">{said}<" in look.pill, look.pill
     assert look.start == button if button else look.start.startswith("更新 · 约 "), look.start
     assert not look.busy and not look.stop and look.trouble == ()
-    assert "点“更新”依次补到 09-18" in look.tip
+    assert look.tip.count("\n- ") == 2 and look.tip.endswith("\n\n" + app_module("guide").UPDATE_HELP_LATE), look.tip
+    assert "补到" not in look.tip, "三行里已经写着各到哪天，不用再说一遍要补到哪天"
 
 
 def test_the_first_time_says_it_takes_hours_before_the_click(tmp_path, update_ui, monkeypatch):

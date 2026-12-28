@@ -69,7 +69,7 @@ def _report(run: backtest_runs.Run, runs: list[Path]) -> None:
                                                         days=tuple(shown["buy_date"]), run=run.path.name)},
                   "本次回测没有任何成交", color_columns=("pnl", "return"))
     if run.skipped is not None:
-        st.html(theme.section("被跳过的订单", help=guide.TABLE_HINTS["skipped"]))
+        st.html(theme.section("被跳过的订单"))
         ui.data_table(fmt.with_names(run.skipped, names), fmt.skipped_column_config(), "无被跳过的订单")
 
 

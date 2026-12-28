@@ -25,7 +25,7 @@ def _param_widgets(job: jobs.Job) -> dict:
         if not spec.on_console:
             continue
         key = f"{job.name}_{spec.name}"
-        tip = guide.PARAM_HELP[(job.name, spec.name)]
+        tip = guide.PARAM_HELP.get((job.name, spec.name))
         if spec.kind == "int":
             values[spec.name] = st.number_input(
                 spec.label, min_value=1, max_value=spec.max_value, value=None,
@@ -59,8 +59,7 @@ def _result_table(path_str: str, config: dict, color_columns: tuple[str, ...],
 
 def _result_scan(path_str: str) -> None:
     # 不用 section：这一行在卡片里，节标题比卡片标题还大一档。
-    st.html(theme.list_head("本次扫描结果", ui.scan_scope_pill(ui.resolve(path_str)),
-                            help=guide.TABLE_HINTS["scan"]))
+    st.html(theme.list_head("本次扫描结果", ui.scan_scope_pill(ui.resolve(path_str))))
     _result_table(path_str, fmt.scan_column_config(), ui.SCAN_COLOR_COLUMNS,
                   lambda df: fmt.scan_display(fmt.merge_strategies(df)))
 
@@ -92,8 +91,7 @@ _RESULT_RENDERERS = {"scan_csv": _result_scan, "signal_csv": _result_signal,
 
 
 def _card_title(job: jobs.Job, pill_html: str = "") -> None:
-    st.html(theme.task_head(job.label, pill_html, help=guide.JOB_HELP[job.name],
-                            help_wide=True))
+    st.html(theme.task_head(job.label, pill_html, help=guide.JOB_HELP[job.name]))
 
 
 def _log_tail(text: str) -> None:
@@ -190,7 +188,7 @@ def _card_body(job: jobs.Job) -> str | None:
             trial = st.button(guide.CONSOLE_TRIAL_LABEL, key=f"trial_{name}",
                               disabled=disabled, help=guide.CONSOLE_TRIAL_HELP)
         start = st.button(guide.CONSOLE_START[name], key=f"start_{name}", icon=":material/play_arrow:",
-                          disabled=disabled, help=guide.CONSOLE_START_HELP[name])
+                          disabled=disabled, help=guide.CONSOLE_START_HELP.get(name))
 
     status_text = ""
     try:
@@ -288,10 +286,8 @@ def _manual_step_strip() -> None:
     text, links = st.columns([3, 2], vertical_alignment="center")
     text.html(theme.manual_row("人工步骤", f"加进信号池：{status.text}"))
     with links.container(horizontal=True, horizontal_alignment="right"):
-        st.page_link(ui.page_ref("signals"), label="去看扫描结果",
-                     icon=":material/notifications:", help="到“信号”页看最近一次扫描的结果")
-        st.page_link(ui.page_ref("universe"), label="去增删信号池",
-                     icon=":material/list:", help=guide.PIPELINE_MANUAL_HELP)
+        st.page_link(ui.page_ref("signals"), label="去看扫描结果", icon=":material/notifications:")
+        st.page_link(ui.page_ref("universe"), label="去增删信号池", icon=":material/list:")
 
 
 def page_console() -> None:

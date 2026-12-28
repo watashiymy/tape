@@ -60,8 +60,7 @@ def page_kline() -> None:
             _flipper(sym, symbols, names)
             kline_panel.pool_button(sym, ADD_KEY)
             st.button(guide.KLINE_RECORD, key=RECORD_KEY, icon=":material/edit_note:",
-                      help=guide.KLINE_RECORD_HELP, on_click=journal_ui.request_entry,
-                      args=(_prefill(sym, names),))
+                      on_click=journal_ui.request_entry, args=(_prefill(sym, names),))
 
     rules = kline_panel.rules()
     _follow(stock, rules)

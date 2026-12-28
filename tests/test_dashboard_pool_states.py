@@ -17,7 +17,7 @@ from quant.data.cache import BarCache
 from quant.data.pipeline import LastClose
 from quant.report import fmt, palette
 from quant.signal.state import State
-from tests.conftest import app_module, click_row_button, copy_app, goto_page, make_bars
+from tests.conftest import click_row_button, copy_app, goto_page, make_bars
 
 ROOT = Path(__file__).resolve().parent.parent
 START = "2016-01-01"
@@ -256,8 +256,9 @@ def test_broken_strategy_settings_leave_the_pool_editable(tmp_path, strategies):
 def test_the_hint_says_it_is_not_your_own_position(tmp_path):
     _config(tmp_path, ("600519",))
     at = _at(tmp_path)
-    assert "不是你自己的持仓" in _heading(at).split('class="qd-help-tip">', 1)[1]
-    assert app_module("guide").POOL_STATE_HELP == _column_config(at)[MA]["help"]
+    tip = _heading(at).split('class="qd-help-tip">', 1)[1]
+    assert "不是你自己的持仓" in tip and "不是叫你现在去买" in tip and "显示 — 的" in tip, tip
+    assert not _column_config(at)[MA].get("help"), "同一句话在小标题的“？”里说一遍就够，不在每一列上重复"
 
 
 @pytest.fixture

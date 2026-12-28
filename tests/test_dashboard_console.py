@@ -794,8 +794,8 @@ def test_the_manual_step_line_only_states_the_fact(tmp_path):
     rows = [h for h in _htmls(at) if 'class="qd-manual-row"' in h]
     assert len(rows) == 1 and "加进信号池" in rows[0], rows
     assert "值不值得" not in rows[0] and "自己判断" not in rows[0], rows[0]
-    link = next(e for e in at.get("page_link") if e.proto.label == "去增删信号池")
-    assert link.proto.help == _guide().PIPELINE_MANUAL_HELP
+    links = [e.proto for e in at.get("page_link") if e.proto.label in ("去看扫描结果", "去增删信号池")]
+    assert len(links) == 2 and not any(pb.help for pb in links), "链接上写着去哪，不用再挂悬停说明"
 
 
 def _in_a_ratio_column(at: AppTest, key: str) -> bool:
@@ -805,14 +805,15 @@ def _in_a_ratio_column(at: AppTest, key: str) -> bool:
 
 
 @pytest.mark.parametrize("name", CONSOLE_JOBS)
-def test_the_start_button_says_what_it_will_run_on_hover(tmp_path, name):
+def test_the_start_button_says_how_long_only_when_it_is_minutes(tmp_path, name):
     at = _console(tmp_path)
     guide = _guide()
     tip = at.button(f"start_{name}").proto.help
-    assert tip == guide.CONSOLE_START_HELP[name] and len(tip) > 20, tip
-    facts = {"market_scan": ("scan_minutes", "scan_cold", "data_ready"),
-             "daily_signal": ("data_ready",), "backtest": ("backtest_seconds",),
-             "market_breadth": ("breadth_first_run",)}[name]
+    facts = {"market_scan": ("scan_minutes", "scan_cold"), "market_breadth": ("breadth_first_run",)}.get(name)
+    if facts is None:
+        assert tip == "", f"{name} 十几秒就跑完，点之前不用先打招呼: {tip}"
+        return
+    assert tip == guide.CONSOLE_START_HELP[name] and len(tip) <= 40, tip
     for key in facts:
         assert guide.FACTS[key] in tip, f"{name}“开始”的悬停说明里缺 {key}: {tip}"
 
@@ -863,8 +864,8 @@ def test_a_card_explains_itself_in_the_help_dot_not_on_its_face(tmp_path, name):
     assert not at.exception, at.exception
     title, *rest = _card_html(at, name)
     assert 'class="qd-task-title"' in title and 'class="qd-help-tip"' in title, title
-    tip = title.split('class="qd-help-tip">', 1)[1]
-    assert "做什么" in tip and "多久" in tip and "什么时候跑" in tip, tip
+    tip = title.split('class="qd-help-tip">', 1)[1].split("</span>", 1)[0]
+    assert tip == f"<p>{_guide().JOB_HELP[name]}</p>" and "<li>" not in tip, "“？”里只有一句这个任务做什么"
     assert len(rest) == 1 and 'class="qd-task-status"' in rest[0], rest
     assert "qd-task-lead" not in "".join(rest), "卡片上又有一句常驻的说明了"
 
@@ -902,16 +903,13 @@ def test_a_result_from_today_is_open_and_still_a_real_table(tmp_path):
     assert len(at.dataframe) == 1
 
 
-def test_the_scan_result_explains_itself_in_the_dot_after_its_title(tmp_path):
+def test_the_scan_result_title_carries_its_scope_and_no_dot(tmp_path):
     _finished_scan(tmp_path)
     at = _console(tmp_path)
     assert not at.exception, at.exception
-    hint = _guide().TABLE_HINTS["scan"]
     heads = [h for h in _htmls(at) if 'class="qd-list-head"><span>本次扫描结果' in h]
     assert len(heads) == 1, heads
-    assert app_module("theme").help_dot(hint) in heads[0]
-    assert heads[0].index("qd-help-dot") < heads[0].index('class="qd-pill')
-    assert hint not in [c.value for c in at.main.caption]
+    assert 'class="qd-pill' in heads[0] and "qd-help-dot" not in heads[0], heads[0]
 
 
 def test_an_older_result_starts_collapsed_but_is_not_thrown_away(tmp_path):
@@ -1013,8 +1011,7 @@ def test_a_stopped_run_without_a_log_draws_no_empty_log_box(tmp_path, finished_d
     assert _expanders(at, guide.CONSOLE_LOG) == [] == _expanders(at, guide.CONSOLE_FULL_LOG)
 
 
-def test_closing_the_browser_is_safe_is_said_on_the_stop_button(tmp_path):
-    note = _guide().CONSOLE_BACKGROUND_NOTE
+def test_the_stop_button_only_says_what_stopping_a_scan_throws_away(tmp_path):
     _fake_run(tmp_path, "market_scan", "running", log="\n".join(SCAN_LOG.splitlines()[:20]))
     at = _console(tmp_path)
     assert not at.exception, at.exception
@@ -1022,8 +1019,8 @@ def test_closing_the_browser_is_safe_is_said_on_the_stop_button(tmp_path):
     assert not [c for c in captions if "关掉浏览器" in c], captions
     assert any("已用" in c for c in captions), captions
     tip = at.button("stop_market_scan").proto.help
-    assert tip.startswith(note), tip
     assert "丢掉这趟已扫出的信号" in tip and tip == _guide().stop_help("market_scan")
+    assert "关掉浏览器" not in tip, "关掉浏览器也照跑，写在右上角那个“？”里，不在每个“停止”上重复"
 
 
 def _document_order(at: AppTest) -> list[str]:

@@ -20,8 +20,7 @@ def _render(page_key: str) -> None:
     ui.page_head(page.title, help_center=False)
     with st.container(horizontal=True, gap="small"):
         for p in guide.GUIDE_PAGES:
-            st.page_link(ui.page_ref(p.key), label=p.title, icon=p.icon, help=p.lead,
-                         disabled=(p.key == page_key))
+            st.page_link(ui.page_ref(p.key), label=p.title, icon=p.icon, disabled=(p.key == page_key))
     for sec in guide.page_sections(page_key):
         st.html(theme.section(sec.title))
         if sec.flow:

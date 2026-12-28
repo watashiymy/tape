@@ -122,8 +122,7 @@ def _entry_section(report: pnl.PnlReport) -> tuple[tuple | None, bool]:
                                 key=journal_ui.KIND_KEY, required=True,
                                 label_visibility="collapsed")
     head = _four_fields()
-    symbol = str(head[0].text_input("代码", key=journal_ui.SYMBOL_KEY, placeholder="600519",
-                                    help=guide.JOURNAL_SYMBOL_HELP) or "").strip()
+    symbol = str(head[0].text_input("代码", key=journal_ui.SYMBOL_KEY, placeholder="600519") or "").strip()
     # 默认值也要跟着空：默认值是今天的话，预填时特意留空的日期下一轮会自己变成今天。
     blank = st.session_state.get(journal_ui.DATE_KEY, today) is None
     day = head[1].date_input("成交日期", value=None if blank else today, max_value=today,
@@ -155,12 +154,9 @@ def _entry_section(report: pnl.PnlReport) -> tuple[tuple | None, bool]:
     with st.expander(guide.JOURNAL_MORE, type="compact", key=BOX_MORE_KEY):
         more = _four_fields()
         fee = more[0].number_input("佣金", min_value=0.0, step=0.01, format="%.2f",
-                                   key=journal_ui.FEE_KEY,
-                                   help="默认按系统的成本模型算（与回测同口径），"
-                                        "改成券商实际值即可。")
+                                   key=journal_ui.FEE_KEY, help=guide.JOURNAL_FEE_HELP)
         tax = more[1].number_input("印花税", min_value=0.0, step=0.01, format="%.2f",
-                                   key=journal_ui.TAX_KEY,
-                                   help="A 股只在卖出时收，按**成交日**的税率算。")
+                                   key=journal_ui.TAX_KEY)
         trade_time = more[2].text_input("成交时刻", key=journal_ui.TIME_KEY,
                                         placeholder="14:35")
         note = more[3].text_input("备注", key=journal_ui.NOTE_KEY)
@@ -233,8 +229,7 @@ def _other_records(costs, names, today: date) -> bool:
                                       format_func=journal_ui.SOURCE_LABELS.get,
                                       index=list(schema.SOURCES).index(
                                           journal_ui.DEFAULT_SOURCE),
-                                      key=journal_ui.OTHER_SOURCE_KEY,
-                                      help=guide.JOURNAL_OTHER_SOURCE_HELP)
+                                      key=journal_ui.OTHER_SOURCE_KEY)
         with action.container(horizontal=True, horizontal_alignment="right"):
             clicked = st.button("记这一条", key=journal_ui.OTHER_SUBMIT_KEY,
                                 icon=":material/add:")
@@ -330,8 +325,7 @@ def _log_actions(filtered, edited) -> bool:
         _exports(filtered)
         if edited is not None:
             clicked = st.button("保存修改", key=journal_ui.SAVE_KEY, icon=":material/save:",
-                                type="primary" if pending else "secondary",
-                                help=guide.JOURNAL_EDIT_HINT)
+                                type="primary" if pending else "secondary")
     # 这句要放在按钮行下面：它改了第一格才冒出来，放在上面会把整行按钮顶下去，
     # 奔着“保存修改”去的点击会落到“恢复上一版”上。
     if pending:

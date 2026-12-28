@@ -58,7 +58,7 @@ def section(ledger: Ledger | None, calendar: Calendar | None) -> None:
         return
     rows = [_holdings_row(ledger, calendar), _signals_row(signals, ledger, calendar),
             _scan_row(scan, calendar)]
-    st.html(theme.section(guide.HOME_MINE_TITLE, help=guide.HOME_MINE_HELP, help_wide=True))
+    st.html(theme.section(guide.HOME_MINE_TITLE))
     if ledger is not None and any(h.quote.day for h in ledger.held):
         _holdings_table(ledger.held, stale=rows[0].stale)
     with st.container(gap="xsmall"):

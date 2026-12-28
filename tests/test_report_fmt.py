@@ -570,12 +570,10 @@ def test_for_display_maps_strategy_keys_and_actions_together():
     assert out["strategy"].tolist() == ["双均线交叉"] and out["action"].tolist() == ["买入"]
 
 
-def test_sharpe_label_and_action_help_speak_chinese():
+def test_sharpe_and_the_action_column_are_labelled_in_chinese():
     assert fmt.METRIC_LABELS["sharpe"] == "夏普比率"
     cfg = fmt.signal_column_config()["action"]
-    help_text = cfg["help"] if isinstance(cfg, dict) else cfg.help
-    assert "买入" in help_text and "卖出" in help_text
-    assert "buy" not in help_text and "sell" not in help_text
+    assert cfg["label"] == "方向" and not cfg.get("help"), "格子里写的就是“买入”“卖出”，表头不用再解释"
 
 
 

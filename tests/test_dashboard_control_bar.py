@@ -194,7 +194,7 @@ def test_an_idle_bar_carries_no_standing_hint_and_no_standing_link(tmp_path):
     assert not any("任务控制台" in c.value for c in at.main.caption), \
         [c.value for c in at.main.caption]
     tip = at.button("bar_start_backtest").proto.help
-    assert tip == _guide().BAR_START_HELP[JOB] and "任务控制台" in tip, tip
+    assert tip == _guide().BAR_START_HELP[JOB] and "默认" in tip, tip
 
 
 def test_control_bar_points_to_the_console_while_something_runs(tmp_path):
@@ -302,8 +302,7 @@ def test_a_running_job_shows_how_far_it_is_and_how_to_stop_it(tmp_path):
     assert status.state == "running" and "双均线交叉" in status.label, status.label
     captions = [c.value for c in at.main.caption]
     assert not any("关掉浏览器" in c or "正在运行" in c for c in captions), captions
-    tip, guide = at.button("bar_stop_backtest").proto.help, _guide()
-    assert tip == guide.stop_help(JOB) and tip.startswith(guide.CONSOLE_BACKGROUND_NOTE)
+    assert at.button("bar_stop_backtest").proto.help == _guide().stop_help(JOB) == "", "停回测不丢东西，不用提示"
 
 
 def test_the_start_button_cannot_slide_under_the_stop_button(tmp_path):

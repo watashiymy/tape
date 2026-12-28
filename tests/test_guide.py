@@ -47,11 +47,49 @@ def _all_text() -> str:
     parts += list(guide.TABLE_HINTS.values())
     parts += list(guide.EMPTY_STATES.values())
     parts += [guide.POOL_LOAD_HINT]
-    parts += [p.lead for p in guide.GUIDE_PAGES]
     parts += [v for name in dir(guide) if name.startswith("HOME_")
               for v in ([getattr(guide, name)] if isinstance(getattr(guide, name), str)
                         else list(getattr(guide, name).values()) if isinstance(getattr(guide, name), dict) else [])]
     return "\n".join(parts)
+
+
+ONE_PARAGRAPH = 90
+WITH_BULLETS = 160
+
+
+def _tips() -> dict[str, str]:
+    out: dict[str, str] = {}
+    for name in dir(guide):
+        if not name.isupper() or name.endswith("_LABEL") or not re.search(r"HELP|HINT|INTRO|NOTES", name):
+            continue
+        value = getattr(guide, name)
+        if isinstance(value, str):
+            out[name] = value
+        elif isinstance(value, dict):
+            out |= {f"{name}[{k}]": v for k, v in value.items() if isinstance(v, str)}
+    return out
+
+
+def test_the_tip_collector_really_finds_the_tips():
+    tips = _tips()
+    assert len(tips) > 50, len(tips)
+    for name in ("KLINE_CHART_HELP", "TABLE_HINTS[journal]", "JOB_HELP[backtest]", "JOURNAL_INTRO",
+                 "CONSOLE_STOP_NOTES[market_scan]", "PARAM_HELP[('daily_signal', 'date')]"):
+        assert name in tips, name
+
+
+@pytest.mark.parametrize("name", sorted(_tips()))
+def test_a_tip_stays_short(name):
+    text = _tips()[name]
+    limit = WITH_BULLETS if text.startswith("- ") or "\n- " in text else ONE_PARAGRAPH
+    assert len(text) <= limit, \
+        f"{name} 有 {len(text)} 个字（上限 {limit}）。提示里只留页面上看不出来、不知道就会读错或做错的"
+
+
+def test_no_tip_teaches_mouse_or_keyboard_moves():
+    for name, text in _tips().items():
+        for move in ("滚轮", "拖动", "双击", "←", "↑", "↓", "键盘"):
+            assert move not in text, f"{name} 在教怎么操作（{move}）：操作要靠页面自己看得出来"
 
 
 def test_facts_is_not_empty():
@@ -391,80 +429,67 @@ def test_every_job_has_its_help_text():
 
 
 @pytest.mark.parametrize("name", sorted(jobs.JOBS))
-def test_job_help_answers_all_four_questions(name):
+def test_job_help_is_one_sentence_about_what_the_job_does(name):
     text = guide.JOB_HELP[name]
-    assert len(text.strip()) > 60, f"{name} 的帮助太短: {text!r}"
-    assert "**结果在哪**" in text, f"{name} 的帮助没说结果在哪看"
+    assert 15 < len(text) <= ONE_PARAGRAPH and "\n" not in text, f"{name}: {text!r}"
+    for heading in ("**做什么**", "**多久**", "**什么时候跑**", "**结果在哪**"):
+        assert heading not in text, f"{name} 的“？”又写回了分条的说明书：{heading}"
     assert "output/" not in text, f"{name} 的帮助不该写产物路径（实现细节）"
-    assert "**多久**" in text, f"{name} 的帮助没说大概多久"
-    assert "**做什么**" in text, f"{name} 的帮助没说这个任务做什么"
 
 
-def test_every_param_of_every_job_has_a_tooltip():
-    expected = {(job.name, p.name) for job in jobs.JOBS.values() for p in job.params if p.on_console}
-    assert set(guide.PARAM_HELP) == expected, \
-        f"PARAM_HELP 与参数 schema 不一致: {set(guide.PARAM_HELP) ^ expected}"
+def _on_console() -> dict[tuple[str, str], str]:
+    return {(job.name, p.name): p.kind for job in jobs.JOBS.values() for p in job.params if p.on_console}
 
 
-@pytest.mark.parametrize("key", sorted(
-    {(job.name, p.name) for job in jobs.JOBS.values() for p in job.params if p.on_console}))
-def test_param_tooltip_says_what_blank_means(key):
-    text = guide.PARAM_HELP[key]
-    assert text.strip(), f"{key} 的 tooltip 是空的"
-    if key[1] != "refresh":
-        assert "留空" in text, f"{key} 的 tooltip 没说留空是什么意思: {text!r}"
+def test_a_param_has_a_tip_only_where_the_widget_cannot_say_it_itself():
+    kinds = _on_console()
+    assert set(guide.PARAM_HELP) <= set(kinds), set(guide.PARAM_HELP) - set(kinds)
+    dates = {key for key, kind in kinds.items() if kind == "date"}
+    assert dates <= set(guide.PARAM_HELP), "日期框里写不下“留空是什么意思”，得靠悬停说明"
+    assert ("market_scan", "limit") not in guide.PARAM_HELP, "“留空 = 全量”写在框里，不用再说一遍"
+    assert guide.CONSOLE_PARAM_PLACEHOLDER[("market_scan", "limit")] == "留空 = 全量"
+    assert ("backtest", "strategy") not in guide.PARAM_HELP, "下拉框自己列着“全部”和每个策略"
 
 
-def test_limit_tooltip_states_the_real_ceiling_and_the_full_pool_size():
-    text = guide.PARAM_HELP[("market_scan", "limit")]
-    assert f"{jobs.LIMIT_MAX:,}" in text, f"没写真实上限 {jobs.LIMIT_MAX}: {text!r}"
-    assert guide.FACTS["scan_pool"] in text, f"没写全量池子有多大: {text!r}"
-
-
-def test_strategy_tooltip_lists_the_registered_strategies_by_display_name():
-    from quant.strategy import strategy_label
-
-    text = guide.PARAM_HELP[("backtest", "strategy")]
-    for key in jobs.JOBS["backtest"].params[0].choices:
-        assert strategy_label(key) in text, f"策略 tooltip 缺 {strategy_label(key)}: {text!r}"
+@pytest.mark.parametrize("key", sorted(k for k, kind in _on_console().items() if kind == "date"))
+def test_a_date_tip_says_what_blank_means(key):
+    assert "留空" in guide.PARAM_HELP[key], guide.PARAM_HELP[key]
 
 
 def test_strategy_copy_uses_display_names_and_never_internal_keys():
     from quant.strategy import REGISTRY, strategy_label
 
     body = guide.section("strategies").body
-    tooltip = guide.PARAM_HELP[("backtest", "strategy")]
     for key in REGISTRY:
-        label = strategy_label(key)
-        assert label in body, f"策略对比一节缺显示名 {label}"
-        assert label in tooltip, f"策略 tooltip 缺显示名 {label}"
+        assert strategy_label(key) in body, f"策略对比一节缺显示名 {strategy_label(key)}"
         assert key not in _all_text(), f"面板文案里出现了内部键 {key}"
 
 
-def test_refresh_tooltip_warns_it_costs_a_full_redownload():
+def test_refresh_tip_says_what_it_costs_and_when_to_use_it():
     text = guide.PARAM_HELP[("backtest", "refresh")]
-    assert "缓存" in text and "重拉" in text, text
+    assert "慢" in text and "怀疑" in text, text
+    assert "重新下载" not in text, "选项的名字已经是“重新下载全部行情”，提示里不用再说一遍"
 
 
-TABLE_KINDS = ("trades", "yearly", "skipped", "scan", "signal", "universe",
-               "journal", "closings", "by_source", "runs")
+TABLE_KINDS = ("trades", "yearly", "universe", "journal", "closings", "by_source", "runs")
 
 
 @pytest.mark.parametrize("kind", TABLE_KINDS)
-def test_every_table_has_a_one_line_column_hint(kind):
+def test_every_table_hint_is_a_short_paragraph(kind):
     hint = guide.TABLE_HINTS[kind]
-    assert 10 < len(hint) < 200, f"{kind} 的表格说明长度不合理: {hint!r}"
+    assert 10 < len(hint) <= ONE_PARAGRAPH and "\n" not in hint, f"{kind}: {hint!r}"
 
 
-def test_table_hints_cover_exactly_the_known_tables():
+def test_table_hints_cover_exactly_the_tables_that_can_be_misread():
     assert set(guide.TABLE_HINTS) == set(TABLE_KINDS)
+    for gone in ("skipped", "scan", "signal"):
+        assert gone not in guide.TABLE_HINTS, f"{gone}：表头和原因列自己说得清，这个“？”已经拿掉"
 
 
-def test_trades_hint_explains_every_sell_reason_and_the_ones_still_held():
+def test_trades_hint_says_what_is_already_deducted_and_the_one_reason_that_needs_a_word():
     hint = guide.TABLE_HINTS["trades"]
-    for label in fmt.EXIT_LABELS.values():
-        assert f"**{label}**" in hint, hint
-    assert fmt.NOT_SOLD in hint and f"显示 {fmt.MISSING} 的" in hint, hint
+    assert "已经扣掉费用" in hint and "没扣卖出的费用" in hint, hint
+    assert f"“{fmt.EXIT_LABELS[fmt.EXIT_TREND]}”" in hint, "说明里引的得是表里真的写着的那个词"
 
 
 EMPTY_KINDS = ("backtest", "signal", "scan")
@@ -489,11 +514,11 @@ def test_empty_states_only_point_the_way_and_leave_the_numbers_to_the_button(kin
 
 def test_the_button_hover_carries_what_the_empty_state_no_longer_says():
     for name, text, facts in (
-            ("回测条", guide.BAR_START_HELP["backtest"], ("backtest_seconds", "universe_n")),
-            ("控制台·信号跟踪", guide.CONSOLE_START_HELP["daily_signal"], ("data_ready",)),
+            ("回测条", guide.BAR_START_HELP["backtest"], ("backtest_seconds",)),
             ("控制台·扫描", guide.CONSOLE_START_HELP["market_scan"], ("scan_pool", "scan_minutes", "scan_cold"))):
         for key in facts:
             assert guide.FACTS[key] in text, f"{name} 按钮的悬停说明里缺 {key}：{text}"
+    assert guide.FACTS["data_ready"] in guide.UPDATE_HELP_FRESH, "当天的数据几点才有，写在右上角那个“？”里"
 
 
 def test_the_scan_empty_state_still_warns_before_a_full_run():
@@ -514,22 +539,17 @@ def test_empty_states_quote_the_button_that_is_really_on_the_page(kind, where):
     assert "“开始”" not in text, f"{kind} 的空态还在引一个不存在的按钮: {text}"
 
 
-def test_bar_help_says_default_settings_and_where_to_change_them():
+def test_bar_help_says_it_runs_every_strategy_on_the_default_settings():
     text = guide.BAR_START_HELP["backtest"]
-    assert "默认" in text and "“任务控制台”" in text, text
+    assert "默认" in text and "全部策略" in text and len(text) <= 30, text
 
 
-def test_journal_table_hint_keeps_the_one_thing_people_get_wrong():
+def test_journal_table_hint_keeps_only_the_one_thing_people_get_wrong():
     hint = guide.TABLE_HINTS["journal"]
-    assert "“保存修改”" in hint, hint
     assert "不会" in hint and "重算" in hint, hint
     assert "记录号" not in hint, "“改动按记录号定位”是实现上的保证，使用者用不上这句话"
-
-
-def test_journal_table_hint_says_where_the_delete_button_is():
-    hint = guide.TABLE_HINTS["journal"]
-    assert "垃圾桶" in hint and "最前面" in hint and "确认" in hint, hint
-    assert "勾" not in hint and "再保存" not in hint, hint
+    for taught in ("保存修改", "垃圾桶", "确认", "勾"):
+        assert taught not in hint, f"按钮和垃圾桶都摆在表上，不用在“？”里教怎么点：{taught}"
 
 
 def test_the_delete_confirmation_copy_is_short_and_plain():
@@ -559,10 +579,8 @@ def test_the_restore_confirmation_copy_is_short_and_plain():
             assert banned not in text, f"确认框里的话是给使用者看的，不该有“{banned}”: {text}"
 
 
-def test_the_save_button_no_longer_claims_to_delete():
-    text = guide.JOURNAL_EDIT_HINT
-    assert "删除" not in text and "勾" not in text, text
-    assert "不会" in text and "重算" in text and "什么都没改时不会写入" in text, text
+def test_the_save_button_explains_nothing_on_hover():
+    assert not hasattr(guide, "JOURNAL_EDIT_HINT"), "“保存修改”不用解释；金额不重算那句在表头的“？”里"
 
 
 def test_journal_export_help_covers_both_buttons_and_says_what_gets_exported():
@@ -571,10 +589,11 @@ def test_journal_export_help_covers_both_buttons_and_says_what_gets_exported():
         assert "筛选" in text, f"没说导出的是筛选后的行: {text}"
 
 
-def test_the_way_to_undo_is_explained_on_the_restore_button_itself():
+def test_the_restore_button_says_which_version_it_brings_back():
     text = guide.JOURNAL_RESTORE_HELP
-    assert "上一版" in text and "只留一版" in text and "再点一次" in text, text
-    assert "记一笔" in text and "保存修改" in text and "删除" in text, text
+    assert "只留一版" in text and len(text) <= 40, text
+    assert "记一笔" in text and "导入" in text and "保存修改" in text and "删除" in text, text
+    assert "再点一次" not in text, "换回来怎么办，确认框里已经说了"
     assert ".bak" not in text, text
     for gone in ("JOURNAL_BACKUP_NOTE", "JOURNAL_BACKUP_NOTE_EMPTY"):
         assert not hasattr(guide, gone), f"{gone}：表格下面那行常驻的灰字已经拿掉"
@@ -605,11 +624,10 @@ def test_the_console_cards_keep_no_always_on_explanation():
     assert not hasattr(guide, "CONSOLE_LEAD")
 
 
-def test_the_help_dot_carries_what_the_card_face_no_longer_says():
-    assert guide.FACTS["scan_minutes"] in guide.JOB_HELP["market_scan"]
-    assert guide.FACTS["data_ready"] in guide.JOB_HELP["market_scan"]
-    assert guide.FACTS["data_ready"] in guide.JOB_HELP["daily_signal"]
-    assert guide.FACTS["backtest_seconds"] in guide.JOB_HELP["backtest"]
+def test_how_long_a_job_takes_is_said_on_its_button_not_in_the_help_dot():
+    for name in jobs.JOBS:
+        assert "分钟" not in guide.JOB_HELP[name] and "秒" not in guide.JOB_HELP[name], name
+    assert guide.FACTS["scan_minutes"] in guide.CONSOLE_START_HELP["market_scan"]
     assert "不产生今天的信号" in guide.JOB_HELP["backtest"], \
         "回测不在每日那条链上——这句是它单独成区的全部理由"
 
@@ -627,10 +645,7 @@ def test_copy_that_tells_you_what_to_click_quotes_the_real_button_labels():
     assert f"右上角的“{guide.UPDATE_START}”" in guide.section("tasks").body
     assert f"“{guide.CONSOLE_TRIAL_LABEL}”" in workflow
     assert f"“{guide.CONSOLE_TRIAL_LABEL}”" in guide.EMPTY_STATES["scan"]
-    assert f"“{guide.CONSOLE_TRIAL_LABEL}”" in guide.PARAM_HELP[("market_scan", "limit")]
-    for name in WITH_RESULTS:
-        assert f"“{guide.CONSOLE_RESULT}”" in guide.JOB_HELP[name], \
-            f"{name} 的说明没指到卡片里那个结果折叠区"
+    assert f"“{guide.CONSOLE_RESULT}”" in workflow, "卡片里那个结果折叠区，说明书里得叫对名字"
 
 
 def test_the_manual_lists_every_job_and_how_long_it_takes():
@@ -661,36 +676,35 @@ def test_no_copy_still_quotes_a_button_called_just_start():
     assert "“开始”" not in README + REFERENCE, "文档里还在引一个叫“开始”的按钮"
 
 
-def test_scan_help_admits_the_first_run_takes_much_longer():
-    for text in (guide.JOB_HELP["market_scan"], guide.CONSOLE_START_HELP["market_scan"]):
-        assert "第一次" in text and guide.FACTS["scan_cold"] in text, text
+def test_scan_button_admits_the_first_run_takes_much_longer():
+    text = guide.CONSOLE_START_HELP["market_scan"]
+    assert "第一次" in text and guide.FACTS["scan_cold"] in text, text
 
 
 def test_the_first_run_callout_only_says_what_to_click():
     text = guide.CONSOLE_FIRST_RUN
     assert f"“{guide.CONSOLE_TRIAL_LABEL}”" in text and len(text) < 40, text
-    assert "比全量快" not in text and "比全量快" in guide.CONSOLE_TRIAL_HELP
+    assert "比全量快" not in text and "比全量快" not in guide.CONSOLE_TRIAL_HELP, "按钮上写着只数，快不快不用说"
 
 
-def test_closing_the_browser_is_safe_is_said_on_the_stop_button():
-    assert "关掉浏览器" in guide.CONSOLE_BACKGROUND_NOTE and "不会中断" in guide.CONSOLE_BACKGROUND_NOTE
+def test_closing_the_browser_is_safe_is_said_once_next_to_the_update_button():
+    for text in (guide.UPDATE_HELP_LATE, guide.UPDATE_HELP_RUNNING):
+        assert "关掉浏览器" in text and "后台照跑" in text and "电脑要开着" in text, text
+    assert not hasattr(guide, "CONSOLE_BACKGROUND_NOTE"), "每个“停止”按钮上再说一遍的那句已经拿掉"
     assert not hasattr(guide, "PIPELINE_MANUAL_NOTE"), "“人工步骤”那行后面的半句解释已经拿掉"
 
 
-def test_the_stop_button_says_what_stopping_this_job_costs():
-    for job in jobs.JOBS:
-        assert guide.stop_help(job).startswith(guide.CONSOLE_BACKGROUND_NOTE), job
+def test_a_stop_button_only_speaks_up_when_stopping_costs_something():
     assert "丢掉这趟已扫出的信号" in guide.stop_help("market_scan")
     assert "不会丢" in guide.stop_help("market_breadth") and "接着补" in guide.stop_help("market_breadth")
-    assert guide.stop_help("backtest") == guide.stop_help("daily_signal") == guide.CONSOLE_BACKGROUND_NOTE
+    assert guide.stop_help("backtest") == guide.stop_help("daily_signal") == ""
     assert set(guide.CONSOLE_STOP_NOTES) <= set(jobs.JOBS), "键得是真的任务名"
 
 
-def test_console_start_help_covers_every_card():
-    assert set(guide.CONSOLE_START_HELP) == set(CONSOLE_CARDS)
+def test_only_the_jobs_that_run_for_minutes_warn_before_the_click():
+    assert set(guide.CONSOLE_START_HELP) == {"market_scan", "market_breadth"}, \
+        "十几秒就跑完的，点之前不用先打招呼"
     assert guide.FACTS["scan_cold"] in guide.CONSOLE_START_HELP["market_scan"], "第一次要久得多，得说"
-    assert f"“{guide.CONSOLE_OPTIONS}”" in guide.CONSOLE_START_HELP["market_scan"]
-    assert "不产生今天的信号" in guide.CONSOLE_START_HELP["backtest"]
     assert guide.FACTS["breadth_first_run"] in guide.CONSOLE_START_HELP["market_breadth"], "第一次要久得多，得说"
 
 
@@ -698,17 +712,12 @@ def test_param_labels_carry_no_bracketed_explanations():
     for job in jobs.JOBS.values():
         for spec in job.params:
             assert "（" not in spec.label and "(" not in spec.label, f"{job.name}.{spec.name}: {spec.label}"
-    assert guide.CONSOLE_PARAM_PLACEHOLDER[("market_scan", "limit")] == "留空 = 全量"
-    assert "留空 = 全量" in guide.PARAM_HELP[("market_scan", "limit")], "细说仍在悬停说明里"
 
 
 def test_copy_that_says_it_is_explained_in_the_log_says_where_the_log_is():
-    where = f"“{guide.CONSOLE_LOG}”"
-    for name, text in (("workflow", guide.section("workflow").body),
-                       ("job_help", guide.JOB_HELP["daily_signal"]),
-                       ("param_help", guide.PARAM_HELP[("daily_signal", "date")])):
-        assert f"{where}里说明" in text, f"{name} 没说清日志在哪: {text}"
-        assert "在日志里说明" not in text, f"{name} 还是只说“在日志里”: {text}"
+    text = guide.section("workflow").body
+    assert f"“{guide.CONSOLE_LOG}”里说明" in text, text
+    assert "在日志里说明" not in text, text
 
 
 def test_the_console_keeps_no_second_copy_of_the_flow():
@@ -726,7 +735,6 @@ def _user_copy() -> dict[str, str]:
     out = {f"section:{s.key}": s.body for s in guide.SECTIONS if s.key != "userdata"}
     out |= {f"title:{s.key}": s.title for s in guide.SECTIONS}
     out |= {f"flow:{i}": step for s in guide.SECTIONS for i, step in enumerate(s.flow)}
-    out |= {f"lead:{p.key}": p.lead for p in guide.GUIDE_PAGES}
     out |= {f"job_help:{k}": v for k, v in guide.JOB_HELP.items()}
     out |= {f"param_help:{k}": v for k, v in guide.PARAM_HELP.items()}
     out |= {f"table_hint:{k}": v for k, v in guide.TABLE_HINTS.items()}
@@ -741,13 +749,12 @@ def _user_copy() -> dict[str, str]:
             out |= {f"{name}[{k}]": v for k, v in value.items() if isinstance(v, str)}
         elif isinstance(value, (tuple, list)):
             out |= {f"{name}[{i}]": v for i, v in enumerate(value) if isinstance(v, str)}
-    out["pool_source_note:default"] = guide.pool_source_note(None)
     return out
 
 
 def test_user_copy_scan_includes_dict_and_tuple_constants():
     copy = _user_copy()
-    assert copy["HOME_HELP[above_ma]"] == guide.HOME_HELP["above_ma"]
+    assert copy["HOME_HELP[zb_rate]"] == guide.HOME_HELP["zb_rate"]
     assert copy["HOME_THERMO_LABELS[limit_up]"] == guide.HOME_THERMO_LABELS["limit_up"]
     assert copy["HOME_STATE_TEXT[closed]"] == guide.HOME_STATE_TEXT["closed"]
     assert copy["HOME_COUNT_LABELS[0]"] == guide.HOME_COUNT_LABELS[0]
@@ -843,31 +850,29 @@ def test_home_state_text_covers_every_state_enum():
     assert set(guide.HOME_STATE_TEXT) == {s.value for s in State}
 
 
-def test_home_help_covers_the_terms_on_the_page():
-    for key in ("limit_up", "limit_down", "zb_rate", "max_lbc", "above_ma", "high_low"):
-        assert 10 < len(guide.HOME_HELP[key]) < 200, key
+def test_home_help_only_defines_the_two_terms_a_card_cannot_explain_by_itself():
+    assert set(guide.HOME_HELP) == {"zb_rate", "max_lbc"}, \
+        "涨停、跌停、站上 N 日线、52 周新高/新低，卡片上的名字和数字自己说得清"
+    for key, text in guide.HOME_HELP.items():
+        assert 10 < len(text) <= 40, (key, text)
+        assert "越" not in text and "说明" not in text, f"{key}：只下定义，不讲怎么解读（那是帮助中心的事）"
 
 
-def test_home_section_help_covers_the_three_blocks_that_used_to_carry_grey_text():
-    assert set(guide.HOME_SECTION_HELP) == {"index", "dist", "trend"}
-    assert "延迟" in guide.HOME_SECTION_HELP["index"]
-    dist = guide.HOME_SECTION_HELP["dist"]
-    assert "{sealed}" in dist and "23 档" in dist and "平盘" in dist, dist
+def test_home_section_help_only_says_which_stocks_the_trend_block_counts():
+    assert set(guide.HOME_SECTION_HELP) == {"trend"}
     trend = guide.HOME_SECTION_HELP["trend"]
-    assert "不含 ST" in trend and "上半幅" in trend and "下半幅" in trend and "50%" in trend, trend
-    for gone in ("HOME_FOOTER", "HOME_BUCKET_NOTE", "HOME_TREND_CHART_NOTE", "HOME_SCOPE_TREND"):
-        assert not hasattr(guide, gone), f"{gone}：那行常驻的灰字已经收进帮助圆点"
+    assert "不含 ST" in trend and "停牌" in trend and len(trend) <= 30, trend
+    for gone in ("HOME_FOOTER", "HOME_BUCKET_NOTE", "HOME_TREND_CHART_NOTE", "HOME_SCOPE_TREND",
+                 "HOME_LEAD", "HOME_MINE_HELP", "HOME_TURNOVER_HELP", "HOME_SEALED_CLOSE"):
+        assert not hasattr(guide, gone), f"{gone}：那段解释已经拿掉，别再加回来"
 
 
 def test_the_trend_pill_only_says_which_day_the_data_is_from():
     assert guide.HOME_TREND_ASOF.format(day="2026-09-24") == "收盘数据截至 2026-09-24"
 
 
-def test_above_ma_help_is_a_template_for_each_window():
-    text = guide.HOME_HELP["above_ma"]
-    assert "{n}" in text and "近 {n} 日" in text
-    assert "近 60 日" in text.format(n=60)
-    assert "小图" not in text and "虚线" not in text, "图表自带坐标轴与说明，帮助里不再讲小图"
+def test_above_ma_label_is_a_template_for_each_window():
+    assert guide.HOME_ABOVE_MA.format(n=60) == "站上 60 日线"
 
 
 def test_high_low_total_is_a_template():
@@ -875,7 +880,7 @@ def test_high_low_total_is_a_template():
 
 
 @pytest.mark.parametrize("name", [
-    "HOME_MINE_FOUND", "HOME_ZB_COUNT", "HOME_HL_TOTAL", "SIGNALS_SCAN_COUNT", "SCORE_LEFT_OUT",
+    "HOME_MINE_FOUND", "HOME_ZB_COUNT", "HOME_HL_TOTAL", "SCORE_LEFT_OUT",
     "RUNS_TABLE_TITLE", "POOL_AS_OF", "POOL_FETCHED", "JOURNAL_SAME_PROBLEM", "JOURNAL_RESTORE_BACK",
     "JOURNAL_RESTORE_GONE", "JOURNAL_RESTORE_REVERTED", "JOURNAL_RESTORE_LOSES",
     "JOURNAL_DELETE_ALSO_SAVES", "JOURNAL_DELETE_FADING", "JOURNAL_LOG_COUNT", "JOURNAL_FILTERED",
@@ -905,12 +910,7 @@ def test_breadth_job_help_says_which_page_uses_it_and_has_no_stray_space():
 
 
 def test_every_help_text_renders_cleanly_in_a_help_dot():
-    texts = list(guide.JOB_HELP.values()) + list(guide.HOME_HELP.values())
-    texts += [v.format(sealed=guide.HOME_SEALED_CLOSE) for v in guide.HOME_SECTION_HELP.values()]
-    texts += list(guide.TABLE_HINTS.values()) + [guide.JOURNAL_PNL_HINT]
-    texts += [guide.JOURNAL_REPORT_INTRO, guide.JOURNAL_OUTSIDE_POOL_HELP, guide.JOURNAL_WEIGHTS_HELP]
-    texts += [guide.STOP_BREACH_HELP, guide.PRICES_HELP]
-    for t in texts:
+    for t in _tips().values():
         html = theme.help_dot(t, wide=True)
         assert "**" not in html and "\n" not in html, t[:24]
         assert html.count("<b>") == html.count("</b>"), t[:24]
@@ -939,22 +939,22 @@ def test_breadth_facts_reference_the_single_source():
     assert "分钟" in guide.FACTS["breadth_first_run"]
 
 
-def test_the_report_page_intro_keeps_every_limit_the_expander_used_to_state():
+def test_the_report_page_intro_keeps_the_two_limits_that_make_the_numbers_wrong():
     intro = guide.JOURNAL_REPORT_INTRO
-    for fragment in ("按你记的账", "不是券商数据", "配股", "股数调整", "税务", "佣金"):
+    for fragment in ("按你记的账", "不是券商数据", "漏记一笔", "配股", "股数调整"):
         assert fragment in intro, f"页名后面的圆点里缺“{fragment}”"
-    assert "行情" in guide.JOURNAL_PNL_HINT and "不按 0 算" in guide.JOURNAL_PNL_HINT
-    assert "行情" not in intro, "行情那一条在仪表盘的圆点里，这里再说就是同屏第二遍"
+    assert "行情" not in intro and "行情" not in guide.JOURNAL_PNL_HINT, \
+        "有几只没有行情，仪表盘下面会当场写出来，不用在“？”里预告"
     html = theme.help_dot(intro, wide=True)
-    assert html.count("<li>") == 2 and html.count("<p>") == 2, html
+    assert "<li>" not in html and html.count("<p>") == 1, html
     assert not hasattr(guide, "JOURNAL_LIMITS"), "折叠区用的那段话已经没有人用了，别留着"
 
 
-def test_the_stray_holding_line_is_short_and_explains_itself_in_the_dot():
+def test_the_stray_holding_line_is_short_and_its_dot_only_adds_the_way_out():
     line = guide.JOURNAL_OUTSIDE_POOL.format(names="美的集团（000333）")
     assert line == "美的集团（000333）不在信号池里，收不到卖出信号。加进去之后，也要策略自己先持有、再转为空仓才会报。"
     tip = guide.JOURNAL_OUTSIDE_POOL_HELP
-    assert "信号跟踪" in tip and "信号池" in tip and "可以不管" in tip
+    assert "计划止损价" in tip and "在不在信号池里都一样" in tip and len(tip) <= 40, tip
     assert guide.JOURNAL_OUTSIDE_POOL_LINK == "去信号池" and guide.JOURNAL_FIX_LINK == "去记账"
 
 
@@ -964,8 +964,6 @@ def test_the_report_page_tips_explain_two_lots_without_the_word_lot():
         assert word not in closings and word not in dashboard, word
     assert "分两次买进" in closings and "两行" in closings
     assert "分两次买进" in dashboard and "算两笔" in dashboard
-    assert "买入记录号" in closings, "那一列的名字还得对得上表头"
-    assert "页面最上方" in closings, "账上找不到买入的那部分列在哪，要指对地方"
     assert guide.JOURNAL_SAME_PROBLEM.format(message="某句话。", n=2) == "某句话。（这样的记录有 2 笔）"
 
 
@@ -976,12 +974,5 @@ def test_the_weight_forms_are_named_in_chinese_and_bars_come_first():
     assert guide.JOURNAL_WEIGHTS_BY_COST == "按成本"
 
 
-def test_the_weights_dot_explains_both_forms_and_the_cost_flag():
-    tip = guide.JOURNAL_WEIGHTS_HELP
-    for name in guide.JOURNAL_WEIGHTS_FORMS.values():
-        assert f"**{name}**" in tip, name
-    assert "不超过六只时一只一块" in tip and "前五只" in tip and "其他" in tip, \
-        "正好六只时是六块都画（第六只不并），别写成“最多画五只”"
-    assert guide.JOURNAL_WEIGHTS_BY_COST in tip and "成本" in tip and "虚高" in tip
-    html = theme.help_dot(tip, wide=True)
-    assert html.count("<li>") == 2 and "**" not in html
+def test_the_weights_block_has_no_dot_of_its_own():
+    assert not hasattr(guide, "JOURNAL_WEIGHTS_HELP"), "两种画法一眼看得懂，“按成本”就标在金额后面"

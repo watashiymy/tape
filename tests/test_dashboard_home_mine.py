@@ -94,7 +94,7 @@ def _links(at: AppTest) -> dict[str, str]:
 
 def _trend(at: AppTest) -> tuple[str, list[str]]:
     [head] = [h for h in _htmls(at) if 'class="qd-section">趋势宽度' in h]
-    return head, [h for h in _htmls(at) if "日均价的股票占比" in h and "qd-card" in h or "52 周新高 / 新低" in h]
+    return head, [h for h in _htmls(at) if '<div class="qd-card-label">站上 ' in h or "52 周新高 / 新低" in h]
 
 
 def test_nothing_of_your_own_takes_no_room(tmp_path):

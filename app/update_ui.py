@@ -111,21 +111,21 @@ def read(root: Path) -> Look:
     at = autorun.standing(root, market.now())
     days = tuple(at.days.values())
     if busy and chain is not None:
-        stop = (guide.stop_help(busy) if busy == chain.job
+        stop = (guide.UPDATE_STOP_CHAIN + guide.stop_help(busy) if busy == chain.job
                 else guide.UPDATE_STOP_WAITING.format(job=view.job_label(busy)))
         return Look(theme.progress_pill(_step(chain, busy, doing, ratio), ratio),
                     f"{_lines(at, busy, eta)}\n\n{guide.UPDATE_HELP_RUNNING}", busy, days, stop=stop)
     day = _day(at.day)
     if busy:
-        tip = guide.UPDATE_HELP_QUEUE.format(job=view.job_label(busy), day=day) if at.todo else ""
+        wait = guide.UPDATE_HELP_QUEUE.format(job=view.job_label(busy)) if at.todo else ""
         return Look(theme.progress_pill(_alone(doing, ratio), ratio),
-                    "\n\n".join(filter(None, (_lines(at, busy, eta), tip))), busy, days,
+                    "\n\n".join(filter(None, (_lines(at, busy, eta), wait, guide.UPDATE_HELP_RUNNING))), busy, days,
                     start=guide.UPDATE_START if at.todo else "")
     if not at.todo:
         return Look(theme.pill(guide.UPDATE_FRESH.format(day=day), view.PILL_SUCCESS),
                     f"{_lines(at)}\n\n{guide.UPDATE_HELP_FRESH}", days=days)
     trouble, on_card = _trouble(root, at)
-    return Look(theme.stale_pill(_behind(at)), f"{_lines(at)}\n\n{guide.UPDATE_HELP_LATE.format(day=day)}",
+    return Look(theme.stale_pill(_behind(at)), f"{_lines(at)}\n\n{guide.UPDATE_HELP_LATE}",
                 days=days, start=guide.UPDATE_START_TIME.format(time=steps.update_time(at)),
                 trouble=trouble, on_card=on_card)
 

@@ -119,8 +119,7 @@ def _form(settings: Settings, default_pool: tuple[str, ...]) -> None:
         st.button(guide.RUNS_FORM_RESET, key=_key("reset"), type="tertiary",
                   icon=":material/undo:", on_click=_reset, args=(initial,))
         start = st.button(guide.RUNS_FORM_START, key=_key("start"), type="primary",
-                          icon=":material/play_arrow:", disabled=disabled,
-                          help=guide.RUNS_FORM_START_HELP)
+                          icon=":material/play_arrow:", disabled=disabled)
     # 提示都排在按钮下面：放上面的话，它们一出现就把按钮顶走。
     if start and errors:
         st.error("\n".join((guide.RUNS_FORM_FIX, *(f"- {e}" for e in errors))))
@@ -168,7 +167,7 @@ def same_again(run: Path) -> dict | None:
 def again_button(given: dict | None) -> bool:
     return st.button(guide.RUNS_AGAIN, key=_key("again"), icon=":material/replay:",
                      disabled=given is None or _start_state()[0],
-                     help=guide.RUNS_AGAIN_HELP if given else guide.RUNS_AGAIN_CANNOT)
+                     help=None if given else guide.RUNS_AGAIN_CANNOT)
 
 
 def _plain(message: str) -> str:

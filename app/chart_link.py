@@ -18,7 +18,6 @@ FOLLOWED_KEY = "kline_followed"
 
 COLUMN = "K线"
 LABEL = "看图"
-HELP = "打开“个股K线”看这只票。"
 
 POSITIONS_CLICK_KEY = "positions_chart_click"
 TRADES_CLICK_KEY = "trades_chart_click"
@@ -54,7 +53,7 @@ def column(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping] =
     return st.column_config.ButtonColumn(
         COLUMN, on_click=_on_click,
         args=(tuple(str(s) for s in symbols), click_key, tuple(prefills), tuple(str(d) for d in days), run),
-        key=click_key, help=HELP, width=66)
+        key=click_key, width=66)
 
 
 def _on_click(symbols: Sequence[str], click_key: str, prefills: Sequence[Mapping],

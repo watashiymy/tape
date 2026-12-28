@@ -1089,7 +1089,7 @@ def test_the_reference_states_the_known_limits(fragment):
 def test_the_page_shows_the_known_limits_too(tmp_path):
     at = _page(_root(tmp_path), REPORT_PAGE)
     text = _texts(at)
-    assert "浮动盈亏" in text and "行情" in text, text
+    assert "浮动盈亏" in text and "按你记的账" in text and "不是券商数据" in text, text
 
 
 def test_the_entry_page_explains_the_record_types_behind_the_question_mark(tmp_path):
@@ -1098,9 +1098,8 @@ def test_the_entry_page_explains_the_record_types_behind_the_question_mark(tmp_p
     at = _page(root)
     head = next(b for b in _texts(at).splitlines() if 'class="qd-head"' in b)
     tip = head.split('class="qd-help-tip"', 1)[1]
-    assert "四种记录" in tip and "不会报错" in tip and "其他记录" in tip, tip
-    for name in jui.KIND_LABELS.values():
-        assert name in tip, f"页名旁的说明里没提“{name}”: {tip}"
+    assert "不会报错" in tip and "其他记录" in tip and "分红" in tip, tip
+    assert "<li>" not in tip and "四种记录" not in tip, "只留不记就会算错的那一句；四种记录各是什么，表单上看得到"
     assert not at.main.markdown, f"页面上又有常驻的解释了: {[m.value for m in at.main.markdown]}"
 
 
@@ -1157,7 +1156,7 @@ def test_the_pool_reminder_sits_above_the_positions_table_not_at_the_top(tmp_pat
     assert not at.main.warning, [w.value for w in at.main.warning]
     assert _links(at) == {guide.JOURNAL_OUTSIDE_POOL_LINK: "universe"}, _links(at)
     tip = notice.proto.body.split('class="qd-help-tip">', 1)[1]
-    assert "只给" in tip and "可以不管" in tip, tip
+    assert "计划止损价" in tip and "可以不管" not in tip and tip.count("<p>") == 1, tip
     shown = notice.proto.body.split('<span class="qd-help-dot', 1)[0]
     assert "可以不管" not in shown and len(shown) < 90, shown
 
@@ -1333,9 +1332,9 @@ def test_the_report_page_carries_no_standing_explanation(tmp_path):
         assert gone not in plain, f"页面上又常驻着一段说明：{gone}"
     head = next(b for e in at.get("html") if 'class="qd-head"' in (b := e.proto.body))
     tip = head.split('class="qd-help-tip">', 1)[1].split("</span></span>", 1)[0]
-    for fragment in ("按你记的账", "不是券商数据", "配股", "税务"):
+    for fragment in ("按你记的账", "不是券商数据", "配股"):
         assert fragment in tip, f"页名后面的圆点里缺“{fragment}”：{tip}"
-    assert "qd-help-wide" in head, "两段话加两条，要用宽档的提示框"
+    assert tip.count("<p>") == 1 and "<li>" not in tip, f"只留一段：{tip}"
 
 
 REPORT_JARGON = ("批次", "配对", "配得上", "成本未知", "告警", "卖超")
@@ -1467,7 +1466,7 @@ def test_weights_default_to_bars_with_a_toggle_on_the_right_of_the_title(tmp_pat
 
     title = next(e for e in at.get("html") if 'class="qd-minihead"' in e.proto.body
                  and not e.proto.body.lstrip().startswith("<style>"))
-    assert title.proto.body == theme.subhead(guide.JOURNAL_WEIGHTS_TITLE, help=guide.JOURNAL_WEIGHTS_HELP)
+    assert title.proto.body == theme.subhead(guide.JOURNAL_WEIGHTS_TITLE), "两种画法一眼看得懂，标题后面不挂“？”"
     row = path_to_element(at, title)[-1]
     assert element_path(at, jui.WEIGHTS_FORM_KEY)[-1] is row, "标题与切换要在同一行"
     flex = row.proto.flex_container
@@ -1809,7 +1808,7 @@ def test_export_buttons_say_it_in_words_with_an_icon(tmp_path):
         proto = buttons[key]
         assert (proto.label, proto.icon) == (label, ":material/download:"), (proto.label, proto.icon)
         assert "筛选" in proto.help, f"{label} 的提示没说导出的是筛选后的行: {proto.help}"
-    assert "Excel" in buttons[jui.CSV_KEY].help, "CSV 能用 Excel 直接打开这件事还得说"
+    assert "备份" in buttons[jui.CSV_KEY].help, "长期备份用哪一个，写在 CSV 那个按钮上"
 
 
 def _toasts(at: AppTest) -> list[str]:
@@ -2047,7 +2046,7 @@ def test_the_tools_under_the_table_explain_themselves_on_hover(tmp_path):
     store.save_trades(store.load_trades(path), path)
     at = _page(root)
     guide = _guide()
-    assert at.button(key=jui.SAVE_KEY).proto.help == guide.JOURNAL_EDIT_HINT
+    assert at.button(key=jui.SAVE_KEY).proto.help == "", "“保存修改”不用解释"
     assert at.button(key=jui.RESTORE_KEY).proto.help == guide.JOURNAL_RESTORE_HELP
     assert {e.proto.help for e in at.get("download_button")} == set(guide.JOURNAL_EXPORT_HELP.values())
     captions = [c.value for c in at.main.caption]
@@ -2816,7 +2815,6 @@ def test_saving_no_longer_deletes_anything(tmp_path):
     at = edit_table(at, {0: {"note": "补一句"}}, dataframe=_log_table_index(at), click=jui.SAVE_KEY)
     assert list(store.load_trades(path)["trade_id"]) == ["T1", "T2"]
     assert all("删除" not in t for t in _toasts(at)), _toasts(at)
-    assert "删除" not in _guide().JOURNAL_EDIT_HINT and "勾" not in _guide().JOURNAL_EDIT_HINT
 
 
 def _reference_edit_paragraph(text: str) -> str:
@@ -3442,8 +3440,8 @@ def test_an_empty_form_carries_no_standing_explanation(tmp_path):
     assert [c.value for c in at.main.caption] == [], [c.value for c in at.main.caption]
     shown = [b for b in _page_order(at) if "qd-task-lead" in b or "qd-task-status" in b]
     assert shown == [], f"什么都没填，表单底部却有字: {shown}"
-    tip = at.text_input(key=jui.SYMBOL_KEY).proto.help
-    assert tip == _guide().JOURNAL_SYMBOL_HELP and "价格区间" in tip and "离线" not in tip
+    box = at.text_input(key=jui.SYMBOL_KEY).proto
+    assert box.help == "" and box.placeholder == "600519", "框里有示例，不用再挂悬停说明"
 
 
 @pytest.mark.parametrize("key", [jui.SYMBOL_KEY, jui.DATE_KEY, jui.SHARES_KEY, jui.PRICE_KEY,
@@ -3491,7 +3489,7 @@ def test_other_records_form_is_laid_out_like_the_main_one(tmp_path):
     assert at.number_input(key=jui.OTHER_SHARES_KEY).proto.help == guide.JOURNAL_ADJUST_HELP
     assert at.number_input(key=jui.OTHER_SHARES_KEY).proto.placeholder == "100 或 -50"
     assert at.number_input(key=jui.OTHER_AMOUNT_KEY).proto.help == guide.JOURNAL_DIVIDEND_HELP
-    assert "不改成本总额" in guide.JOURNAL_ADJUST_HELP and "佣金" in guide.JOURNAL_DIVIDEND_HELP
+    assert "负数" in guide.JOURNAL_ADJUST_HELP and "佣金" in guide.JOURNAL_DIVIDEND_HELP
 
 
 def test_every_button_on_the_entry_page_sits_on_the_right(tmp_path):
@@ -3589,8 +3587,8 @@ def test_the_report_page_keeps_how_the_numbers_are_counted_in_the_dashboard_dot(
     assert not at.exception, at.exception
     head = _report_section(at, "仪表盘")
     tip = head.split('class="qd-help-tip">', 1)[1]
-    assert "收益率" in tip and "同一套口径" in tip and "不按 0 算" in tip, tip
-    assert "qd-help-wide" in head, "三段话，要用宽档的提示框"
+    assert "收益率" in tip and "算两笔" in tip and "平手算负" in tip, tip
+    assert "同一套口径" not in tip and "不按 0 算" not in tip, "有几只没有市价，仪表盘下面会当场写出来"
     shown = "\n".join(c.value for c in at.main.caption)
     for gone in ("同一套口径", "金额一律是", "同一个函数"):
         assert gone not in shown, f"页面上又常驻着一句口径说明：{gone}"

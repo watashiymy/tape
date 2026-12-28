@@ -33,9 +33,7 @@ def page_universe() -> None:
         return
     settings = _without_broken_strategies(settings)
     rows = pool.stocks(settings, ui.CACHE_DIR)
-    note = guide.pool_source_note(source)
-    pills = (_states_pill(rows),
-             theme.pill(guide.POOL_DEFAULT_PILL, "idle", tooltip=note) if note else "")
+    pills = (_states_pill(rows), theme.pill(guide.POOL_DEFAULT_PILL, "idle") if source is None else "")
     st.html(theme.section("当前信号池", " ".join(filter(None, pills)), note=f"{len(rows)} 只",
                           help=guide.TABLE_HINTS["universe"], help_wide=True))
     _pool_table(rows, settings)
@@ -57,8 +55,7 @@ def _states_pill(rows: Sequence[pool.Stock]) -> str:
         return ""
     if not old:
         return theme.pill(guide.POOL_STATES_ASOF.format(day=day), "idle")
-    return theme.pill(guide.POOL_STATES_ASOF_MIXED.format(day=day, n=len(old)), "idle",
-                      tooltip=guide.POOL_STATES_OLD_HINT)
+    return theme.pill(guide.POOL_STATES_ASOF_MIXED.format(day=day, n=len(old)), "idle")
 
 
 def _pool_table(rows: Sequence[pool.Stock], settings: Settings) -> None:
@@ -78,20 +75,13 @@ def _pool_columns(symbols: tuple[str, ...], table: pd.DataFrame, strategies: Ite
         # 放在最前面并且钉住：每个策略占一列，窄窗口里放不下一整行，排在末尾就看不见也点不到。
         pool.ACTION_COLUMN: st.column_config.ButtonColumn(
             pool.ACTION_COLUMN, width=66, pinned=True, on_click=pool.on_remove,
-            args=(symbols, ui.CONFIG_PATH), key=pool.REMOVE_CLICK_KEY,
-            help="把这只标的移出信号池。至少要留 1 只；移错了在下面搜名字加回来即可。"),
+            args=(symbols, ui.CONFIG_PATH), key=pool.REMOVE_CLICK_KEY),
         "代码": st.column_config.TextColumn("代码", width=64),
         "名称": st.column_config.TextColumn("名称", width=72),
-        **{label: st.column_config.TextColumn(label, width=pool.state_width(table[label]),
-                                              help=guide.POOL_STATE_HELP)
+        **{label: st.column_config.TextColumn(label, width=pool.state_width(table[label]))
            for label in map(strategy_label, strategies)},
-        "最新价": st.column_config.TextColumn(
-            "最新价", alignment="right",
-            help="最近一个有成交的交易日的收盘价（未复权的原始价），是哪天的看右边一列。"
-                 "还没有行情的标的显示 —。"),
-        "价格日期": st.column_config.TextColumn(
-            "价格日期",
-            help="“最新价”是哪天的收盘价。点右上角的“更新”补上。"),
+        "最新价": st.column_config.TextColumn("最新价", alignment="right"),
+        "价格日期": st.column_config.TextColumn("价格日期"),
     }
 
 
@@ -119,7 +109,7 @@ def _add_block(symbols: tuple[str, ...]) -> None:
     with st.container(horizontal=True, horizontal_alignment="right", vertical_alignment="bottom"):
         picked = st.selectbox(
             guide.SEARCH_LABEL, choices, index=None, key=pool.PICK_KEY,
-            placeholder=guide.SEARCH_PLACEHOLDER, help=guide.POOL_PICK_HELP)
+            placeholder=guide.SEARCH_PLACEHOLDER)
         add = st.button("加入信号池", key=pool.ADD_BUTTON_KEY, icon=":material/add:",
                         disabled=picked is None)
     if add:

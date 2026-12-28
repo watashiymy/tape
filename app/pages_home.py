@@ -126,7 +126,7 @@ def _fallback_note(block: live.Block) -> str:
 
 
 def _index_cards(snap: live.LiveSnapshot, status: str) -> None:
-    st.html(theme.section(guide.HOME_INDEX_TITLE, status, help=guide.HOME_SECTION_HELP["index"]))
+    st.html(theme.section(guide.HOME_INDEX_TITLE, status))
     if snap.quotes is None:
         st.caption(guide.HOME_UNAVAILABLE)
         return
@@ -158,8 +158,7 @@ def _turnover(snap: live.LiveSnapshot) -> None:
     trade_date = snap.trade_date or today
     ts = q.ts.time() if q.ts else None
     prev, pct_ok = _prev_day(trade_date, quotes, q.source, now, today)
-    st.caption(turnover.line(now, today, trade_date, sh_wan + sz_wan, ts, prev, pct_ok),
-               help=guide.HOME_TURNOVER_HELP)
+    st.caption(turnover.line(now, today, trade_date, sh_wan + sz_wan, ts, prev, pct_ok))
 
 
 @st.cache_data(ttl=24 * 3600, show_spinner=False)
@@ -209,7 +208,7 @@ def _render_live(expected_interval: int, expected_key: str) -> None:
     st.session_state.pop(RERUN_GUARD, None)
     _index_cards(snap, _status(decision, snap))
     _turnover(snap)
-    _breadth_and_thermo(snap, decision)
+    _breadth_and_thermo(snap)
 
 
 @st.fragment(run_every=f"{session.LIVE_INTERVAL_S}s")
@@ -235,24 +234,18 @@ def _job_key() -> str:
     return "ready" if market.breadth_ready(market.now()) else "early"
 
 
-def _breadth_and_thermo(snap: live.LiveSnapshot, decision: Decision) -> None:
+def _breadth_and_thermo(snap: live.LiveSnapshot) -> None:
     left, right = st.columns([1.4, 1])
     with left:
-        _distribution(snap, decision)
+        _distribution(snap)
     with right:
         _thermometer(snap)
 
 
-def _distribution(snap: live.LiveSnapshot, decision: Decision) -> None:
+def _distribution(snap: live.LiveSnapshot) -> None:
     b = snap.breadth
     scope = b.scope if b is not None else ""
-    tip = ""
-    if b is not None and isinstance(b.value, sources.Distribution):
-        closed = session.sealed_at_close(decision.state, b.trade_date, market.now().date())
-        sealed = guide.HOME_SEALED_CLOSE if closed else guide.HOME_SEALED_INTRADAY
-        tip = guide.HOME_SECTION_HELP["dist"].format(sealed=sealed)
-    st.html(theme.section(guide.HOME_DIST_TITLE, theme.pill(scope, "idle") if scope else "",
-                          help=tip))
+    st.html(theme.section(guide.HOME_DIST_TITLE, theme.pill(scope, "idle") if scope else ""))
     if b is None:
         st.caption(guide.HOME_UNAVAILABLE)
         return
@@ -288,10 +281,8 @@ def _thermometer(snap: live.LiveSnapshot) -> None:
     lbc = fmt.MISSING if v.max_lbc is None else guide.HOME_LBC.format(n=v.max_lbc)
     labels, tips = guide.HOME_THERMO_LABELS, guide.HOME_HELP
     c1, c2 = st.columns(2)
-    c1.html(theme.stat_card(labels["limit_up"], f"{v.limit_up:,}", color=fmt.UP,
-                            help=tips["limit_up"], help_align=THERMO_HELP_ALIGN))
-    c2.html(theme.stat_card(labels["limit_down"], f"{v.limit_down:,}", color=fmt.DOWN,
-                            help=tips["limit_down"], help_align=THERMO_HELP_ALIGN))
+    c1.html(theme.stat_card(labels["limit_up"], f"{v.limit_up:,}", color=fmt.UP))
+    c2.html(theme.stat_card(labels["limit_down"], f"{v.limit_down:,}", color=fmt.DOWN))
     c3, c4 = st.columns(2)
     c3.html(theme.stat_card(labels["zb_rate"], rate, note=guide.HOME_ZB_COUNT.format(n=v.zb_tc),
                             help=tips["zb_rate"], help_align=THERMO_HELP_ALIGN))
@@ -300,8 +291,7 @@ def _thermometer(snap: live.LiveSnapshot) -> None:
 
 def _first_run_hint() -> None:
     if not process.has_ever_run(ui.RUNS_DIR):
-        st.page_link(ui.page_ref("guide"), label="第一次用？先看“使用说明”",
-                     icon=":material/menu_book:", help=guide.guide_page("guide").lead)
+        st.page_link(ui.page_ref("guide"), label="第一次用？先看“使用说明”", icon=":material/menu_book:")
 
 
 def _holding_notices(ledger: mine_ui.Ledger | None) -> None:
@@ -314,7 +304,6 @@ def _holding_notices(ledger: mine_ui.Ledger | None) -> None:
 
 
 TREND_WINDOWS = ((20, "above20", "n20"), (60, "above60", "n60"), (200, "above200", "n200"))
-TREND_HELP_ALIGN = ("start", "start", "end", "end")
 
 
 def _trend_cards(ms: MarketStore) -> None:
@@ -327,29 +316,26 @@ def _trend_cards(ms: MarketStore) -> None:
     have, cal, gaps = set(ms.snapshot_dates()), ms.load_calendar(), ms.permanent_gaps()
     late = mine_ui.measure(asof, cal)
     pill = f'{theme.pill(guide.HOME_TREND_ASOF.format(day=asof), "idle")} {mine_ui.lag_pill(late)}'
-    st.html(theme.section(guide.HOME_TREND_TITLE, pill, help=guide.HOME_SECTION_HELP["trend"],
-                          help_wide=True))
+    st.html(theme.section(guide.HOME_TREND_TITLE, pill, help=guide.HOME_SECTION_HELP["trend"]))
     last = table.iloc[-1]
     cols = st.columns(4)
 
     def draw(col, card: str) -> None:
         col.html(theme.stale(card) if late.old else card)
 
-    for i, (col, (n, above, denom)) in enumerate(zip(cols, TREND_WINDOWS)):
+    for col, (n, above, denom) in zip(cols, TREND_WINDOWS):
         label = guide.HOME_ABOVE_MA.format(n=n)
-        tip = dict(help=guide.HOME_HELP["above_ma"].format(n=n), help_align=TREND_HELP_ALIGN[i])
         if last[denom] == 0:
-            draw(col, theme.stat_card(label, fmt.MISSING, note=_shortfall_note(n, asof, cal, have, gaps), **tip))
+            draw(col, theme.stat_card(label, fmt.MISSING, note=_shortfall_note(n, asof, cal, have, gaps)))
             continue
         pct = 100 * last[above] / last[denom]
-        draw(col, theme.stat_card(label, f"{pct:.1f}%", sub=f"{int(last[above]):,} / {int(last[denom]):,}", **tip))
-    hl_tip = dict(help=guide.HOME_HELP["high_low"], help_align=TREND_HELP_ALIGN[3])
+        draw(col, theme.stat_card(label, f"{pct:.1f}%", sub=f"{int(last[above]):,} / {int(last[denom]):,}"))
     if last["n_hl"] == 0:
         note = _shortfall_note(breadth.HIGH_LOW_WINDOW, asof, cal, have, gaps)
-        draw(cols[3], theme.stat_card(guide.HOME_HIGH_LOW, fmt.MISSING, note=note, **hl_tip))
+        draw(cols[3], theme.stat_card(guide.HOME_HIGH_LOW, fmt.MISSING, note=note))
     else:
         draw(cols[3], theme.stat_card(guide.HOME_HIGH_LOW, f"{int(last['new_high']):,} / {int(last['new_low']):,}",
-                                      sub=guide.HOME_HL_TOTAL.format(n=int(last["n_hl"])), **hl_tip))
+                                      sub=guide.HOME_HL_TOTAL.format(n=int(last["n_hl"]))))
     _trend_chart(table)
 
 

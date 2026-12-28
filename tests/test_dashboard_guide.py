@@ -159,7 +159,7 @@ def test_each_manual_page_has_the_manual_nav_and_no_help_center(tmp_path, key):
     assert [pb.label for pb in nav] == [p.title for p in guide.GUIDE_PAGES], nav
     assert [pb.page for pb in nav] == [p.url_path for p in guide.GUIDE_PAGES], nav
     assert [pb.disabled for pb in nav] == [p.key == key for p in guide.GUIDE_PAGES], nav
-    assert [pb.help for pb in nav] == [p.lead for p in guide.GUIDE_PAGES], nav
+    assert [pb.help for pb in nav] == [""] * len(guide.GUIDE_PAGES), "页名自己说得清，不再挂悬停说明"
     assert not [h for h in _htmls(at) if "更多说明" in h], "页尾目录已换成页头下的导航行"
 
 
@@ -229,13 +229,20 @@ def test_all_six_pages_survive_a_corrupt_state_file(tmp_path, page):
     assert not at.exception, f"页面 {page} 被损坏状态文件崩了: {at.exception}"
 
 
-def test_page_intro_covers_every_page(tmp_path):
+def test_only_the_two_ledger_pages_keep_a_dot_after_the_page_name(tmp_path):
     tree = ast.parse(UI_SOURCE)
     intro = next(n for n in ast.walk(tree)
                  if isinstance(n, ast.Assign)
                  and any(getattr(t, "id", "") == "PAGE_INTRO" for t in n.targets))
     keys = [k.value for k in intro.value.keys]
-    assert keys == PAGES, f"PAGE_INTRO 的键必须与侧栏页表一致: {keys}"
+    assert keys == ["记账", "持仓与盈亏"], f"页名后面的“？”只留给不看就会把账记错、把数读错的两页: {keys}"
+    assert set(keys) < set(PAGES)
+
+
+@pytest.mark.parametrize("page", PAGES)
+def test_a_page_name_carries_a_dot_only_on_the_two_ledger_pages(tmp_path, page):
+    [head] = [h for h in _htmls(_page(tmp_path, page)) if 'class="qd-head"' in h]
+    assert ("qd-help-dot" in head) == (page in ("记账", "持仓与盈亏")), head
 
 
 CONSOLE_CARDS = tuple(jobs.JOBS)
@@ -264,7 +271,7 @@ def test_each_card_title_carries_its_own_job_help(tmp_path, corrupt):
     at = _page(tmp_path, "任务控制台")
     assert not at.exception, at.exception
     for name in CONSOLE_CARDS:
-        want = theme.help_dot(guide.JOB_HELP[name], align="start", wide=True)
+        want = theme.help_dot(guide.JOB_HELP[name], align="start")
         assert want in _card_section(at, name), name
 
 
@@ -289,12 +296,16 @@ def test_every_param_widget_carries_its_tooltip(tmp_path):
         assert text in seen, f"{job_name}.{param} 的控件没挂上 tooltip: {text!r}"
 
 
-def test_no_param_widget_is_left_without_help(tmp_path):
+def test_a_param_widget_has_help_only_where_it_cannot_say_it_itself(tmp_path):
     at = _page(tmp_path, "任务控制台")
-    widgets = [el for kind in ("number_input", "date_input", "checkbox")
-               for el in at.get(kind)]
-    for el in widgets:
+    dates, flags = at.main.get("date_input"), at.main.get("checkbox")
+    assert len(dates) == 2 and len(flags) == 1, (dates, flags)
+    for el in [*dates, *flags]:
         assert el.proto.help.strip(), f"控件 {el.proto.label!r} 没有 help"
+    [limit] = at.main.get("number_input")
+    assert limit.proto.placeholder == "留空 = 全量" and not limit.proto.help, "写在框里了，不用再挂一条"
+    [strategy] = [s for s in at.main.get("selectbox") if s.label == "策略"]
+    assert strategy.options[0] == "全部" and not strategy.proto.help, "下拉框自己列着“全部”和每个策略"
 
 
 def _section_with_hint(at: AppTest, title: str) -> str:
@@ -314,24 +325,21 @@ def test_trades_table_explains_itself_in_the_dot_after_its_title(tmp_path):
     assert guide.TABLE_HINTS["trades"] not in _hint_texts(at), "读表说明又常驻在表格上方了"
 
 
-def test_skipped_table_has_its_own_hint(tmp_path):
+def test_the_skipped_table_needs_no_dot_because_its_reason_column_says_it(tmp_path):
     _run_dir(tmp_path, trades="000333,buy,2016-04-05,10.0,100,5.0,0.0,,\n",
              skipped="2016-04-05,000001,涨停无法买入\n")
     at = _page(tmp_path, "回测报告")
-    head = _section_with_hint(at, "被跳过的订单")
-    assert head.startswith('<div class="qd-section">被跳过的订单<span class="qd-help-dot'), head
-    assert theme.help_dot(guide.TABLE_HINTS["skipped"]) in head
-    assert guide.TABLE_HINTS["skipped"] not in _hint_texts(at)
+    assert _section_with_hint(at, "被跳过的订单") == '<div class="qd-section">被跳过的订单</div>'
 
 
-def test_signal_table_has_its_own_hint(tmp_path):
+def test_the_signal_list_heading_is_just_the_day(tmp_path):
     sig = tmp_path / "output" / "signals"
     sig.mkdir(parents=True)
     (sig / "2026-08-25.csv").write_text(
         "date,symbol,strategy,action,close\n2026-08-25,000333,ma_cross,buy,10.0\n",
         encoding="utf-8")
     [head] = [h for h in _htmls(_page(tmp_path, "信号")) if h.startswith('<div class="qd-list-head')]
-    assert theme.help_dot(guide.TABLE_HINTS["signal"]) in head
+    assert head == '<div class="qd-list-head"><span>2026-08-25</span></div>', head
 
 
 def test_runs_overview_gets_a_short_help_line_above_it(tmp_path):
@@ -339,7 +347,7 @@ def test_runs_overview_gets_a_short_help_line_above_it(tmp_path):
     at = _page(tmp_path, "回测报告")
     lines = [h for h in _htmls(at) if 'class="qd-help-line"' in h]
     assert lines == [theme.help_line("共 1 次回测", guide.TABLE_HINTS["runs"], wide=True)], lines
-    assert "不是“当时关着”" in guide.TABLE_HINTS["runs"] and "组号相同" in guide.TABLE_HINTS["runs"]
+    assert "勾两行" in guide.TABLE_HINTS["runs"] and "组号相同" in guide.TABLE_HINTS["runs"]
     assert guide.TABLE_HINTS["runs"] not in _hint_texts(at)
 
 

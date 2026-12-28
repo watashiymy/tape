@@ -312,16 +312,11 @@ def scan_column_config() -> dict:
         "name": column_config.TextColumn("名称", width="small"),
         "strategy": column_config.TextColumn("策略", width=262),  # 三个策略并列正好放得下
         "close": column_config.NumberColumn("收盘价", format="%.2f", alignment="right"),
-        "pct_chg": column_config.NumberColumn(
-            "涨跌幅", format="%+.2f%%", alignment="right",
-            help="当日涨跌幅（已是百分点）。机械信号里它的参考价值低于放量倍数。"),
-        "amount": column_config.NumberColumn(
-            "成交额", format="%.2f 亿", alignment="right",
-            help="当日成交额。扫描已过滤低流动性标的。"),
+        "pct_chg": column_config.NumberColumn("涨跌幅", format="%+.2f%%", alignment="right"),
+        "amount": column_config.NumberColumn("成交额", format="%.2f 亿", alignment="right"),
         "amount_ratio_20d": column_config.ProgressColumn(
             "放量倍数", format="%.2fx", min_value=0, max_value=RATIO_BAR_MAX, width=105, color=NEUTRAL,
-            help="当日成交额 / 前 20 日均额。判断信号质量最该看的一列："
-                 "没有量的突破多半是假突破。"),
+            help="当日成交额 ÷ 前 20 日均额。"),
     }
 
 
@@ -331,8 +326,7 @@ def signal_column_config() -> dict:
         "symbol": column_config.TextColumn("代码", width="small"),
         "name": column_config.TextColumn("名称", width="small"),
         "strategy": column_config.TextColumn("策略", width=112),
-        "action": column_config.TextColumn("方向", width=60,
-                                           help="买入 = 进场信号，卖出 = 出场信号。"),
+        "action": column_config.TextColumn("方向", width=60),
         "close": column_config.NumberColumn("收盘价", format="%.2f", alignment="right"),
     }
 
@@ -342,9 +336,7 @@ def skipped_column_config() -> dict:
         "date": column_config.TextColumn("日期", width=DATE_WIDTH),
         "symbol": column_config.TextColumn("代码", width="small"),
         "name": column_config.TextColumn("名称", width="small"),
-        "reason": column_config.TextColumn(
-            "原因", width="medium",
-            help="涨跌停无法成交、资金不足、停牌等；引擎的约束都记在这里。"),
+        "reason": column_config.TextColumn("原因", width="medium"),
     }
 
 

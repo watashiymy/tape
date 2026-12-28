@@ -175,22 +175,6 @@ def test_breadth_ready_flips_exactly_at_the_constant():
     assert market.breadth_ready(ready - timedelta(seconds=1)) is False
 
 
-SEALED_SAME_DAY = {
-    State.CLOSED_DAY: True, State.PRE_OPEN: False, State.AUCTION: False, State.WAIT_OPEN: False,
-    State.TRADING: False, State.LUNCH: False, State.CLOSED: True, State.UNKNOWN: False,
-}
-
-
-def test_sealed_table_covers_every_state():
-    assert set(SEALED_SAME_DAY) == set(State)
-
-
-@pytest.mark.parametrize("state", list(State))
-def test_sealed_at_close_by_state_and_by_the_datas_own_day(state):
-    prev = date(2026, 9, 24)
-    assert session.sealed_at_close(state, WED, WED) is SEALED_SAME_DAY[state]
-    assert session.sealed_at_close(state, None, WED) is SEALED_SAME_DAY[state]
-    assert session.sealed_at_close(state, prev, date(2026, 9, 25)) is True
 
 
 THU = date(2026, 9, 24)

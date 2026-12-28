@@ -286,7 +286,7 @@ def test_the_universe_page_lists_the_pool_with_a_remove_button(tmp_path):
     assert f'当前信号池<span class="qd-section-note">{len(pool.current(path))} 只</span>' in heading, \
         "没说当前池子有多少只（§3.4 A）"
     tip = heading.split('class="qd-help-tip">', 1)[1]
-    assert "立即生效" in tip, "没说改动立即生效"
+    assert "不是你自己的持仓" in tip and "立即生效" not in tip, "点了“移除”那一行当场就没了，不用说“立即生效”"
     assert "立即生效" not in _texts(at), "那句话又常驻在页面上了"
     assert "universe.local.yaml" not in _texts(at) + heading, \
         "改动写进哪个文件是实现细节，正常状态的页面上不写（2026-09-05）"
@@ -493,7 +493,7 @@ def test_the_candidate_list_says_how_fresh_it_is_in_plain_sight(tmp_path, fake_p
     choices = len(_choices(at))
     assert guide.POOL_AS_OF.format(day="2026-08-27", n=choices) in [c.value for c in at.main.caption]
     box = at.selectbox(key=pool.PICK_KEY)
-    assert box.proto.help == guide.POOL_PICK_HELP
+    assert box.proto.help == "", "搜索框不用悬停说明"
     sidebar = guide.SEARCH_LABEL, guide.SEARCH_PLACEHOLDER
     assert (box.label, box.placeholder) == sidebar, "和侧栏的搜索框是同一种搜法，写的也该一样"
     assert len({len(o) for o in box.options}) == 1, "长短不一的话，短的会排到前面去"
@@ -691,8 +691,7 @@ def test_the_page_says_the_pool_is_the_default_when_there_is_no_local_file(tmp_p
     heading = _pool_heading(at)
     pill = heading.split('class="qd-section-pill">', 1)[1]
     assert ">默认池子<" in pill and "qd-pill-idle" in pill, heading
-    assert 'title="' in pill and "还没改过" in pill, heading
-    assert "**" not in pill, "悬停提示是纯文字，星号会原样显示"
+    assert 'title="' not in pill, "“默认池子”四个字自己说得清，不再挂悬停说明"
     assert "默认池子" not in _texts(at), "那句话又常驻在页面上了"
     assert "settings.yaml" not in _texts(at) + heading
 

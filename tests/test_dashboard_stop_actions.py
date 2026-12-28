@@ -267,7 +267,9 @@ def test_the_reminder_and_its_help_do_not_send_anyone_to_the_ledger_to_change_a_
     _below(root)
     [notice] = _notices(_open(root))
     guide = app_module("guide")
+    tip = notice.split('class="qd-help-tip">', 1)[1]
+    assert tip.startswith(f"<p>{guide.STOP_BREACH_HELP.replace('**收盘价**', '<b>收盘价</b>')}</p>"), tip
     for button in (guide.STOP_SEEN, guide.STOP_CHANGE, "去记账"):
-        assert f"<b>{button}</b>" in notice, notice
+        assert button not in tip, f"按钮就摆在这一行右边，“？”里不用再逐个讲一遍：{button}"
     assert "历史记录里把它改掉" not in notice, notice
     assert _today() is not None and _buttons(_open(root)) == [SEEN_KEY, CHANGE_KEY]

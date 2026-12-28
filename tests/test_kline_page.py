@@ -337,15 +337,18 @@ def test_an_unreadable_backtest_costs_its_marks_not_the_chart(tmp_path):
     assert len(_spec(at)["t"]) == 90 and not _marks(at, "run") and not _facts(at)
 
 
-def test_how_to_use_the_chart_is_behind_the_question_marks(tmp_path):
+def test_only_how_to_read_the_chart_is_behind_the_question_mark(tmp_path):
     _config(tmp_path)
     _bars(tmp_path, "600519")
     at = _open(tmp_path)
     [head] = [b for e in at.get("html") if 'class="qd-head"' in (b := e.proto.body)]
-    tips = head + _html(at, "qd-quote")
+    assert "qd-help-dot" not in head, "怎么缩放、怎么翻页，图和按钮自己看得出来，页名后面不挂“？”"
+    tips = _html(at, "qd-quote")
     page = " ".join([*(c.value for c in at.main.caption), *(m.value for m in at.main.markdown)])
-    for word in ("双击复位", "← →", "◆", "前复权", "平均波幅"):
+    for word in ("底色", "◆", "前复权"):
         assert word in tips and word not in page, word
+    for taught in ("双击复位", "← →", "滚轮"):
+        assert taught not in tips and taught not in page, taught
     assert "qd-help-end" not in _html(at, "qd-quote"), "表头在页面左边，提示框从它的左边往右展开"
 
 

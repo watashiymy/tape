@@ -182,13 +182,6 @@ def stamp_kind(state: State) -> str:
     return "date"
 
 
-def sealed_at_close(state: State, block_day: date | None, today: date) -> bool:
-    if state in (State.CLOSED, State.CLOSED_DAY):
-        return True
-    # 盘前显示的可能是上一交易日的数据，那也是收盘后的结果。
-    return block_day is not None and block_day != today
-
-
 def expected_trade_day(source_date: date | None, calendar: Calendar | None, now_t: time,
                        last_known: date | None, *, today: date) -> date | None:
     if source_date is not None:

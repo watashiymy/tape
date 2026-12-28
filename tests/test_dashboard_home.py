@@ -466,28 +466,19 @@ def test_fenbu_down_falls_back_to_tencent_counts_with_its_own_scope(tmp_path, mo
     assert "上涨" in body and "暂不可用" in body
 
 
-def test_bucket_note_says_sealed_at_close_after_close_and_now_intraday(tmp_path, monkeypatch):
+def test_the_distribution_block_explains_nothing_the_chart_does_not_show(tmp_path, monkeypatch):
     g = app_module("guide")
     at = _home(tmp_path)
-    tip = _section_tip(at, g.HOME_DIST_TITLE)
-    assert "收盘封住" in tip and "23 档" in tip, tip
+    assert _section_tip(at, g.HOME_DIST_TITLE) == "", "每一档的名字写在图上，不用再挂“？”"
     assert not [c for c in _captions(at) if "区间按涨跌幅" in c], _captions(at)
-    frozen = datetime.combine(_fixture_day(), time(10, 15))
-    _freeze(monkeypatch, frozen)
-    st.cache_data.clear()
-    live.STORE.reset()
-    at2 = _home(tmp_path)
-    assert "封住涨停/跌停" in _section_tip(at2, g.HOME_DIST_TITLE)
 
 
-def test_bucket_note_follows_the_datas_day_before_the_open(tmp_path, monkeypatch):
+def test_before_the_open_the_page_does_not_call_the_market_closed(tmp_path, monkeypatch):
     day = _fixture_day()
     _freeze(monkeypatch, datetime.combine(_next_weekday(day), time(9, 0)))
     at = _home(tmp_path)
     assert not at.exception, at.exception
     assert "已收盘" not in _status(at)
-    tip = _section_tip(at, app_module("guide").HOME_DIST_TITLE)
-    assert "区间按涨跌幅绝对值划分" in tip and "收盘封住" in tip, tip
 
 
 def _keys(at) -> set[str]:
@@ -517,9 +508,11 @@ def test_the_home_page_keeps_its_notes_in_help_dots_not_in_plain_sight(tmp_path)
     shown = "\n".join(_captions(at))
     for gone in ("门户网站", "区间按涨跌幅", "上半幅", "把全部股票按涨跌幅"):
         assert gone not in shown, f"首页又常驻着一句说明：{gone}"
-    assert "延迟" in _section_tip(at, g.HOME_INDEX_TITLE)
-    assert "23 档" in _section_tip(at, g.HOME_DIST_TITLE)
-    assert "上半幅" in _section_tip(at, g.HOME_TREND_TITLE)
+    assert _section_tip(at, g.HOME_INDEX_TITLE) == "" == _section_tip(at, g.HOME_DIST_TITLE)
+    assert _section_tip(at, g.HOME_TREND_TITLE) == f"<p>{g.HOME_SECTION_HELP['trend']}</p>", \
+        "只说统计的是哪些股票；图上每条线、每根柱子都有图例"
+    assert [h for h in _htmls(at) if "qd-help-dot" in h and 'class="qd-head' not in h and "qd-card" not in h] \
+        == [h for h in _htmls(at) if f'class="qd-section">{g.HOME_TREND_TITLE}' in h], "首页的小标题里只剩这一个“？”"
 
 
 def test_the_distribution_dot_is_gone_when_there_is_no_chart_to_explain(tmp_path, monkeypatch):
@@ -636,7 +629,7 @@ def test_trend_block_has_numbers_only_cards_and_one_chart_with_a_span_switch(tmp
     assert "qd-card-note" not in _card(at, "站上 20 日线"), "有数的卡片不再有“近 N 个交易日”注脚"
     assert "还差约" in _card_note(_card(at, "站上 200 日线")), "“—”的卡片仍写缺多少天"
     g = app_module("guide")
-    assert g.HOME_HELP["above_ma"].format(n=20) in _card(at, "站上 20 日线")
+    assert "qd-help-dot" not in _card(at, "站上 20 日线"), "卡片的名字和“几只 / 几只”自己说得清"
     assert [name for _, name, _ in charts.BREADTH_LINES] == [g.HOME_ABOVE_MA.format(n=n) for n, _, _ in charts.BREADTH_LINES], \
         "图例名与卡片标签不许漂"
     r = at.radio(key="home_trend_span")
@@ -646,9 +639,9 @@ def test_trend_block_has_numbers_only_cards_and_one_chart_with_a_span_switch(tmp
     assert len(json.loads(el[0].proto.spec)["data"][0]["x"]) == 60
     assert "displayModeBar" in el[0].proto.config
     tip = _section_tip(at, g.HOME_TREND_TITLE)
-    assert "上半幅" in tip and "下半幅" in tip and "不含 ST" in tip, tip
-    assert "qd-help-wide" in [h for h in _htmls(at) if f'class="qd-section">{g.HOME_TREND_TITLE}' in h][0], \
-        "两段话，要用宽档的提示框（窄档 15rem 会折成十几行）"
+    assert "不含 ST" in tip and "上半幅" not in tip and "下半幅" not in tip, tip
+    assert "qd-help-wide" not in [h for h in _htmls(at) if f'class="qd-section">{g.HOME_TREND_TITLE}' in h][0], \
+        "只有一句话，窄档的提示框就够"
     assert not [c for c in _captions(at) if "上半幅" in c], _captions(at)
     trend_head = [h for h in _htmls(at) if f'class="qd-section">{g.HOME_TREND_TITLE}' in h][0]
     pill = trend_head.split('class="qd-section-pill">', 1)[1]
@@ -672,9 +665,8 @@ def test_a_breadth_table_with_wrong_columns_degrades_only_that_block(tmp_path):
     assert "home_trend_span" not in {r.key for r in at.radio}
 
 
-THERMO_HELP = {"涨停": "limit_up", "跌停": "limit_down", "炸板率": "zb_rate", "最高连板": "max_lbc"}
-TREND_HELP = {"站上 20 日线": ("above_ma", 20, False), "站上 60 日线": ("above_ma", 60, False),
-              "站上 200 日线": ("above_ma", 200, True), "52 周新高 / 新低": ("high_low", None, True)}
+THERMO_HELP = {"炸板率": "zb_rate", "最高连板": "max_lbc"}
+PLAIN_CARDS = ("涨停", "跌停", "站上 20 日线", "站上 60 日线", "站上 200 日线", "52 周新高 / 新低")
 
 
 def test_home_has_no_popover(tmp_path):
@@ -684,9 +676,10 @@ def test_home_has_no_popover(tmp_path):
     assert at.get("popover") == [], "带下拉箭头的“? ⌄”弹出框不该再出现"
 
 
-def test_each_thermometer_card_explains_only_itself_and_opens_leftward(tmp_path):
+def test_the_two_cards_with_a_term_explain_only_itself_and_open_leftward(tmp_path):
     at = _home(tmp_path)
     tips = app_module("guide").HOME_HELP
+    assert set(tips) == set(THERMO_HELP.values())
     for label, key in THERMO_HELP.items():
         card = _card(at, label)
         assert tips[key] in card, label
@@ -694,23 +687,16 @@ def test_each_thermometer_card_explains_only_itself_and_opens_leftward(tmp_path)
         assert "qd-help-end" in card, f"{label}：温度计整块在右栏，提示框要向左展开"
 
 
-def test_each_trend_card_explains_only_itself_and_the_right_half_opens_leftward(tmp_path):
+def test_a_card_whose_name_says_it_all_carries_no_dot(tmp_path):
     _breadth_fixture(tmp_path, 22)  # 22 天：20 日线有数、其余是“—”，两种卡片都画到
     at = _home(tmp_path)
     assert not at.exception, at.exception
-    help_ = app_module("guide").HOME_HELP
-    texts = {label: (help_[key].format(n=n) if n else help_[key])
-             for label, (key, n, _) in TREND_HELP.items()}
-    for label, (_, _, end) in TREND_HELP.items():
-        card = _card(at, label)
-        assert texts[label] in card, label
-        assert not [o for other, o in texts.items() if other != label and o in card], label
-        assert ("qd-help-end" in card) is end, label
-    assert "近 60 日均价" in _card(at, "站上 60 日线")
+    for label in PLAIN_CARDS:
+        assert "qd-help-dot" not in _card(at, label), label
     assert "qd-card-sub" not in _card(at, "52 周新高 / 新低"), "“—”时不出“共 N 只”"
 
 
-def test_high_low_card_shows_its_denominator_and_help(tmp_path):
+def test_high_low_card_shows_its_denominator(tmp_path):
     import pandas as pd
     ms = _market_store(tmp_path)
     day = _fixture_day()
@@ -726,8 +712,7 @@ def test_high_low_card_shows_its_denominator_and_help(tmp_path):
     g = app_module("guide")
     card = _card(at, "52 周新高 / 新低")
     assert _card_value(card) == "36 / 104"
-    assert g.HOME_HL_TOTAL.format(n=4922) in card
-    assert g.HOME_HELP["high_low"] in card and "qd-help-end" in card
+    assert g.HOME_HL_TOTAL.format(n=4922) in card and "qd-help-dot" not in card
 
 
 def test_index_cards_put_change_and_percent_on_two_lines(tmp_path):

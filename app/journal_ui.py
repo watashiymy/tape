@@ -520,10 +520,7 @@ def editor_columns(ids: Sequence[str] = (), table: pd.DataFrame | None = None) -
         "reason": st.column_config.TextColumn(LOG_LABELS["reason"], width="medium"),
         "time": st.column_config.TextColumn(LOG_LABELS["time"]),
         "note": st.column_config.TextColumn(LOG_LABELS["note"]),
-        "trade_id": st.column_config.TextColumn(
-            LOG_LABELS["trade_id"], disabled=True,
-            help="系统生成的记录编号，改删都靠它定位；"
-                 "“持仓与盈亏”页的平仓明细也用它指回这里的某一笔。"),
+        "trade_id": st.column_config.TextColumn(LOG_LABELS["trade_id"], disabled=True),
     }
     formats = {"shares": "localized", "price": price_format(() if table is None else table["price"])}
     for name in ("shares", "price", "amount", "fee", "tax", "stop_plan"):
@@ -825,21 +822,15 @@ def positions_columns(table: pd.DataFrame | None = None) -> dict:
     return {
         SYMBOL_COLUMN: text(SYMBOL_COLUMN, width=66),
         NAME_COLUMN: text(NAME_COLUMN),
-        PRICE_COLUMN: number(PRICE_COLUMN, MONEY_FORMAT, "最近一个有成交的交易日的收盘价。还没有行情的显示 —。"),
-        FLOAT_PNL_COLUMN: number(FLOAT_PNL_COLUMN, MONEY_FORMAT,
-                                 "最新价 × 股数，减去买入花的钱（含佣金和税）。没有最新价时显示 —，不按 0 算。"),
-        GAIN_COLUMN: number(GAIN_COLUMN, "%+.2f%%", "浮动盈亏占成本的百分之几。"),
-        CHANGE_COLUMN: number(CHANGE_COLUMN, "%+.2f%%",
-                              "最新价那天比前一个交易日涨跌多少。按复权价算，除权那天不会显示成大跌。"),
-        ROOM_COLUMN: number(ROOM_COLUMN, "%.2f%%",
-                            "最新价再跌百分之几就到计划止损价，负数是已经跌破。"
-                            "没填止损价、或者买入之后还没有收盘价的显示 —。"),
-        DAYS_COLUMN: number(DAYS_COLUMN, "%,d",
-                            "从还没卖完的最早一笔算起，和“平均持仓天数”同一种算法，数的是自然日。"),
+        PRICE_COLUMN: number(PRICE_COLUMN, MONEY_FORMAT),
+        FLOAT_PNL_COLUMN: number(FLOAT_PNL_COLUMN, MONEY_FORMAT, "最新价 × 股数，减去买入花的钱（含佣金和税）。"),
+        GAIN_COLUMN: number(GAIN_COLUMN, "%+.2f%%"),
+        CHANGE_COLUMN: number(CHANGE_COLUMN, "%+.2f%%"),
+        ROOM_COLUMN: number(ROOM_COLUMN, "%.2f%%", "最新价再跌百分之几就到计划止损价，负数是已经跌破。"),
+        DAYS_COLUMN: number(DAYS_COLUMN, "%,d", "从还没卖完的最早一笔算起，数的是自然日。"),
         SHARES_COLUMN: number(SHARES_COLUMN, "localized"),
-        UNIT_COST_COLUMN: number(UNIT_COST_COLUMN, MONEY_FORMAT, "每股花了多少钱，含佣金和税。"),
-        PRICE_DAY_COLUMN: text(PRICE_DAY_COLUMN, width=fmt.DATE_WIDTH,
-                               help="“最新价”是哪天的收盘价。停牌的股票停在停牌前最后一天。"),
+        UNIT_COST_COLUMN: number(UNIT_COST_COLUMN, MONEY_FORMAT, "含佣金和税。"),
+        PRICE_DAY_COLUMN: text(PRICE_DAY_COLUMN, width=fmt.DATE_WIDTH),
     }
 
 
