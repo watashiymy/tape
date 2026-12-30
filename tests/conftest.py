@@ -300,6 +300,18 @@ def no_real_schedule(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_real_watch(monkeypatch):
+    """任何测试都不许真的启动盯盘程序，也不许留下替面板看着它的那条线程。"""
+    from quant.watch import keeper
+
+    def refused(*args, **kwargs):
+        raise AssertionError("测试里要真的启动盯盘程序")
+
+    monkeypatch.setattr(keeper, "_spawn", refused)
+    monkeypatch.setattr(keeper, "keep", lambda root: False)
+
+
+@pytest.fixture(autouse=True)
 def offline_market(request, monkeypatch):
     """每个 AppTest 都会先渲染落地页“市场概览”，所以离线取数和冻结时钟对全部面板测试生效，不只是首页的。"""
     from quant import market

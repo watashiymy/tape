@@ -63,6 +63,31 @@ def test_main_without_explicit_argv_forwards_the_command_line(monkeypatch):
     assert seen["argv"] == run_dashboard.build_argv(["--server.headless", "true"])
 
 
+def test_main_starts_the_watch_keeper_for_this_project_before_the_panel(monkeypatch):
+    import streamlit.web.cli as cli
+    from quant.watch import keeper
+    order = []
+    monkeypatch.setattr(keeper, "keep", lambda root: order.append(("keep", root)))
+    monkeypatch.setattr(cli, "main", lambda: order.append(("panel",)) or 0)
+    with pytest.raises(SystemExit):
+        run_dashboard.main([])
+    assert order == [("keep", ROOT), ("panel",)]
+
+
+def test_a_keeper_that_cannot_start_does_not_keep_the_panel_from_starting(monkeypatch, capsys):
+    from quant.watch import keeper
+
+    def broken(root):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(keeper, "keep", broken)
+    seen = _capture_streamlit_main(monkeypatch)
+    with pytest.raises(SystemExit) as e:
+        run_dashboard.main([])
+    assert e.value.code == 0 and seen["argv"] == run_dashboard.build_argv()
+    assert "RuntimeError: boom" in capsys.readouterr().err
+
+
 def test_streamlit_is_not_imported_at_module_top_level():
     tree = ast.parse(SCRIPT.read_text(encoding="utf-8"))
     offenders = []

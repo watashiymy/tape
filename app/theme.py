@@ -47,6 +47,8 @@ SIDEBAR_WIDTH = 240
 NAV_KEY = "sidebar_nav"
 UPDATE_START_KEY = "update_start"
 UPDATE_STOP_KEY = "update_stop"
+WATCH_STOP_KEY = "watch_stop"
+WATCH_START_KEY = "watch_start"
 
 # 字体栈自带双引号，所以 font-family 的值用单引号包，否则 SVG 是非法 XML。
 # st.logo 会把整张图等比缩到 32px 高：画布加高，字反而变小。
@@ -119,8 +121,8 @@ CSS = f""":root {{
 [data-testid^="stBaseButton-primary"]:enabled {{
   color: {BACKGROUND};
 }}
-/* 页头的按钮框架定成 2.5rem 高，比标题还高。这一版的按钮没有尺寸选项，所以破例按这两个按钮的 key 写，只改高度。 */
-.st-key-{UPDATE_START_KEY} button, .st-key-{UPDATE_STOP_KEY} button {{
+/* 和标题排在一行的按钮框架定成 2.5rem 高，比标题还高。这一版的按钮没有尺寸选项，所以破例按这几个按钮的 key 写，只改高度。 */
+.st-key-{UPDATE_START_KEY} button, .st-key-{UPDATE_STOP_KEY} button, .st-key-{WATCH_STOP_KEY} button, .st-key-{WATCH_START_KEY} button {{
   min-height: 2rem;
 }}
 /* 侧栏菜单框架排成每行 1.75rem、行与行不留空，挤。链接没有尺寸选项，所以破例按菜单容器的 key 写，只改行高和行距。 */
@@ -141,6 +143,18 @@ CSS = f""":root {{
 }}
 .qd-section-pill {{
   margin-left: 0.5rem;
+}}
+/* 右端要放按钮的标题行：标题自己不画线，线由紧跟在这一行下面的 qd-section-rule 画，才能一直画到按钮底下。
+   行高定成按钮的高：按钮来去的时候，下面的内容不跳。线上面留 0.25rem，按钮才不会贴在线上。 */
+.qd-section-bare {{
+  line-height: 2rem;
+  border-bottom: 0;
+  padding-bottom: 0;
+  margin-bottom: 0;
+}}
+.qd-section-rule {{
+  border-bottom: 1px solid var(--qd-hairline);
+  margin: 0.25rem 0 0.5rem;
 }}
 /* 字体、字重都要写明：不写就继承标题的，宋体里的数字不是等宽的。行高也要写：继承标题的话，这一行会被撑高一两个像素。 */
 .qd-section-note {{
@@ -826,12 +840,19 @@ def head_line() -> str:
 
 
 def section(title: str, pill_html: str = "", *, note: str = "", help: str = "", help_align: str = "start",
-            help_wide: bool = False) -> str:
-    """title 是宋体，里面的数字和别处不是一种字体：个数、时间这类会变的写进 note。"""
+            help_wide: bool = False, bare: bool = False) -> str:
+    """title 是宋体，里面的数字和别处不是一种字体：个数、时间这类会变的写进 note。
+    右端要并排放按钮的传 bare，下面的线另用 section_rule 画。
+    """
     aside = f'<span class="qd-section-note">{_esc(note)}</span>' if note else ""
     dot = help_dot(help, align=help_align, wide=help_wide) if help else ""
     right = f'<span class="qd-section-pill">{pill_html}</span>' if pill_html else ""
-    return f'<div class="qd-section">{_esc(title)}{aside}{dot}{right}</div>'
+    kind = " qd-section-bare" if bare else ""
+    return f'<div class="qd-section{kind}">{_esc(title)}{aside}{dot}{right}</div>'
+
+
+def section_rule() -> str:
+    return '<div class="qd-section-rule"></div>'
 
 
 def list_head(text: str, pill_html: str = "") -> str:

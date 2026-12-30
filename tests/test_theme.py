@@ -193,7 +193,8 @@ def test_dashboard_has_no_hardcoded_hex_colors():
 TOAST = ".stToastContainer"
 BUTTON = '[data-testid^="stBaseButton-primary"]:enabled'
 MAIN = '[data-testid="stMainBlockContainer"]'
-HEAD_BUTTONS = f".st-key-{theme.UPDATE_START_KEY} button, .st-key-{theme.UPDATE_STOP_KEY} button"
+HEAD_BUTTONS = ", ".join(f".st-key-{key} button" for key in (
+    theme.UPDATE_START_KEY, theme.UPDATE_STOP_KEY, theme.WATCH_STOP_KEY, theme.WATCH_START_KEY))
 NAV_LINK = f".st-key-{theme.NAV_KEY} a"
 
 
@@ -232,9 +233,9 @@ def test_the_page_gutters_are_narrowed_and_nothing_else_about_the_page_changes()
     assert said == {"padding-left": "2rem", "padding-right": "2rem"}
 
 
-def test_the_two_buttons_in_the_page_head_are_made_shorter_and_nothing_else():
+def test_the_buttons_that_share_a_line_with_a_title_are_made_shorter_and_nothing_else():
     rules = [body for head, body in _RULE.findall(theme.CSS) if head.strip() == HEAD_BUTTONS]
-    assert len(rules) == 1 and theme.CSS.count("st-key-") == 3, rules
+    assert len(rules) == 1 and theme.CSS.count("st-key-") == 5, rules
     said = dict(line.strip().rstrip(";").split(": ") for line in rules[0].strip().splitlines())
     assert said == {"min-height": "2rem"}
 
@@ -1037,3 +1038,14 @@ def test_record_lines_is_a_list_with_one_escaped_line_per_record():
 
 def test_record_lines_of_nothing_is_empty():
     assert theme.record_lines([]) == ""
+
+
+def test_a_title_that_shares_its_line_with_a_button_leaves_the_rule_to_the_row_below():
+    assert theme.section("盘中提醒", bare=True) == '<div class="qd-section qd-section-bare">盘中提醒</div>'
+    assert theme.section_rule() == '<div class="qd-section-rule"></div>'
+    bare = theme.CSS.split(".qd-section-bare {")[1].split("}")[0]
+    rule = theme.CSS.split(".qd-section-rule {")[1].split("}")[0]
+    said = dict(line.strip().rstrip(";").split(": ") for line in bare.strip().splitlines())
+    assert said == {"line-height": "2rem", "border-bottom": "0", "padding-bottom": "0", "margin-bottom": "0"}
+    assert dict(line.strip().rstrip(";").split(": ") for line in rule.strip().splitlines()) == {
+        "border-bottom": "1px solid var(--qd-hairline)", "margin": "0.25rem 0 0.5rem"}

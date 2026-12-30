@@ -298,7 +298,9 @@ _CLI = _f("""所有任务也能在终端里用命令行跑，效果与面板按�
 - 它也不受面板“同时只跑一个”的保护——终端已经在跑扫描时别再去面板起任务，
   两边会互相把对方的数据连接踢掉，两个都跑不完。要么全在面板点，要么全在终端跑。
 
-盘中盯盘是另一个程序，面板上没有它的按钮，只能在终端里启动（命令见参考手册的“盘中盯盘”一节）。
+盘中盯盘是另一个程序。面板开着的时候，交易日 9:00 到 15:30 它没在跑，面板会把它启动起来；
+首页“盘中提醒”的右上角有“停止”。关掉面板它照样盯，记完收盘确认自己退出。
+不开面板的日子要在终端里启动（命令见参考手册的“盘中盯盘”一节）。
 它不占上面那些任务的位置，可以同时跑。
 """)
 
@@ -521,9 +523,30 @@ WATCH_DONE = "今天已盯完"
 WATCH_CUT = "中途停了"
 WATCH_OFF = "没在跑"
 WATCH_EMPTY = "今天还没有提醒"
-WATCH_START = "盯盘程序没在跑。它要另外启动，命令见参考手册。"
+WATCH_STARTING = "正在启动"
+WATCH_STOPPING = "正在停止"
+WATCH_HELD = "已停止"
+WATCH_STUCK = "启动不了"
+WATCH_STOP, WATCH_GO = "停止", "启动"
+WATCH_STOP_HELP = "今天不再盯，面板也不再自动启动它；明天照常。"
+WATCH_HELD_HINT = "今天手动停了，面板不再自动启动它；明天照常。"
+WATCH_START = "面板这次不会自动启动它，要盯就按“启动”。"
 WATCH_RESTART = "盯盘程序中途停了。重新启动就接着盯，记过的提醒不会再记一遍。"
 WATCH_RESTART_LATE = "盯盘程序今天中途停了，收盘确认没记。现在启动会补上。"
+WATCH_SAID_MAX = 120
+
+
+def watch_stuck(tries: int, said: str, log: str, retry_min: int | None) -> str:
+    """retry_min 是面板隔几分钟再试一次；面板没在自动启动它的时候给 None。"""
+    head = f"盯盘程序启动了 {tries} 次都没跑起来。" if tries > 1 else "盯盘程序启动了，没跑起来。"
+    again = f"面板每 {retry_min} 分钟再试一次。" if retry_min else ""
+    if not said:
+        return f"{head}{again}运行日志在 {log}。"
+    if len(said) > WATCH_SAID_MAX:
+        said = said[:WATCH_SAID_MAX] + "…"
+    return f"{head}{again}运行日志 {log} 的最后一行：{said}"
+
+
 HOME_LAG_BARS = "落后 {n} 个交易日"
 HOME_LAG_AT_LEAST = "落后至少 {n} 个交易日"
 HOME_LAG_DAYS = "已过去 {n} 天"

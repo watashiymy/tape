@@ -73,18 +73,22 @@ def load(root: Path, day: date) -> DayState:
     return state if state is not None and state.day == day.isoformat() else DayState(day=day.isoformat())
 
 
-def save(root: Path, state: DayState) -> None:
-    target = path(root)
+def write_json(target: Path, doc: dict) -> None:
+    """先写到旁边再换过去：面板随时在读，不能让它读到写了一半的。"""
     target.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=FILE + ".", suffix=".tmp")
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=target.name + ".", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(asdict(state), f, ensure_ascii=False)
+            json.dump(doc, f, ensure_ascii=False)
         os.replace(tmp, target)
     except BaseException:
         with contextlib.suppress(OSError):
             os.unlink(tmp)
         raise
+
+
+def save(root: Path, state: DayState) -> None:
+    write_json(path(root), asdict(state))
 
 
 def moment(text: str) -> datetime | None:

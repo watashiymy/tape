@@ -20,7 +20,7 @@ from quant.market.session import Calendar, TradeDay
 from quant.market.sources import StockQuote
 from quant.market.store import MarketStore
 from quant.strategy import build_strategies, strategy_label
-from quant.watch import alerts, feed, tail, touch, watchlist, words
+from quant.watch import alerts, feed, hold, tail, touch, watchlist, words
 from quant.watch import state as day_state
 from quant.watch.alerts import Alert, Center
 from quant.watch.feed import Tick
@@ -754,18 +754,41 @@ def _calendar_stamp(root: Path) -> int:
     return path.stat().st_mtime_ns if path.exists() else 0
 
 
+def _nap(seconds: float, sleep: Callable[[float], None], stopped: Callable[[], bool]) -> bool:
+    """睡够 seconds 秒，返回要不要停。午休和等开盘时一觉 30 秒，按了“停止”不能等那么久，所以分几段睡。"""
+    while seconds > 0:
+        if stopped():
+            return True
+        part = min(POLL_S, seconds)
+        sleep(part)
+        seconds -= part
+    return stopped()
+
+
 def run(root: Path, *, fetcher: feed.Fetcher | None = None,
-        clock: Callable[[], datetime] = watch.now,
+        clock: Callable[[], datetime] | None = None,
         sleep: Callable[[float], None] = stopwatch.sleep,
-        echo: Callable[[str], None] = print) -> int:
+        echo: Callable[[str], None] = print, by_panel: bool = False) -> int:
+    # 钟不能写成参数的默认值：默认值在加载这个文件的那一刻就定死了，那一刻要是换着假钟，它就一直是假的。
+    clock = clock or watch.now
     held = filelock.take(day_state.lock_path(root))
     if held is None:
         echo("已经有一个盯盘程序在跑，这一个不启动。")
         return 1
     fetcher = fetcher or feed.Fetcher()
+
+    def stopped() -> bool:
+        return hold.on(root, clock().date())
+
     try:
+        if not by_panel:
+            # 自己动手启动的就是要盯，之前按过的“停止”到此为止。面板启动的要认它：刚按完“停止”的那一下，面板可能正好在启动。
+            hold.lift(root)
         while True:
             started = clock()
+            if stopped():
+                echo(f"{started:%H:%M:%S} 今天手动停过，不盯。")
+                return 0
             watcher = Watcher(root, started.date(), fetcher=fetcher, clock=clock,
                               calendar=load_calendar(root), echo=echo)
             if watcher.trading is False:
@@ -800,7 +823,9 @@ def run(root: Path, *, fetcher: feed.Fetcher | None = None,
                         wait = POLL_S
                     if wait is None:
                         break
-                    sleep(max(0.0, wait - (stopwatch.monotonic() - began)))
+                    if _nap(max(0.0, wait - (stopwatch.monotonic() - began)), sleep, stopped):
+                        echo(f"{clock():%H:%M:%S} 面板上按了“停止”，今天不盯了。")
+                        return 0
             finally:
                 watcher.shutdown()
             if watcher.finished:

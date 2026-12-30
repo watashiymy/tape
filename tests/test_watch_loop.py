@@ -11,7 +11,7 @@ from quant.data.cache import BarCache
 from quant.journal import store
 from quant.market.session import Calendar
 from quant.market.store import MarketStore
-from quant.watch import alerts, feed, loop, tail, touch, watchlist
+from quant.watch import alerts, feed, hold, loop, tail, touch, watchlist
 from quant.watch import state as day_state
 from quant.watch.tail import Call
 from tests.watch_kit import (CALENDAR, PREV, TODAY, WEEKDAYS, Clock, FakeFetcher, bars, buy,
@@ -1475,10 +1475,10 @@ class Done(Exception):
     pass
 
 
-def run(root, clock, fetcher, sleep=None):
+def run(root, clock, fetcher, sleep=None, **kw):
     said = []
     code = loop.run(root, fetcher=fetcher, clock=clock, echo=said.append,
-                    sleep=sleep or (lambda seconds: clock.tick(3)))
+                    sleep=sleep or (lambda seconds: clock.tick(3)), **kw)
     return code, said
 
 
@@ -1667,3 +1667,97 @@ def test_a_program_left_running_overnight_starts_the_next_day_afresh(tmp_path):
     assert not filelock.is_taken(day_state.lock_path(root))
     assert day_state.peek(root).day == "2026-12-31"
     assert labels(root) == ["开盘前"] and labels(root, date(2026, 12, 31)) == []
+
+
+def test_a_stop_ends_the_run_at_the_next_nap_and_lets_go_of_the_lock(tmp_path):
+    root = pooled(tmp_path)
+    clock, fetcher = Clock("10:00:00"), FakeFetcher()
+    naps = []
+
+    def sleep(seconds):
+        naps.append(seconds)
+        clock.tick(3)
+        if len(naps) == 2:
+            hold.put(root, clock())
+
+    code, said = run(root, clock, fetcher, sleep)
+    assert code == 0 and len(naps) == 2 and len(fetcher.asked) == 2
+    assert said[-1] == "10:00:06 面板上按了“停止”，今天不盯了。"
+    assert not filelock.is_taken(day_state.lock_path(root))
+    assert hold.on(root, TODAY)
+
+
+def test_a_stop_at_lunch_does_not_wait_out_the_half_minute_nap(tmp_path):
+    root = pooled(tmp_path)
+    clock = Clock("12:00:00")
+    naps = []
+
+    def sleep(seconds):
+        naps.append(seconds)
+        clock.tick(seconds)
+        hold.put(root, clock())
+
+    code, said = run(root, clock, FakeFetcher(), sleep)
+    assert code == 0 and naps == [loop.POLL_S]
+    assert said[-1] == "12:00:03 面板上按了“停止”，今天不盯了。"
+
+
+def test_a_long_nap_is_taken_in_short_pieces_that_add_up(tmp_path):
+    root = pooled(tmp_path)
+    clock = Clock("12:00:00")
+    naps = []
+
+    def sleep(seconds):
+        naps.append(seconds)
+        clock.tick(seconds)
+        if len(naps) == 10:
+            raise Done
+
+    with pytest.raises(Done):
+        run(root, clock, FakeFetcher(), sleep)
+    assert max(naps) <= loop.POLL_S and sum(naps) == pytest.approx(loop.IDLE_S, abs=0.5)
+
+
+def test_started_by_the_panel_on_a_day_already_stopped_it_does_not_watch(tmp_path):
+    root = pooled(tmp_path)
+    hold.put(root, datetime(2026, 12, 30, 9, 50))
+    fetcher = FakeFetcher()
+    code, said = run(root, Clock("10:00:00"), fetcher, by_panel=True)
+    assert (code, said) == (0, ["10:00:00 今天手动停过，不盯。"])
+    assert fetcher.asked == [] and hold.on(root, TODAY) and day_state.peek(root) is None
+    assert not filelock.is_taken(day_state.lock_path(root))
+
+
+def test_started_by_hand_it_watches_whatever_was_stopped_before_and_clears_the_stop(tmp_path):
+    root = pooled(tmp_path)
+    hold.put(root, datetime(2026, 12, 30, 9, 50))
+    code, said = run(root, Clock("15:04:57"), FakeFetcher())
+    assert code == 0 and said[-1] == "15:05:00 今天盯完了。"
+    assert not hold.on(root, TODAY)
+
+
+def test_a_second_copy_that_finds_one_running_leaves_the_stop_alone(tmp_path):
+    root = pooled(tmp_path)
+    hold.put(root, datetime(2026, 12, 30, 9, 50))
+    fd = filelock.take(day_state.lock_path(root))
+    try:
+        code, said = run(root, Clock("10:00:00"), FakeFetcher())
+    finally:
+        os.close(fd)
+    assert code == 1 and hold.on(root, TODAY)
+
+
+def test_a_stop_from_yesterday_does_not_keep_the_panel_from_starting_it_today(tmp_path):
+    root = pooled(tmp_path)
+    hold.put(root, datetime(2026, 12, 29, 14, 0))
+    code, said = run(root, Clock("15:04:57"), FakeFetcher(), by_panel=True)
+    assert code == 0 and said[-1] == "15:05:00 今天盯完了。"
+
+
+def test_run_reads_the_clock_that_is_current_when_it_is_called(tmp_path, monkeypatch):
+    from quant import watch
+    root = pooled(tmp_path)
+    monkeypatch.setattr(watch, "now", lambda: datetime(2026, 12, 26, 10, 0))
+    said = []
+    assert loop.run(root, fetcher=FakeFetcher(), echo=said.append, sleep=lambda seconds: None) == 0
+    assert said == ["10:00:00 今天休市，不盯。"]
