@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -78,9 +79,13 @@ def _tencent_segments(raw: bytes) -> dict[str, list[str]]:
 
 def _num(fields: list[str], i: int, what: str) -> float:
     try:
-        return float(fields[i])
+        value = float(fields[i])
+        # float 认 nan 和 inf；它们和谁比都是 False，后面核对价格的那几道都拦不住。
+        if not math.isfinite(value):
+            raise ValueError(fields[i])
     except (IndexError, ValueError) as e:
         raise ParseError(f"{what}：第 {i} 段不是数字（{fields[i] if i < len(fields) else '缺'}）") from e
+    return value
 
 
 def _int(fields: list[str], i: int, what: str) -> int:
@@ -190,6 +195,168 @@ def parse_sina_quotes(raw: bytes, codes: list[str],
                                high=high, low=low, change=change, pct=100 * change / prev,
                                amount_wan=_num(f, 9, code) / 1e4, ts=ts, source="sina")
     return out
+
+
+STOCK_BATCH = 800  # 实测一次 800 只可以，1,200 只会被拒
+
+
+@dataclass(frozen=True)
+class StockQuote:
+    symbol: str
+    name: str
+    price: float
+    prev_close: float
+    open: float  # 今天还没有成交时是 0
+    high: float
+    low: float
+    volume: float  # 股
+    amount: float  # 元
+    ts: datetime  # 数据源自己带的时刻
+    halted: bool
+    limit_up: float | None
+    limit_down: float | None
+    source: str
+
+    @property
+    def traded(self) -> bool:
+        return not self.halted and self.open > 0
+
+
+@dataclass(frozen=True)
+class StockQuotes:
+    quotes: dict[str, StockQuote]
+    errors: dict[str, str]  # 读不出来的那几只各自的原因
+
+
+def stock_code(symbol: str) -> str:
+    return ("sh" if symbol.startswith("6") else "sz") + symbol
+
+
+def tencent_stock_url(symbols: list[str], also: tuple[str, ...] = ()) -> str:
+    return "https://qt.gtimg.cn/q=" + ",".join([*map(stock_code, symbols), *also])
+
+
+def sina_stock_url(symbols: list[str], also: tuple[str, ...] = ()) -> str:
+    return sina_quote_url([*map(stock_code, symbols), *also])
+
+
+def tencent_time(raw: bytes, code: str) -> datetime | None:
+    f = _tencent_segments(raw).get(code)
+    return _tencent_ts(f[30]) if f is not None and len(f) > 30 else None
+
+
+def sina_time(raw: bytes, code: str) -> datetime | None:
+    m = re.search(rf'hq_str_{code}="([^"]*)"', raw.decode("gb18030", errors="replace"))
+    f = m.group(1).split(",") if m else []
+    try:
+        return datetime.combine(datetime.strptime(f[30], "%Y-%m-%d").date(), time.fromisoformat(f[31]))
+    except (IndexError, ValueError):
+        return None
+
+
+_T_STOCK_FIELDS = 49
+
+
+def parse_tencent_stocks(raw: bytes, symbols: list[str]) -> StockQuotes:
+    """一只读不出来不连累别的，原因记在 errors 里。整份都读不出来算不算取数失败，由调用方定。"""
+    segs = _tencent_segments(raw)
+    quotes: dict[str, StockQuote] = {}
+    errors: dict[str, str] = {}
+    for symbol in symbols:
+        f = segs.get(stock_code(symbol))
+        try:
+            if f is None:
+                raise ParseError("腾讯返回里没有这一只")
+            quotes[symbol] = _tencent_stock(f, symbol)
+        except ParseError as e:
+            errors[symbol] = str(e)
+    return StockQuotes(quotes, errors)
+
+
+def _tencent_stock(f: list[str], symbol: str) -> StockQuote:
+    if len(f) < _T_STOCK_FIELDS:
+        raise ParseError(f"只有 {len(f)} 段，少于所需的 {_T_STOCK_FIELDS} 段")
+    if f[2] != symbol:
+        raise ParseError(f"第 2 段是 {f[2]!r}，不是代码 {symbol}")
+    price, prev, opn = _num(f, 3, symbol), _num(f, 4, symbol), _num(f, 5, symbol)
+    high, low, change = _num(f, 33, symbol), _num(f, 34, symbol), _num(f, 31, symbol)
+    ts = _tencent_ts(f[30])
+    if ts is None:
+        raise ParseError(f"时刻读不出来：{f[30]!r}")
+    if price <= 0 or prev <= 0:
+        raise ParseError(f"价格非正：现价 {price} 昨收 {prev}")
+    if abs(change - (price - prev)) > 0.011:
+        raise ParseError(f"涨跌额 {change} 与 现价−昨收 {price - prev:.4f} 对不上")
+    halted = f[40] != ""
+    if not halted and opn > 0:
+        _check_range(opn, price, high, low)
+    limit_up, limit_down = _limits(f[47], f[48], prev)
+    try:
+        amount_wan = float(f[57]) if len(f) > 57 and f[57] else _num(f, 37, symbol)
+        if not math.isfinite(amount_wan):
+            raise ValueError(f[57])
+    except ValueError:
+        amount_wan = _num(f, 37, symbol)
+    return StockQuote(symbol=symbol, name=f[1], price=price, prev_close=prev, open=opn,
+                      high=high, low=low, volume=_num(f, 36, symbol) * 100,
+                      amount=amount_wan * 1e4, ts=ts, halted=halted,
+                      limit_up=limit_up, limit_down=limit_down, source="tencent")
+
+
+def _check_range(opn: float, price: float, high: float, low: float) -> None:
+    if low <= 0 or high < max(opn, price) - 1e-9 or low > min(opn, price) + 1e-9:
+        raise ParseError(f"高低价与开盘、现价对不上：开 {opn} 现 {price} 高 {high} 低 {low}")
+
+
+def _limits(up: str, down: str, prev: float) -> tuple[float | None, float | None]:
+    try:
+        limit_up, limit_down = float(up), float(down)
+    except ValueError:
+        return None, None
+    if not 0 < limit_down < prev < limit_up:
+        return None, None
+    return limit_up, limit_down
+
+
+def parse_sina_stocks(raw: bytes, symbols: list[str]) -> StockQuotes:
+    text = raw.decode("gb18030", errors="replace")
+    segs = {m.group(1): m.group(2) for m in _SINA_LINE.finditer(text)}
+    quotes: dict[str, StockQuote] = {}
+    errors: dict[str, str] = {}
+    for symbol in symbols:
+        try:
+            quotes[symbol] = _sina_stock(segs.get(stock_code(symbol)), symbol)
+        except ParseError as e:
+            errors[symbol] = str(e)
+    return StockQuotes(quotes, errors)
+
+
+def _sina_stock(body: str | None, symbol: str) -> StockQuote:
+    if not body:
+        raise ParseError("新浪返回里没有这一只")
+    f = body.split(",")
+    if len(f) < _S_MIN_FIELDS:
+        raise ParseError(f"只有 {len(f)} 段，少于 {_S_MIN_FIELDS}")
+    try:
+        day = datetime.strptime(f[30], "%Y-%m-%d").date()
+        ts = datetime.combine(day, time.fromisoformat(f[31]))
+    except ValueError as e:
+        raise ParseError(f"日期/时间解析失败：{f[30]} {f[31]}") from e
+    opn, prev, price = _num(f, 1, symbol), _num(f, 2, symbol), _num(f, 3, symbol)
+    high, low = _num(f, 4, symbol), _num(f, 5, symbol)
+    halted = f[32] != "00"
+    if prev <= 0:
+        raise ParseError(f"昨收非正：{prev}")
+    # 停牌和还没开盘的，新浪的现价可能是 0；只看状态码，不拿 0 当依据。
+    if price <= 0:
+        if not halted and opn > 0:
+            raise ParseError(f"现价非正：{price}")
+        price = prev
+    if not halted and opn > 0:
+        _check_range(opn, price, high, low)
+    return StockQuote(symbol=symbol, name=f[0].strip(), price=price, prev_close=prev, open=opn,
+                      high=high, low=low, volume=_num(f, 8, symbol), amount=_num(f, 9, symbol),
+                      ts=ts, halted=halted, limit_up=None, limit_down=None, source="sina")
 
 
 @dataclass(frozen=True)

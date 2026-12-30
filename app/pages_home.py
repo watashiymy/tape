@@ -10,6 +10,7 @@ import mine_ui
 import stops_ui
 import theme
 import ui
+import watch_ui
 from quant import market
 from quant.market import breadth, live, session, sources, trend, turnover
 from quant.market.session import Calendar, Decision, State, TradeDay
@@ -358,6 +359,7 @@ def page_home() -> None:
     _first_run_hint()
     ledger = mine_ui.load_ledger()
     _holding_notices(ledger)
+    watch_ui.section()
     mine_ui.section(ledger, _calendar())
     key = _job_key()
     (_live_30 if _page_interval() == session.LIVE_INTERVAL_S else _live_60)(key)

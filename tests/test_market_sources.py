@@ -511,3 +511,133 @@ def test_kline_shenzhen_turnover_equals_baostock_whole_market():
     amount = {b.day: b.amount_wan for b in bars}[_date(2026, 9, 22)] * 1e4
     # baostock 给的深证综指（sz.399106）当天成交额，单位元。
     assert abs(amount - 1127554799048.82) < 1e4
+
+
+BIG = ["600519", "000333", "600036", "601318", "600900", "600030", "600276", "601088", "600887",
+       "601899", "000651", "000858"]
+HALTED = ["000656", "000679", "603213"]
+MIXED = [*HALTED, "600909", "603100", "600519", "000333"]
+
+
+def _mutate_sina(raw: bytes, code: str, idx: int, value: str) -> bytes:
+    lines = raw.decode("gb18030").splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith(f"var hq_str_{code}="):
+            head, body = line.split('="', 1)
+            fields = body.rstrip('";').split(",")
+            fields[idx] = value
+            lines[i] = head + '="' + ",".join(fields) + '";'
+    return "\n".join(lines).encode("gb18030")
+
+
+def test_stock_codes_get_the_exchange_prefix_and_urls_carry_the_extras():
+    assert sources.stock_code("600519") == "sh600519" and sources.stock_code("000333") == "sz000333"
+    assert sources.tencent_stock_url(["600519", "000333"], ("sh000001",)) == \
+        "https://qt.gtimg.cn/q=sh600519,sz000333,sh000001"
+    assert sources.sina_stock_url(["600519"], ("sh000001",)) == \
+        "https://hq.sinajs.cn/list=sh600519,sh000001"
+
+
+def test_parse_tencent_stocks_from_recording():
+    got = sources.parse_tencent_stocks(_fix("tencent_stocks.bin"), BIG)
+    assert set(got.quotes) == set(BIG) and not got.errors
+    q = got.quotes["600519"]
+    assert q.name == "贵州茅台" and q.source == "tencent" and q.traded and not q.halted
+    assert q.low <= q.price <= q.high and q.limit_down < q.prev_close < q.limit_up
+    assert q.ts == datetime(2026, 12, 30, 14, 19, 30)
+    assert (q.limit_up, q.limit_down) == (1685.2, 1378.8)
+
+
+def test_parse_sina_stocks_from_recording():
+    got = sources.parse_sina_stocks(_fix("sina_stocks.bin"), BIG)
+    assert set(got.quotes) == set(BIG) and not got.errors
+    q = got.quotes["000333"]
+    assert q.name == "美的集团" and q.source == "sina" and q.traded
+    assert q.limit_up is None and q.limit_down is None
+    assert q.ts.date() == _date(2026, 12, 30)
+
+
+def test_the_two_sources_agree_once_units_are_converted():
+    tencent = sources.parse_tencent_stocks(_fix("tencent_stocks.bin"), BIG).quotes
+    sina = sources.parse_sina_stocks(_fix("sina_stocks.bin"), BIG).quotes
+    for symbol in BIG:
+        a, b = tencent[symbol], sina[symbol]
+        assert (a.prev_close, a.open) == (b.prev_close, b.open), symbol
+        # 两次请求隔了不到一秒，成交量和成交额只会差一点；单位弄错的话会差一百倍、一万倍。
+        assert abs(a.volume / b.volume - 1) < 0.02 and abs(a.amount / b.amount - 1) < 0.02, symbol
+
+
+def test_suspended_stocks_are_flagged_by_both_sources_and_never_count_as_traded():
+    for got in (sources.parse_tencent_stocks(_fix("tencent_stocks_mixed.bin"), MIXED),
+                sources.parse_sina_stocks(_fix("sina_stocks_mixed.bin"), MIXED)):
+        assert not got.errors
+        assert {s for s, q in got.quotes.items() if q.halted} == set(HALTED)
+        assert all(not got.quotes[s].traded and got.quotes[s].price == got.quotes[s].prev_close
+                   for s in HALTED)
+        assert got.quotes["600519"].traded
+
+
+def test_a_suspended_stock_priced_at_zero_by_sina_falls_back_to_the_previous_close():
+    raw = _mutate_sina(_fix("sina_stocks_mixed.bin"), "sz000656", 3, "0.000")
+    q = sources.parse_sina_stocks(raw, MIXED).quotes["000656"]
+    assert q.halted and q.price == q.prev_close == 0.41
+
+
+def test_a_trading_stock_priced_at_zero_is_unreadable_not_free():
+    raw = _mutate_sina(_fix("sina_stocks.bin"), "sh600519", 3, "0.000")
+    got = sources.parse_sina_stocks(raw, BIG)
+    assert "600519" in got.errors and "600519" not in got.quotes and len(got.quotes) == len(BIG) - 1
+
+
+def test_one_unreadable_stock_does_not_spoil_the_rest():
+    raw = _mutate(_fix("tencent_stocks.bin"), "sz000333", 3, "abc")
+    got = sources.parse_tencent_stocks(raw, [*BIG, "600000"])
+    assert set(got.errors) == {"000333", "600000"} and set(got.quotes) == set(BIG) - {"000333"}
+    assert "没有这一只" in got.errors["600000"]
+
+
+def test_a_tencent_stock_line_shifted_by_one_field_is_caught():
+    text = _fix("tencent_stocks.bin").decode("gbk")
+    shifted = text.replace('v_sh600519="1~', 'v_sh600519="1~X~', 1).encode("gbk")
+    got = sources.parse_tencent_stocks(shifted, BIG)
+    assert "600519" in got.errors and "600519" not in got.quotes
+
+
+def test_high_and_low_must_bracket_the_price():
+    raw = _mutate(_fix("tencent_stocks.bin"), "sh600519", 34, "1600.00")
+    assert "高低价" in sources.parse_tencent_stocks(raw, BIG).errors["600519"]
+    raw = _mutate_sina(_fix("sina_stocks.bin"), "sh600519", 4, "1.000")
+    assert "高低价" in sources.parse_sina_stocks(raw, BIG).errors["600519"]
+
+
+@pytest.mark.parametrize("junk", ["nan", "inf", "-inf"])
+def test_a_number_that_is_not_finite_is_unreadable(junk):
+    raw = _mutate(_fix("tencent_stocks.bin"), "sh600519", 4, junk)
+    assert "不是数字" in sources.parse_tencent_stocks(raw, BIG).errors["600519"]
+    raw = _mutate_sina(_fix("sina_stocks.bin"), "sh600519", 2, junk)
+    assert "不是数字" in sources.parse_sina_stocks(raw, BIG).errors["600519"]
+    exact = sources.parse_tencent_stocks(_fix("tencent_stocks.bin"), BIG).quotes["600519"].amount
+    raw = _mutate(_fix("tencent_stocks.bin"), "sh600519", 57, junk)
+    rounded = sources.parse_tencent_stocks(raw, BIG).quotes["600519"].amount
+    assert rounded > 0 and abs(rounded / exact - 1) < 1e-4
+
+
+def test_missing_limit_prices_keep_the_quote():
+    raw = _mutate(_fix("tencent_stocks.bin"), "sh600519", 47, "")
+    q = sources.parse_tencent_stocks(raw, BIG).quotes["600519"]
+    assert q.limit_up is None and q.limit_down is None and q.price > 0
+
+
+def test_codes_the_source_does_not_know_are_errors_of_their_own_not_a_failed_parse():
+    got = sources.parse_tencent_stocks(b'v_pv_none_match="1";', ["600519"])
+    assert got.quotes == {} and got.errors == {"600519": "腾讯返回里没有这一只"}
+    got = sources.parse_sina_stocks(b'var hq_str_sh600519="";', ["600519"])
+    assert got.quotes == {} and got.errors == {"600519": "新浪返回里没有这一只"}
+    assert sources.parse_tencent_stocks(b"", []) == sources.StockQuotes({}, {})
+
+
+def test_the_index_line_gives_each_source_its_own_clock():
+    assert sources.tencent_time(_fix("tencent_stocks.bin"), "sh000001") == datetime(2026, 12, 30, 14, 19, 30)
+    assert sources.sina_time(_fix("sina_stocks.bin"), "sh000001") == datetime(2026, 12, 30, 14, 19, 29)
+    assert sources.tencent_time(_fix("tencent_stocks.bin"), "sh999999") is None
+    assert sources.sina_time(b"garbage", "sh000001") is None

@@ -297,6 +297,9 @@ _CLI = _f("""所有任务也能在终端里用命令行跑，效果与面板按�
 - 终端里起的任务，面板**看不见**它的进度（结果照样出现在页面上）；
 - 它也不受面板“同时只跑一个”的保护——终端已经在跑扫描时别再去面板起任务，
   两边会互相把对方的数据连接踢掉，两个都跑不完。要么全在面板点，要么全在终端跑。
+
+盘中盯盘是另一个程序，面板上没有它的按钮，只能在终端里启动（命令见参考手册的“盘中盯盘”一节）。
+它不占上面那些任务的位置，可以同时跑。
 """)
 
 SECTIONS: tuple[Section, ...] = (
@@ -509,6 +512,18 @@ HOME_MINE_NO_SIGNALS = "没有新信号"
 HOME_MINE_BUYS, HOME_MINE_SELLS = "买入 {n} 只", "卖出 {n} 只"
 HOME_MINE_AND_MORE = "{names} 等"
 HOME_MINE_FOUND = "报出 {n:,} 只"
+WATCH_TITLE = "盘中提醒"
+WATCH_COUNT = "今天 {n:,} 条"
+WATCH_RUNNING = "运行中"
+WATCH_SILENT = "没有响应"
+WATCH_LOST = "取不到行情"
+WATCH_DONE = "今天已盯完"
+WATCH_CUT = "中途停了"
+WATCH_OFF = "没在跑"
+WATCH_EMPTY = "今天还没有提醒"
+WATCH_START = "盯盘程序没在跑。它要另外启动，命令见参考手册。"
+WATCH_RESTART = "盯盘程序中途停了。重新启动就接着盯，记过的提醒不会再记一遍。"
+WATCH_RESTART_LATE = "盯盘程序今天中途停了，收盘确认没记。现在启动会补上。"
 HOME_LAG_BARS = "落后 {n} 个交易日"
 HOME_LAG_AT_LEAST = "落后至少 {n} 个交易日"
 HOME_LAG_DAYS = "已过去 {n} 天"
