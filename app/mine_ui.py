@@ -51,6 +51,15 @@ def load_ledger() -> Ledger | None:
     return Ledger(report, stops_ui.holdings(report.positions), trades.empty)
 
 
+def holding_notices(ledger: Ledger | None) -> None:
+    if ledger is None:
+        ui.notice_card([(theme.notice(guide.STOP_LEDGER_UNREADABLE), "positions",
+                         guide.STOP_LEDGER_LINK, ":material/account_balance_wallet:")])
+        return
+    held = [h for h in ledger.held if h.stop]
+    ui.notice_card(stops_ui.notice_rows(held, behind=guide.STOP_PRICES_BEHIND))
+
+
 def section(ledger: Ledger | None, calendar: Calendar | None) -> None:
     signals = latest.signal_file(ui.OUTPUT / "signals")
     scan = ui.latest_scan()

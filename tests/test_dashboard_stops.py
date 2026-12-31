@@ -65,9 +65,7 @@ def _calendar(root: Path) -> None:
 
 
 def _open(root: Path, page: str = HOME) -> AppTest:
-    at = AppTest.from_file(str(copy_app(root)), default_timeout=30).run()
-    if page != HOME:
-        at = goto_page(at, page)
+    at = goto_page(AppTest.from_file(str(copy_app(root)), default_timeout=30), page)
     assert not at.exception, at.exception
     return at
 

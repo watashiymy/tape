@@ -7,7 +7,6 @@ import streamlit as st
 
 import guide
 import mine_ui
-import stops_ui
 import theme
 import ui
 from quant import market
@@ -294,15 +293,6 @@ def _first_run_hint() -> None:
         st.page_link(ui.page_ref("guide"), label="第一次用？先看“使用说明”", icon=":material/menu_book:")
 
 
-def _holding_notices(ledger: mine_ui.Ledger | None) -> None:
-    if ledger is None:
-        ui.notice_card([(theme.notice(guide.STOP_LEDGER_UNREADABLE), "positions",
-                         guide.STOP_LEDGER_LINK, ":material/account_balance_wallet:")])
-        return
-    held = [h for h in ledger.held if h.stop]
-    ui.notice_card(stops_ui.notice_rows(held, behind=guide.STOP_PRICES_BEHIND))
-
-
 TREND_WINDOWS = ((20, "above20", "n20"), (60, "above60", "n60"), (200, "above200", "n200"))
 
 
@@ -357,7 +347,7 @@ def page_home() -> None:
     ui.page_head("市场概览")
     _first_run_hint()
     ledger = mine_ui.load_ledger()
-    _holding_notices(ledger)
+    mine_ui.holding_notices(ledger)
     mine_ui.section(ledger, _calendar())
     key = _job_key()
     (_live_30 if _page_interval() == session.LIVE_INTERVAL_S else _live_60)(key)

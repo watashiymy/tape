@@ -40,7 +40,7 @@ SANS = '"TAPE Digits", "PingFang SC", "Noto Sans SC", "Helvetica Neue", sans-ser
 MONO = palette.MONO
 
 BRAND = "TAPE"
-BRAND_SUB = "A股日线信号"
+BRAND_SUB = "多市场日线研究"
 PAGE_TITLE = f"{BRAND} · {BRAND_SUB}"
 BRAND_LOGO_SIZE = "large"
 SIDEBAR_WIDTH = 240

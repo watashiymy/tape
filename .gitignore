@@ -19,3 +19,6 @@ config/*.lock
 journal/*.tmp
 config/*.tmp
 .claude/
+
+# Personal market data, research snapshots and simulated accounts
+data/research/

@@ -211,12 +211,12 @@ def test_scan_section_ranks_volume_ratio_above_pct_chg():
         "没说明涨跌幅的参考价值低于放量倍数"
 
 
-EXPECTED_SECTIONS = ("tasks", "workflow", "scan", "metrics", "strategies",
+EXPECTED_SECTIONS = ("research", "tasks", "workflow", "scan", "metrics", "strategies",
                      "limits", "userdata", "safety", "cli")
 
 # 和上面那张表不重复：把一节挪到相邻页时总顺序不变，只有这张表发现得了。
 EXPECTED_PAGE_SECTIONS = {
-    "guide": ("tasks", "workflow", "scan"),
+    "guide": ("research", "tasks", "workflow", "scan"),
     "guide_metrics": ("metrics", "strategies"),
     "guide_limits": ("limits", "userdata", "safety", "cli"),
 }
@@ -252,6 +252,17 @@ def test_every_section_has_a_title_and_a_body(key):
 def test_section_lookup_rejects_an_unknown_key():
     with pytest.raises(KeyError):
         guide.section("no-such-section")
+
+
+def test_research_guide_links_the_stages_and_explains_execution():
+    body = guide.section("research").body
+    for page in ("研究工作台", "数据中心", "因子研究", "组合回测", "实验记录", "模拟跟踪"):
+        assert page in body
+    for detail in ("合成日线", "同一市场", "上一交易日收盘", "不会向券商下单"):
+        assert detail in body
+    for folder in RESEARCH_FOLDERS:
+        assert folder in guide.section("userdata").body
+        assert folder in _reference_section("你的数据")
 
 
 def test_the_task_section_draws_the_closed_loop():
@@ -334,6 +345,7 @@ def test_no_user_facing_copy_claims_the_default_bind_is_safe():
 
 
 USER_FILES = ("journal/trades.csv", "config/universe.local.yaml")
+RESEARCH_FOLDERS = ("data/research/", "output/research/")
 
 
 def test_the_userdata_section_names_the_two_files_that_belong_to_the_user():
@@ -789,13 +801,13 @@ def test_bold_markers_never_show_up_as_asterisks():
     assert hits == {}
 
 
-def test_the_userdata_section_names_only_the_two_user_files():
+def test_the_userdata_section_names_only_user_files_and_research_folders():
     body = guide.section("userdata").body
     stripped = body
-    for path in USER_FILES:
+    for path in (*USER_FILES, *RESEARCH_FOLDERS):
         stripped = stripped.replace(path, "")
     for token in ("config/", "output/", "data/", "journal/", ".csv", ".yaml", ".bak"):
-        assert token not in stripped, f"“你的数据与备份”一节除那两个文件外还写了 {token!r}"
+        assert token not in stripped, f"“你的数据与备份”一节除需备份的文件和目录外还写了 {token!r}"
 
 
 def test_no_copy_talks_about_the_document_itself():
@@ -906,7 +918,7 @@ def test_trend_chart_copy_exists():
 def test_breadth_job_help_says_which_page_uses_it_and_has_no_stray_space():
     text = guide.JOB_HELP["market_breadth"]
     assert "需要 约" not in text, "FACTS 值自带“约”，前面不能再有空格"
-    assert "首页的“趋势宽度”" in text, text
+    assert "“市场概览”页的“趋势宽度”" in text, text
 
 
 def test_every_help_text_renders_cleanly_in_a_help_dot():

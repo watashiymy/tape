@@ -12,7 +12,7 @@ from quant import market
 from quant.market import live, session, sources
 from quant.market.sources import FetchError
 from quant.runner import process
-from tests.conftest import FIXTURES_MARKET, app_module, copy_app, fixture_http_get
+from tests.conftest import FIXTURES_MARKET, app_module, copy_app, fixture_http_get, goto_page
 
 HOME = "市场概览"
 TENCENT_QUOTES, SINA_QUOTES = "qt.gtimg.cn/q=", "hq.sinajs.cn"
@@ -45,7 +45,7 @@ def _turnover_lines(at) -> list[str]:
 
 
 def _home(tmp_path):
-    return AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    return goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30), "市场概览")
 
 
 def _fixture_day():
@@ -89,8 +89,8 @@ def _fallback_parts() -> tuple[str, str]:
     return head, tail
 
 
-def test_the_home_page_head_renders_without_switching_pages(tmp_path):
-    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+def test_the_home_page_head_renders_at_home(tmp_path):
+    at = goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30), "市场概览")
     assert not at.exception, at.exception
     heads = [e.proto.body for e in at.get("html") if 'class="qd-head"' in e.proto.body]
     assert len(heads) == 1, heads
@@ -100,7 +100,7 @@ def test_the_home_page_head_renders_without_switching_pages(tmp_path):
 def test_opening_the_home_page_starts_no_process(tmp_path, monkeypatch):
     calls = []
     monkeypatch.setattr(process, "start", lambda *a, **k: calls.append(a))
-    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    at = goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30), "市场概览")
     assert not at.exception, at.exception
     assert calls == []
 

@@ -23,23 +23,29 @@ _SPEC.loader.exec_module(theme)
 
 EXPECTED_GROUPS = {
     "": [
+        ("研究工作台", ":material/space_dashboard:", "desk"),
+        ("数据中心", ":material/database:", "data"),
+        ("因子研究", ":material/science:", "factors"),
+        ("组合回测", ":material/tune:", "lab"),
+        ("实验记录", ":material/history:", "experiments"),
+        ("模拟跟踪", ":material/radar:", "tracking"),
+    ],
+    "A股工具": [
         ("市场概览", ":material/monitoring:", "home"),
         ("任务控制台", ":material/play_circle:", "console"),
         ("信号", ":material/notifications:", "signals"),
-    ],
-    "手册": [
-        ("使用说明", ":material/menu_book:", "guide"),
-        ("读懂回测", ":material/insights:", "guide-metrics"),
-        ("边界与安全", ":material/shield:", "guide-limits"),
+        ("信号池", ":material/list:", "universe"),
+        ("回测报告", ":material/assessment:", "backtest"),
+        ("个股K线", ":material/candlestick_chart:", "kline"),
     ],
     "交易日志": [
         ("记账", ":material/edit_note:", "journal"),
         ("持仓与盈亏", ":material/account_balance_wallet:", "positions"),
     ],
-    "研究": [
-        ("信号池", ":material/list:", "universe"),
-        ("回测报告", ":material/assessment:", "backtest"),
-        ("个股K线", ":material/candlestick_chart:", "kline"),
+    "手册": [
+        ("使用说明", ":material/menu_book:", "guide"),
+        ("读懂回测", ":material/insights:", "guide-metrics"),
+        ("边界与安全", ":material/shield:", "guide-limits"),
     ],
 }
 EXPECTED_PAGES = [page for group in EXPECTED_GROUPS.values() for page in group]
@@ -47,7 +53,7 @@ EXPECTED_PAGES = [page for group in EXPECTED_GROUPS.values() for page in group]
 
 def test_the_brand_is_tape_with_a_chinese_subtitle():
     assert theme.BRAND == "TAPE"
-    assert theme.BRAND_SUB == "A股日线信号"
+    assert theme.BRAND_SUB == "多市场日线研究"
 
 
 def test_the_brand_logo_is_a_self_contained_svg_data_uri():
@@ -151,14 +157,14 @@ def test_the_record_jump_targets_the_entry_subpage(tmp_path, monkeypatch):
         "跳页钩子没接到 ENTRY_PAGE 上"
 
 
-def test_the_console_is_the_first_page(tmp_path, monkeypatch):
+def test_the_research_desk_is_the_first_page(tmp_path, monkeypatch):
     _, pages = _declared_pages(tmp_path, monkeypatch)
-    assert pages[0].title == "市场概览"
+    assert pages[0].title == "研究工作台"
 
 
-def test_the_console_is_the_only_default_page(tmp_path, monkeypatch):
+def test_the_research_desk_is_the_only_default_page(tmp_path, monkeypatch):
     _, pages = _declared_pages(tmp_path, monkeypatch)
-    assert [p.title for p in pages if p.default] == ["市场概览"]
+    assert [p.title for p in pages if p.default] == ["研究工作台"]
 
 
 def test_url_paths_are_unique_and_match_the_test_helper(tmp_path, monkeypatch):
@@ -187,12 +193,12 @@ def test_the_sidebar_has_no_radio_widget_left(tmp_path):
     assert at.sidebar.radio == [], "侧栏还留着圆点选择器"
 
 
-def test_the_console_is_the_landing_page(tmp_path):
+def test_the_research_desk_is_the_landing_page(tmp_path):
     at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
     assert not at.exception, at.exception
     heads = [e.proto.body for e in at.get("html") if 'class="qd-head"' in e.proto.body]
     assert len(heads) == 1, heads
-    assert 'class="qd-title">市场概览<' in heads[0], heads[0]
+    assert 'class="qd-title">研究工作台<' in heads[0], heads[0]
 
 
 @pytest.mark.parametrize("title", [p[0] for p in EXPECTED_PAGES])

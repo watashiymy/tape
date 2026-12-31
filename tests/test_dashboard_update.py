@@ -78,9 +78,7 @@ def _record(root: Path, status: str, *failures: autorun.Failure, name: str = aut
 
 
 def _open(root: Path, page: str = HOME) -> AppTest:
-    at = AppTest.from_file(str(copy_app(root)), default_timeout=30).run()
-    if page != HOME:
-        goto_page(at, page)
+    at = goto_page(AppTest.from_file(str(copy_app(root)), default_timeout=30), page)
     assert not at.exception, at.exception
     return at
 
@@ -236,12 +234,16 @@ def test_a_run_cut_off_is_told_and_one_stopped_by_hand_is_not(root, update_ui, s
     assert trouble.startswith(said) and bool(trouble) is bool(said)
 
 
-def test_every_page_offers_it_in_the_same_place(root):
+def test_a_share_tools_offer_updates_and_research_pages_switch_source(root):
     _all(root, THU)
     at = _open(root)
     for page in PAGE_URL_PATHS:
         goto_page(at, page)
         assert not at.exception, at.exception
+        if page in {"研究工作台", "数据中心", "因子研究", "组合回测", "实验记录", "模拟跟踪"}:
+            assert not any(b.key == "update_start" for b in at.button)
+            assert any(b.key == "research_source" for b in at.get("button_group"))
+            continue
         button = at.button("update_start")
         assert button.label == "更新" and button.help.startswith("约 20 分钟。"), (page, button.label, button.help)
         assert "数据截至 09-17" in _status(at) and sits_on_the_right(at, "update_start"), page

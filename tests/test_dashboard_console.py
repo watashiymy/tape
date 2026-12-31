@@ -128,7 +128,7 @@ def test_home_is_the_default_landing_page(tmp_path):
     at = AppTest.from_file(str(dashboard), default_timeout=30).run()
     assert not at.exception
     heads = [e.proto.body for e in at.get("html") if 'class="qd-head"' in e.proto.body]
-    assert heads and 'class="qd-title">市场概览<' in heads[0], heads
+    assert heads and 'class="qd-title">研究工作台<' in heads[0], heads
     at = goto_page(at, CONSOLE)
     assert not at.exception
     heads = [e.proto.body for e in at.get("html") if 'class="qd-head"' in e.proto.body]
@@ -140,14 +140,14 @@ def _guide_links(at: AppTest) -> list[str]:
 
 
 def test_console_points_first_time_users_at_the_guide(tmp_path):
-    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    at = goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30), "市场概览")
     assert not at.exception, at.exception
     assert _guide_links(at) == ["第一次用？先看“使用说明”"], _guide_links(at)
 
 
 def test_the_first_run_hint_disappears_once_anything_has_run(tmp_path):
     _fake_run(tmp_path, "backtest", "success", log="全部完成: 2 个策略\n", exit_code=0)
-    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    at = goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30), "市场概览")
     assert not at.exception, at.exception
     assert _guide_links(at) == [], _guide_links(at)
 
@@ -156,7 +156,7 @@ def test_the_first_run_hint_stays_quiet_when_the_state_file_is_corrupt(tmp_path)
     runs = tmp_path / "output" / "runs"
     runs.mkdir(parents=True)
     (runs / "backtest.json").write_text('{"script": "backtest", "pid":', encoding="utf-8")
-    at = AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30).run()
+    at = goto_page(AppTest.from_file(str(copy_app(tmp_path)), default_timeout=30), "市场概览")
     assert not at.exception, at.exception
     assert _guide_links(at) == []
 

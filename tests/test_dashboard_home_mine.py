@@ -70,7 +70,7 @@ def _breadth(root: Path, day: date) -> None:
 
 
 def _open(root: Path) -> AppTest:
-    at = AppTest.from_file(str(copy_app(root)), default_timeout=30).run()
+    at = goto_page(AppTest.from_file(str(copy_app(root)), default_timeout=30), "市场概览")
     assert not at.exception, at.exception
     return at
 

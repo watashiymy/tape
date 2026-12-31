@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import select
 import signal
 import subprocess
 import tempfile
@@ -75,7 +76,22 @@ def is_alive(pid: int) -> bool:
         return True
     except OSError:
         return False
-    return True
+    # Linux 容器里，面板未必能 wait 到已退出的孙进程；只要还没被回收，kill(pid, 0)
+    # 就会成功。pidfd 在进程退出时即变为可读，检查它不会拿走父进程要用的退出码。
+    if not hasattr(os, "pidfd_open"):
+        return True
+    try:
+        fd = os.pidfd_open(pid)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # 内核太旧或不允许打开时，沿用上面的探活结果
+    try:
+        poller = select.poll()
+        poller.register(fd, select.POLLIN)
+        return not poller.poll(0)
+    finally:
+        os.close(fd)
 
 
 def _probe(pid: int) -> tuple[str, int | None]:
@@ -163,6 +179,11 @@ def read_state(job_name: str, runs_dir: str | Path) -> RunState | None:
         return _finish(state, runs_dir, exit_code=rc)
     if kind == "unknown":
         if not is_alive(state.pid) or _log_is_stale(state):
+            # 另一进程还在主持这一串时，等它收取子进程的真实退出码。面板抢先
+            # 按日志推断的话，刚退出、尚未 wait 的正常任务也可能被记成失败。
+            chain = running_chain(runs_dir)
+            if chain is not None and chain.pid != os.getpid() and chain.job == job_name:
+                return state
             return _reap_zombie(state, runs_dir)
     return state
 
@@ -247,6 +268,11 @@ def _chain_gone(runs_dir: str | Path, pid: int, timeout: float) -> bool:
 def end_chain(runs_dir: str | Path, grace_s: float = TERM_GRACE_S) -> Chain | None:
     """让那一串不再往下跑，返回它停在哪一件；正在跑的那一件要另外停。"""
     chain = running_chain(runs_dir)
+    # 刚占上锁、还没来得及写下 pid 时就点了停止。不要漏掉这次请求，也不能给 0 发信号。
+    deadline = time.monotonic() + min(grace_s, REAP_WAIT_S)
+    while chain is not None and chain.pid == 0 and time.monotonic() < deadline:
+        time.sleep(0.01)
+        chain = running_chain(runs_dir)
     if chain is None or chain.pid <= 0:
         return None
     try:

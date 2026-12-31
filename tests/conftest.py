@@ -27,6 +27,12 @@ def copy_app(tmp_path: Path) -> Path:
 
 
 PAGE_URL_PATHS = {
+    "研究工作台": "desk",
+    "数据中心": "data",
+    "因子研究": "factors",
+    "组合回测": "lab",
+    "实验记录": "experiments",
+    "模拟跟踪": "tracking",
     "市场概览": "home",
     "使用说明": "guide",
     "读懂回测": "guide-metrics",
@@ -301,7 +307,7 @@ def no_real_schedule(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def offline_market(request, monkeypatch):
-    """每个 AppTest 都会先渲染落地页“市场概览”，所以离线取数和冻结时钟对全部面板测试生效，不只是首页的。"""
+    """A 股行情片段和时钟在所有面板测试中固定，切换到市场概览时也不联网。"""
     from quant import market
     from quant.market import live
     import requests.adapters

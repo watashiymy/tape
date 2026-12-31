@@ -209,6 +209,47 @@ def test_is_alive_true_for_self_false_for_dead():
     assert process.is_alive(dead_pid()) is False
 
 
+def test_probe_checks_exit_even_before_the_parent_reaps_the_process(monkeypatch):
+    # 用管道模拟 Linux 的 pidfd，两种状态都不需要真的留下僵尸进程。
+    reader, writer = os.pipe()
+    try:
+        monkeypatch.setattr(os, "pidfd_open", lambda pid: os.dup(reader), raising=False)
+        assert process.is_alive(os.getpid())
+        os.write(writer, b"x")
+        assert not process.is_alive(os.getpid())
+    finally:
+        os.close(reader)
+        os.close(writer)
+
+
+def test_probe_keeps_kill_result_when_pidfd_is_unavailable(monkeypatch):
+    def unsupported(pid):
+        raise OSError("pidfd unavailable")
+
+    monkeypatch.setattr(os, "pidfd_open", unsupported, raising=False)
+    assert process.is_alive(os.getpid())
+
+
+def test_stop_waits_for_chain_pid_to_be_written(runs, monkeypatch):
+    chain = process.Chain(123, "daily_signal", 1, 3)
+    reads = iter((process.Chain(0, process.CHAIN, 0, 0), chain, None))
+    signals = []
+    monkeypatch.setattr(process, "running_chain", lambda _: next(reads))
+    monkeypatch.setattr(process, "_read_chain", lambda _: chain)
+    monkeypatch.setattr(os, "kill", lambda pid, sig: signals.append((pid, sig)))
+    assert process.end_chain(runs) == chain
+    assert signals == [(chain.pid, signal.SIGTERM)]
+
+
+def test_monitor_leaves_an_exited_job_for_its_chain_to_reap(runs, monkeypatch):
+    write_state(runs, "market_scan", pid=dead_pid())
+    chain = process.Chain(123, "market_scan", 2, 3)
+    monkeypatch.setattr(process, "running_chain", lambda _: chain)
+    assert process.read_state("market_scan", runs).status == process.RUNNING
+    chain = None
+    assert process.read_state("market_scan", runs).status == process.FAILED
+
+
 def test_stop_terminates_process(runs):
     st = process.start("sleep_job", SLEEP, runs)
     t0 = time.monotonic()
